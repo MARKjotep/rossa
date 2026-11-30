@@ -1360,6 +1360,69 @@ type GuardReturnType = {
  */
 declare function createGuard<TOptions = void, ExtraCfg = Record<string, unknown>>(handler: GuardFactoryHandler<TOptions, ExtraCfg>, defaultConfig?: GuardConfig): (options?: TOptions, overrideConfig?: BaseConfig) => GuardReturnType;
 
+/**
+ * Base class for decorator-driven MCP endpoints.
+ *
+ * When registered with Rossa, the framework creates a fresh controller and
+ * `McpServer` for each request (named after the controller class) and calls
+ * {@link McpController["build"]} before serving it.
+ * Combine it with the `@mcp("/path")` decorator and register it with
+ * `app.registerMCP(MyController)`.
+ */
+declare abstract class McpController {
+    /**
+     * Builds the MCP server: register tools, resources, and prompts here.
+     * Runs once per request via the SDK factory, so async setup is supported.
+     * The request context contains values populated by global and controller
+     * guards; capture it in tool callbacks for request-scoped authorization or
+     * tenant access. The MCP SDK owns the request body; do not consume it in a
+     * guard before the handler runs.
+     *
+     * @param server - MCP server to configure for this exchange.
+     * @param ctx - Rossa request context after global and controller guards.
+     */
+    abstract build(server: McpServer, ctx: ctx): void | Promise<void>;
+}
+
+/**
+ * Produces a fresh MCP server for one HTTP exchange. Under the SDK's v2
+ * handler the factory runs once per request, so per-request tools are possible.
+ * When called through `createMcpRoute`, the second argument is Rossa's context;
+ * zero-argument factories remain assignable.
+ */
+type McpServerFactory = (context: McpRequestContext, 
+/** Rossa request context, available when mounted through {@link createMcpRoute}. */
+requestContext?: ctx) => McpServer | Promise<McpServer>;
+interface McpOptions {
+    /**
+     * Allowed browser `Origin` values. Entries may be full origins
+     * (`https://app.example.com`), plain hostnames (`app.example.com`), or
+     * scheme wildcards (`https://*`, `http://*`, `moz-extension://*`). Full
+     * origins are matched exactly (scheme, host, and port); hostnames are
+     * matched port-agnostically, in either scheme.
+     *
+     * A scheme wildcard allows every origin that uses that scheme: `https://*`
+     * admits any https origin but not http, and `http://*` the reverse. Rossa
+     * matches the `http`/`https` forms itself because the underlying MCP SDK
+     * wildcard rule only covers non-web schemes; extension wildcards such as
+     * `moz-extension://*` are validated by the SDK as before.
+     *
+     * Requests without an `Origin` header always pass, as non-browser MCP
+     * clients do not send one. When omitted, Origin validation is disabled;
+     * production apps should set this or use the CORS and IP guards.
+     */
+    origin?: string | string[];
+}
+
+/**
+ * Marks an {@link McpController} subclass as an MCP endpoint.
+ *
+ * @param path - MCP endpoint path, resolved under the app's `basePath`.
+ * @param options - Optional MCP endpoint settings such as allowed origins.
+ * @returns A class decorator, used as `@mcp("/mcp")`.
+ */
+declare function mcp(path?: string, options?: McpOptions): <TTarget extends abstract new (...args: any[]) => McpController>(target: TTarget, context: ClassDecoratorContext<any>) => void | TTarget;
+
 type Class = new (...args: any[]) => any;
 type RouteHandler = (ctx: ctx) => Promise<Response> | Response;
 interface WssBaseController {
@@ -1402,13 +1465,23 @@ declare class RouterManager {
     registerWSS(...ControllerClass: (typeof Websocket<{}>)[]): void;
     register(...ControllerClass: (typeof Methods)[]): void;
     /**
+     * Registers decorated MCP controller classes using their `@mcp` metadata.
+     * Each class mounts its own path, Origin policy, and class-level `@use`
+     * guards. Pass multiple controllers to register them together.
+     *
+     * @param ControllerClasses - Decorated controller constructors to register.
+     */
+    registerMCP(...ControllerClasses: (new () => McpController)[]): void;
+    /**
      * Registers a programmatic HTTP route without a decorated controller class.
      * Used by framework features such as MCP endpoints; a matching programmatic
      * route can be replaced, while a decorated HTTP route at the same path is a
      * collision.
+     * Guards apply to every supplied handler in registration order.
      */
     protected registerHandlerRoute(path: string, handlers: Partial<Record<methodsKeys, RouteHandler>>, options?: {
         replace?: boolean;
+        guards?: readonly GuardReturnType[];
     }): void;
     protected matchWSS(url: string): Partial<WssRouteConfig & {
         params: HttpRouteMatch["params"];
@@ -1418,58 +1491,6 @@ declare class RouterManager {
     /** Returns registered HTTP paths, including the base path, with parameter colons removed. */
     getPaths(): string[];
 }
-
-/**
- * Base class for decorator-driven MCP endpoints.
- *
- * The framework creates a fresh `McpServer` for each request (named after the
- * controller class) and calls {@link McpController.build} before serving it.
- * Combine it with the `@mcp("/path")` decorator and register it with
- * `app.registerMCP(MyController)`.
- */
-declare abstract class McpController {
-    /**
-     * Builds the MCP server: register tools, resources, and prompts here.
-     * Runs once per request via the SDK factory, so async setup is supported.
-     */
-    abstract build(server: McpServer): void | Promise<void>;
-}
-
-/**
- * Produces a fresh MCP server for one HTTP exchange. Under the SDK's v2
- * handler the factory runs once per request, so per-request tools are possible.
- * Zero-argument factories remain assignable.
- */
-type McpServerFactory = (context: McpRequestContext) => McpServer | Promise<McpServer>;
-interface McpOptions {
-    /**
-     * Allowed browser `Origin` values. Entries may be full origins
-     * (`https://app.example.com`), plain hostnames (`app.example.com`), or
-     * scheme wildcards (`https://*`, `http://*`, `moz-extension://*`). Full
-     * origins are matched exactly (scheme, host, and port); hostnames are
-     * matched port-agnostically, in either scheme.
-     *
-     * A scheme wildcard allows every origin that uses that scheme: `https://*`
-     * admits any https origin but not http, and `http://*` the reverse. Rossa
-     * matches the `http`/`https` forms itself because the underlying MCP SDK
-     * wildcard rule only covers non-web schemes; extension wildcards such as
-     * `moz-extension://*` are validated by the SDK as before.
-     *
-     * Requests without an `Origin` header always pass, as non-browser MCP
-     * clients do not send one. When omitted, Origin validation is disabled;
-     * production apps should set this or use the CORS and IP guards.
-     */
-    origin?: string | string[];
-}
-
-/**
- * Marks an {@link McpController} subclass as an MCP endpoint.
- *
- * @param path - MCP endpoint path, resolved under the app's `basePath`.
- * @param options - Optional MCP endpoint settings such as allowed origins.
- * @returns A class decorator, used as `@mcp("/mcp")`.
- */
-declare function mcp(path?: string, options?: McpOptions): <TTarget extends abstract new (...args: any[]) => McpController>(target: TTarget, context: ClassDecoratorContext<any>) => void | TTarget;
 
 interface dev {
     path?: string;
@@ -1508,39 +1529,6 @@ declare class Rossa extends RouterManager {
     fileServer: StaticFileServer;
     private clientRoot;
     constructor(options?: RossaOptions);
-    /**
-     * Mounts an MCP server over Streamable HTTP.
-     *
-     * Use the decorator idiom for controllers:
-     * ```ts
-     * @mcp("/mcp")
-     * class MyMcp extends McpController {
-     *   build(server: McpServer) { ... }
-     * }
-     * app.registerMCP(MyMcp);
-     * ```
-     *
-     * A raw per-request factory remains available when an explicit path is
-     * supplied: `app.registerMCP("/mcp", () => new McpServer(...))`.
-     *
-     * Decorator-provided options are merged with per-call options; a per-call
-     * `origin` wins. Global guards added with `use(...)` run before the MCP
-     * handler. Registering the same path again replaces the previous MCP route.
-     *
-     * @param controller - A decorated `McpController` class or instance.
-     * @param options - Optional per-call MCP settings.
-     */
-    registerMCP(controller: McpController, options?: McpOptions): void;
-    registerMCP(controller: new () => McpController, options?: McpOptions): void;
-    /**
-     * Mounts a raw MCP factory at an explicit path.
-     *
-     * @param path - MCP endpoint path, for example `/mcp`.
-     * @param factory - Produces the `McpServer` served for each request.
-     * @param options - Optional allowed browser origins.
-     */
-    registerMCP(path: string, factory: McpServerFactory, options?: McpOptions): void;
-    private mountMcp;
     private get getClientRoot();
     private pipeline;
     private processRouter;
@@ -1769,14 +1757,14 @@ declare const mariadbDialect: DbDialectAdapter;
 /** Journal mode requested for a SQLite connection. In-memory databases stay in "memory" mode. */
 type SqliteJournalMode = "WAL" | "DELETE" | "TRUNCATE" | "PERSIST" | "MEMORY" | "OFF";
 /** Durability level for committed transactions. "NORMAL" is the usual companion to WAL. */
-type SqliteSynchronous = "FULL" | "NORMAL" | "OFF";
+type SqliteSynchronous = "EXTRA" | "FULL" | "NORMAL" | "OFF";
 /** Where SQLite keeps temporary tables and sort spills. */
 type SqliteTempStore = "MEMORY" | "FILE" | "DEFAULT";
 /** Setup options applied by `configureSqlite` / `createSqliteDatabase`. */
 interface SqliteConfigOptions {
     /** Journal mode to request. Default "WAL". In-memory databases always report "memory". */
     journalMode?: SqliteJournalMode;
-    /** Durability level. Default "NORMAL" (safe with WAL; loses only the last commits on power loss). Use "FULL" for maximum durability. Never "OFF". */
+    /** Durability level. Default "NORMAL" (safe from corruption with WAL, but recent commits can be lost on power loss). Use "FULL" or "EXTRA" for stronger durability; "OFF" is unsafe for production data. */
     synchronous?: SqliteSynchronous;
     /** Milliseconds a connection waits on a locked database before failing. Default 5000. */
     busyTimeoutMs?: number;
@@ -1844,7 +1832,7 @@ declare function sqliteWalCheckpoint(db: SQL, mode?: "PASSIVE" | "FULL" | "RESTA
     checkpointed: number;
 }>;
 
-declare function use(...middlewares: GuardReturnType[]): <TTarget, TCtx extends ClassDecoratorContext<any> | ClassMethodDecoratorContext<any, any>>(target: TTarget, context: TCtx) => void | TTarget;
+declare function use(...middlewares: GuardReturnType[]): (target: any, context: any) => any;
 
 /**
  * Creates a guard that validates a bearer token from the `Authorization` header.
