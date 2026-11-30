@@ -1,4 +1,4 @@
-import { Refl } from "@ohmyqt/u";
+import { Refl } from "@xyrah/u";
 import type { McpController } from "./mcp.controller";
 import type { McpOptions } from "./mcp.http";
 

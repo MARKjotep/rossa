@@ -1,4 +1,4 @@
-import { log, Refl } from "@ohmyqt/u";
+import { log, Refl } from "@xyrah/u";
 import { route, ROUTE_KEY } from "./@";
 
 import {

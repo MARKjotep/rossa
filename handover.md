@@ -22,7 +22,7 @@ maintainer a broader map of the implementation and its current test coverage.
   currently does, then inspect the emitted `dist/` files and pack a clean
   consumer install before publishing. Do not add a package build script unless
   the maintainer asks to change that workflow.
-- Dependencies include linked local packages `@ohmyqt/oven` and `@ohmyqt/u`,
+- Dependencies include linked local packages `@xyrah/oven` and `@xyrah/u`,
   plus `reflect-metadata`; account for those when setting up a fresh checkout.
 
 Run `./node_modules/.bin/tsc --noEmit` and the relevant `bun test` files after

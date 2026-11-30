@@ -1,4 +1,4 @@
-import { Roll, Oven } from "@ohmyqt/oven";
+import { Roll, Oven } from "@xyrah/oven";
 
 const Ov = new Oven({
   external: ["bun", "reflect-metadata", "@modelcontextprotocol/server"],

@@ -1,4 +1,4 @@
-import { Refl } from "@ohmyqt/u";
+import { Refl } from "@xyrah/u";
 import { GUARD_KEY } from "./@.guard";
 
 type Class = new (...args: any[]) => any;

@@ -44,9 +44,9 @@
     "reflect-metadata": "^0.2.2"
   },
   "devDependencies": {
-    "@ohmyqt/oven": "link:@ohmyqt/oven",
-    "@ohmyqt/u": "link:@ohmyqt/u",
-    "@types/bun": "^1.4.4",
+    "@xyrah/oven": "^0.0.3",
+    "@xyrah/u": "link:@xyrah/u",
+    "@types/bun": "^1.4.5",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^5.9.3"
   },

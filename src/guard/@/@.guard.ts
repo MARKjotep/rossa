@@ -1,6 +1,6 @@
 import "reflect-metadata";
 
-import { Refl } from "@ohmyqt/u";
+import { Refl } from "@xyrah/u";
 import type { GuardReturnType } from "./base.guard";
 import type { Methods } from "@/router";
 

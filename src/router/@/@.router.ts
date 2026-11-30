@@ -1,4 +1,4 @@
-import { Refl } from "@ohmyqt/u";
+import { Refl } from "@xyrah/u";
 import type { Methods } from "../methods.router";
 import type { Websocket } from "@/wss/websocket.wss";
 

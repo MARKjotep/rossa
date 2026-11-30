@@ -4,7 +4,7 @@ import { Res } from "@/http/res";
 import type { ContentEncodingType } from "@/http/res/res.compressor";
 import { Methods, route, RouterManager } from "@/router";
 import type { methodsKeys } from "@/router/methods.router";
-import { log } from "@ohmyqt/u";
+import { log } from "@xyrah/u";
 import type { WebSocketHandler } from "bun";
 import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";

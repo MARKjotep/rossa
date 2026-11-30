@@ -6,7 +6,7 @@ import {
   type CookieOptions,
 } from "../headr/headr.util";
 import { eStream, type StreamPushFn } from "./stream.res";
-import { isRecord, retry, type StaticOnly } from "@ohmyqt/u";
+import { isRecord, retry, type StaticOnly } from "@xyrah/u";
 import type { StaticFileServer } from "@/core/static-server";
 import type { Req } from "../req";
 
