@@ -1,8 +1,8 @@
-import { createGuard } from "../../guard/@/base.guard";
-import { use } from "../../guard/@/@.guard";
-import { wss } from "../../router/@";
-import type { wssMessage } from "../config.wss";
-import { Websocket } from "../websocket.wss";
+import { createGuard } from "../../src/guard/@/base.guard";
+import { use } from "../../src/guard/@/@.guard";
+import { wss } from "../../src/router/@";
+import type { wssMessage } from "../../src/wss/config.wss";
+import { Websocket } from "../../src/wss/websocket.wss";
 
 export interface ChatUser {
   id: string;
@@ -73,7 +73,7 @@ export function createGroupChatController(
 
     if (!user) return ctx.res.error(401, "Unauthorized");
 
-    // Rossa copies this guard data onto the Websocket instance before upgrade.
+    // Rossa carries this guard data onto the WebSocket instance before upgrade.
     ctx.data.chatUser = {
       id: user.id,
       ...(user.nickname === undefined ? {} : { nickname: user.nickname }),

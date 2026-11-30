@@ -269,8 +269,11 @@ responses never advertise `Content-Encoding`.
 Decorate a `Websocket` subclass with `@wss(path)` and register it with
 `app.registerWSS`. Its `open`, `message`, `close`, and `drain` methods handle the
 connection lifecycle. Guards on the WebSocket route can place verified identity
-in `ctx.data`; Rossa copies that data to `this.contextData` before calling
-`open`.
+in `ctx.data`; Rossa carries that data to `this.contextData` before calling
+`open`. `capacityTopics(ctx)` receives the full request context before upgrade;
+the long-lived lifecycle hooks use connection state instead. Copy values such
+as `ctx.session` or `ctx.jwtData` into `ctx.data` in a guard if the controller
+needs them after the handshake.
 
 ```ts
 import { Rossa, Websocket, wss } from "rossa";
@@ -339,17 +342,21 @@ declare tools, resources, and prompts in `build`, then register the decorated
 class:
 
 ```ts
-import { McpController, McpServer, Rossa, mcp } from "rossa";
+import { McpController, McpServer, Rossa, authBearer, mcp, use } from "rossa";
+import type { ctx as RossaContext } from "rossa";
 
 const app = new Rossa();
 
 @mcp("/mcp", { origin: "https://app.example.com" })
+@use(authBearer(async (_ctx, token) => token === process.env.MCP_TOKEN))
 class Assistant extends McpController {
-  build(server: McpServer) {
+  build(server: McpServer, ctx: RossaContext) {
     server.registerTool(
       "echo",
       { description: "Echo a fixed value" },
-      async () => ({ content: [{ type: "text", text: "ok" }] }),
+      async () => ({
+        content: [{ type: "text", text: `Request: ${ctx.req.method}` }],
+      }),
     );
   }
 }
@@ -357,16 +364,22 @@ class Assistant extends McpController {
 app.registerMCP(Assistant);
 ```
 
-For an explicit path without a controller class, pass a per-request factory:
-`app.registerMCP("/mcp", (context) => new McpServer({ name: "raw", version: "1.0.0" }))`.
+Pass multiple decorated controllers to `registerMCP` in one call when needed;
+each controller uses its own path and Origin settings from `@mcp`.
+`build(server, ctx)` receives the Rossa request context after global and class
+guards run. Capture authenticated state in tool callbacks for request-level
+authorization and tenant-scoped data access.
 
 `origin` accepts full origins, bare hostnames, or scheme wildcards
 (`"https://*"` allows any https origin and rejects http, `"http://*"` the
 reverse, and `"moz-extension://*"` keeps the SDK's extension behavior). Requests
 without an `Origin` header always pass. POST is served, GET and DELETE return
 `405`, and OPTIONS/HEAD return `404`. Global `app.use(...)` guards run before
-the endpoint and can block it, but header-only guards such as `cors()` do not
-decorate the SDK's response; use `origin` or handle MCP CORS at a proxy.
+class-level `@use(...)` guards, which run before Origin validation and the SDK
+handler. Re-registering the same path replaces the endpoint and its class guard
+policy. Header-only guards such as `cors()` do not decorate the SDK's response.
+The `origin` option validates MCP request origins; browser CORS response headers
+need separate handling at a proxy.
 
 See the [MCP chapter](doc/features.md#mcp-model-context-protocol) and the
 [official TypeScript SDK docs](https://ts.sdk.modelcontextprotocol.io/v2/).
@@ -411,6 +424,12 @@ and `DbSchemaIndex`; the WebSocket types `WssSocketData`, `TopicMember`,
 The 0.1.6 surface adds `StaticFilesOptions.dev` and the optional `res.file()`
 metadata fields `ranges`, `etag`, and `lastModified`.
 
+The 0.1.7 patch adds class-level MCP guards, passes request context into
+`McpController.build(server, ctx)`, and adds variadic
+`RouterManager.registerMCP(...ControllerClasses)`. Register decorated
+`McpController` classes, and configure allowed origins with
+`@mcp(path, { origin })`.
+
 ## Documentation and examples
 
 | Document                                                   | Contents                                                   |
@@ -423,7 +442,7 @@ metadata fields `ranges`, `etag`, and `lastModified`.
 | [`doc/db.md`](doc/db.md)                                   | Repository, schema, dialects, and schema synchronization.  |
 | [`doc/field-scopes.md`](doc/field-scopes.md)               | Typed `Field` decorators and shared [`Scope`](doc/scopes.md) values. |
 | [`doc/routing-style.md`](doc/routing-style.md)             | Route registration and matching model.                     |
-| [`src/wss/examples/README.md`](src/wss/examples/README.md) | Group chat, direct message, and bot examples.              |
+| [`examples/wss/README.md`](examples/wss/README.md) | Group chat, direct message, and bot examples.              |
 
 Run the sample with `bun run test.ts`.
 

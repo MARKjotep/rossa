@@ -1,8 +1,8 @@
-import { createGuard } from "../../guard/@/base.guard";
-import { use } from "../../guard/@/@.guard";
-import { wss } from "../../router/@";
-import type { wssMessage } from "../config.wss";
-import { Websocket } from "../websocket.wss";
+import { createGuard } from "../../src/guard/@/base.guard";
+import { use } from "../../src/guard/@/@.guard";
+import { wss } from "../../src/router/@";
+import type { wssMessage } from "../../src/wss/config.wss";
+import { Websocket } from "../../src/wss/websocket.wss";
 import type { ChatRecord, ChatUser, GroupChatStore } from "./group-chat";
 
 /**

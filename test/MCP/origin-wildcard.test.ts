@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { McpServer, Rossa } from "../../src/index";
+import { McpController, McpServer, Rossa, mcp } from "../../src/index";
 
 const PROTOCOL_HEADERS = {
   "content-type": "application/json",
@@ -18,23 +18,88 @@ const INITIALIZE = {
   },
 };
 
-function createTestServer(): McpServer {
-  const server = new McpServer({ name: "rossa-origin-test", version: "0.0.0" });
+function buildTestServer(server: McpServer): void {
   server.registerTool(
     "ping",
     { description: "Always answers ok" },
     async () => ({ content: [{ type: "text", text: "ok" }] }),
   );
-  return server;
+}
+
+@mcp("/mcp")
+class UnrestrictedOriginController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["https://*"] })
+class HttpsWildcardController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["http://*"] })
+class HttpWildcardController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["HTTPS://*"] })
+class UppercaseHttpsWildcardController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["moz-extension://*"] })
+class ExtensionWildcardController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["https://trusted.example:8443"] })
+class ExactOriginController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["trusted.example"] })
+class HostnameOriginController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
+}
+
+@mcp("/mcp", { origin: ["https://*", "http://localhost:3000"] })
+class MixedOriginController extends McpController {
+  build(server: McpServer) {
+    buildTestServer(server);
+  }
 }
 
 function createApp(origin?: string | string[]): Rossa {
   const app = new Rossa({ Encoding: "none" });
-  if (origin === undefined) {
-    app.registerMCP("/mcp", () => createTestServer());
-  } else {
-    app.registerMCP("/mcp", () => createTestServer(), { origin });
-  }
+  const key = origin === undefined ? "default" : JSON.stringify(origin);
+  const Controller = new Map<string, new () => McpController>([
+    ["default", UnrestrictedOriginController],
+    [JSON.stringify(["https://*"]), HttpsWildcardController],
+    [JSON.stringify(["http://*"]), HttpWildcardController],
+    [JSON.stringify(["HTTPS://*"]), UppercaseHttpsWildcardController],
+    [JSON.stringify(["moz-extension://*"]), ExtensionWildcardController],
+    [JSON.stringify(["https://trusted.example:8443"]), ExactOriginController],
+    [JSON.stringify(["trusted.example"]), HostnameOriginController],
+    [
+      JSON.stringify(["https://*", "http://localhost:3000"]),
+      MixedOriginController,
+    ],
+  ]).get(key);
+  if (!Controller) throw new Error(`No origin controller for ${key}`);
+  app.registerMCP(Controller);
   return app;
 }
 

@@ -84,11 +84,32 @@ class DecoratorOriginController extends McpController {
   }
 }
 
+@mcp("/mcp-origin-second", { origin: "https://second.example" })
+class SecondOriginController extends McpController {
+  build(server: McpServer) {
+    server.registerTool(
+      "second-origin-echo",
+      { description: "Second origin echo" },
+      async () => ({ content: [{ type: "text", text: "ok" }] }),
+    );
+  }
+}
+
 class MissingDecoratorController extends McpController {
   build(server: McpServer) {
     void server;
   }
 }
+
+const assertRegistrationTypes = (app: Rossa) => {
+  // @ts-expect-error registerMCP accepts controller classes, not instances.
+  app.registerMCP(new DecoratedEchoController());
+  // @ts-expect-error Raw path/factory registration is not part of Rossa's API.
+  app.registerMCP("/raw", () => new McpServer({ name: "raw", version: "1" }));
+  // @ts-expect-error Registration settings belong to @mcp, not this call.
+  app.registerMCP(DecoratedEchoController, { origin: "https://call.example" });
+};
+void assertRegistrationTypes;
 
 // @ts-expect-error McpController subclasses must implement build().
 class MissingBuildController extends McpController {}
@@ -114,17 +135,6 @@ describe("MCP decorator controllers", () => {
     ).toEqual(["decorated-echo"]);
   });
 
-  it("accepts a controller instance and reads its decorator metadata", async () => {
-    const app = new Rossa({ Encoding: "none" });
-    app.registerMCP(new DecoratedEchoController());
-
-    const response = await post(app, INITIALIZE);
-    expect(response.status).toBe(200);
-    expect((await readJsonRpc(response)).result.serverInfo.name).toBe(
-      "DecoratedEchoController",
-    );
-  });
-
   it("awaits an async build before serving", async () => {
     const app = new Rossa({ Encoding: "none" });
     app.registerMCP(AsyncBuildController);
@@ -144,21 +154,29 @@ describe("MCP decorator controllers", () => {
     );
   });
 
-  it("lets per-call options override decorator options", async () => {
+  it("registers multiple controllers with their own decorator Origin settings", async () => {
     const app = new Rossa({ Encoding: "none" });
-    app.registerMCP(DecoratorOriginController, {
-      origin: "https://call.example",
-    });
+    app.registerMCP(DecoratorOriginController, SecondOriginController);
 
     const decoratorOrigin = await post(app, INITIALIZE, "/mcp-origin", {
       origin: "https://decorator.example",
     });
-    expect(decoratorOrigin.status).toBe(403);
+    expect(decoratorOrigin.status).toBe(200);
+    expect(
+      (await post(app, INITIALIZE, "/mcp-origin", {
+        origin: "https://second.example",
+      })).status,
+    ).toBe(403);
 
-    const callOrigin = await post(app, INITIALIZE, "/mcp-origin", {
-      origin: "https://call.example",
+    const secondOrigin = await post(app, INITIALIZE, "/mcp-origin-second", {
+      origin: "https://second.example",
     });
-    expect(callOrigin.status).toBe(200);
+    expect(secondOrigin.status).toBe(200);
+    expect(
+      (await post(app, INITIALIZE, "/mcp-origin-second", {
+        origin: "https://decorator.example",
+      })).status,
+    ).toBe(403);
 
     const missingOrigin = await post(app, INITIALIZE, "/mcp-origin");
     expect(missingOrigin.status).toBe(200);

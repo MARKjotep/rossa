@@ -12,6 +12,7 @@ import {
   t,
   z,
 } from "../../src/index";
+import type { ctx as RossaContext } from "../../src/index";
 
 interface NoteRow {
   id: number;
@@ -57,7 +58,7 @@ const render = (rows: NoteRow[], empty: string) =>
 
 @mcp("/mcp")
 export class NotesMcpController extends McpController {
-  build(server: McpServer) {
+  build(server: McpServer, _ctx: RossaContext) {
     server.registerTool(
       "add-note",
       {

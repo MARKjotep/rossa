@@ -14,7 +14,7 @@ Bot API, Meta's Graph API, or an AI service, and they do not include browser
 client code. Register just the controller you want to try:
 
 ```ts
-import { Rossa } from "../../index";
+import { Rossa } from "../../src/index";
 import { TelegramBotMockSocket } from "./telegram-bot";
 import { MessengerMockSocket } from "./messenger";
 import { PortfolioChatSocket } from "./portfolio-chat";

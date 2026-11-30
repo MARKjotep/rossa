@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { Rossa } from "../../src/index";
-import type { ChatRecord, ChatUser } from "../../src/wss/examples/group-chat";
+import type { ChatRecord, ChatUser } from "../../examples/wss/group-chat";
 import {
   createDirectMessageController,
   type DirectMessageStore,
-} from "../../src/wss/examples/direct-message";
-import { PortfolioChatSocket } from "../../src/wss/examples/portfolio-chat";
+} from "../../examples/wss/direct-message";
+import { PortfolioChatSocket } from "../../examples/wss/portfolio-chat";
 import { getFreePort } from "../helpers";
 
 class MemoryDirectMessageStore implements DirectMessageStore {

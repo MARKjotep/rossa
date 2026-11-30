@@ -1,6 +1,6 @@
-import type { wssMessage } from "../config.wss";
-import { Websocket } from "../websocket.wss";
-import { wss } from "../../router/@";
+import type { wssMessage } from "../../src/wss/config.wss";
+import { Websocket } from "../../src/wss/websocket.wss";
+import { wss } from "../../src/router/@";
 
 type PortfolioChatCommand = Record<string, any> & {
   type?: string;

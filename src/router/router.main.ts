@@ -13,6 +13,12 @@ import type { GuardReturnType } from "@/guard/@/base.guard";
 import { GUARD_KEY } from "@/guard/@/@.guard";
 import { Websocket } from "@/wss/websocket.wss";
 import type { ctx } from "@/http/ctx";
+import {
+  createMcpControllerFactory,
+  createMcpRoute,
+  getMcpMeta,
+  type McpController,
+} from "@/mcp";
 
 //-- Types
 type Class = new (...args: any[]) => any;
@@ -212,15 +218,55 @@ export class RouterManager {
   }
 
   /**
+   * Registers decorated MCP controller classes using their `@mcp` metadata.
+   * Each class mounts its own path, Origin policy, and class-level `@use`
+   * guards. Pass multiple controllers to register them together.
+   *
+   * @param ControllerClasses - Decorated controller constructors to register.
+   */
+  registerMCP(...ControllerClasses: (new () => McpController)[]): void {
+    for (const ControllerClass of ControllerClasses) {
+      const meta = getMcpMeta(ControllerClass);
+      if (!meta) {
+        throw new Error(
+          `[MCP Error] ${ControllerClass.name || "Controller"} is missing the @mcp decorator. ` +
+            `Decorate it with @mcp("/path").`,
+        );
+      }
+
+      const classGuards = Refl.get.class(
+        GUARD_KEY,
+        ControllerClass,
+      ) as GuardReturnType[];
+      const handler = createMcpRoute(
+        createMcpControllerFactory(ControllerClass),
+        meta.options ?? {},
+      );
+
+      this.registerHandlerRoute(
+        meta.path,
+        {
+          POST: handler,
+          GET: handler,
+          DELETE: handler,
+          EVENT: handler,
+        },
+        { replace: true, guards: classGuards },
+      );
+    }
+  }
+
+  /**
    * Registers a programmatic HTTP route without a decorated controller class.
    * Used by framework features such as MCP endpoints; a matching programmatic
    * route can be replaced, while a decorated HTTP route at the same path is a
    * collision.
+   * Guards apply to every supplied handler in registration order.
    */
   protected registerHandlerRoute(
     path: string,
     handlers: Partial<Record<methodsKeys, RouteHandler>>,
-    options: { replace?: boolean } = {},
+    options: { replace?: boolean; guards?: readonly GuardReturnType[] } = {},
   ): void {
     const fullPath = this.fullRoutePath(path);
     const existingIndex = this.httpRoutes.findIndex(
@@ -246,7 +292,10 @@ export class RouterManager {
 
     for (const [method, handler] of Object.entries(handlers)) {
       if (!handler) continue;
-      methods[method as methodsKeys] = { guards: [], handler };
+      methods[method as methodsKeys] = {
+        guards: [...(options.guards ?? [])],
+        handler,
+      };
     }
 
     this.httpRoutes.push({

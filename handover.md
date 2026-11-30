@@ -34,9 +34,10 @@ reject local socket binds with `EPERM`.
 | Path                            | Responsibility                                                                                    |
 | ------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `src/index.ts`                  | Public exports for the framework.                                                                 |
-| `src/core/rossa.core.ts`        | `Rossa` construction, global guard execution, HTTP routing, WSS upgrade flow, Bun server startup. |
+| `src/core/rossa.core.ts`        | `Rossa` construction, global guard execution, WSS upgrade flow, Bun server startup.              |
 | `src/core/static-server.ts`     | Static file extension recognition, root and symlink containment checks, file cache, ETag support. |
-| `src/router/`                   | Route decorators, HTTP method registration, path matching, class and method guards.               |
+| `src/router/`                   | HTTP, WSS, and MCP controller registration, route decorators, path matching, class and method guards. |
+| `src/mcp/`                      | MCP controller/decorator metadata, Streamable HTTP handler, and Origin validation.                  |
 | `src/guard/`                    | Guard factories and shared IP/rate-limit helpers. See `doc/guards.md`.                            |
 | `src/guard/form-data.util.ts`   | FormData conversion helper used by the multipart and URL-encoded guards.                          |
 | `src/http/ctx/`                 | Request-scoped`ctx`, including route params, query/body/form state, session and guard data.       |
@@ -55,14 +56,19 @@ reject local socket binds with `EPERM`.
 ## Main server flow
 
 1. Create `new Rossa(options)` and register HTTP controllers with
-   `app.register(...)`; register WebSocket controllers with `app.registerWSS(...)`.
+   `app.register(...)`, WebSocket controllers with `app.registerWSS(...)`, and
+   decorated `McpController` classes with `app.registerMCP(...)`. All three
+   registration methods live on `RouterManager` and accept controller classes.
 2. `app.use(...)` adds global guards. The router runs these before route lookup.
 3. On a live server, `Rossa.serve(serverOptions, websocketOptions)` calls
    `Bun.serve`. Its fetch handler creates `Req`, `Res`, and `ctx` objects and
    invokes the same pipeline used by `app.test(request)`.
 4. After global guards, the router detects WebSocket upgrade requests first.
-   Other requests are matched by HTTP method and path. A matching controller's
-   method guards run before its handler.
+   Other requests are matched by HTTP method and path. A matching HTTP method's
+   class and method guards run before its handler. MCP class guards apply to
+   every MCP handler method; MCP Origin validation then runs before the SDK.
+   Each MCP exchange gets a fresh controller and server; `build(server, ctx)`
+   receives the guard-populated request context.
 5. Errors reaching the core boundary become a 500 response. Detailed logging
    there is controlled by the `logError` option; guard-specific error behavior
    may differ.
@@ -180,8 +186,8 @@ incoming WebSocket frames. Rossa also accepts `messageRateLimit: { max, windowMs
 connection and closes a connection that exceeds it with code 1008. Message
 throttling is opt-in; no per-socket limit is applied by default.
 
-The group chat sample is in `src/wss/examples/group-chat.ts` with setup notes in
-`src/wss/examples/README.md`. Its `createGroupChatController(store, limits?)`
+The group chat sample is in `examples/wss/group-chat.ts` with setup notes in
+`examples/wss/README.md`. Its `createGroupChatController(store, limits?)`
 accepts optional per-example message-length, room-capacity, and broadcast-size
 limits. Supply a `GroupChatStore` adapter that:
 

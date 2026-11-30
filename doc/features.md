@@ -801,23 +801,28 @@ and falls back to stateless 2025-era requests.
 
 `@mcp(path?, options?)` marks an `McpController` subclass. `path` defaults to
 `/` and resolves under the app's `basePath`. Implement the abstract
-`build(server: McpServer): void | Promise<void>` method to register tools,
-resources, and prompts:
+`build(server: McpServer, ctx: ctx): void | Promise<void>` method to register
+tools, resources, and prompts. The framework supplies the request context after
+global and class guards run:
 
 ```ts
-import { McpController, McpServer, Rossa, mcp } from "rossa";
+import { McpController, McpServer, Rossa, authBearer, mcp, use } from "rossa";
+import type { ctx as RossaContext } from "rossa";
 
 const app = new Rossa({ basePath: "/api" });
 
 @mcp("/mcp", {
   origin: ["https://app.example.com", "https://admin.example.com"],
 })
+@use(authBearer(async (_ctx, token) => token === process.env.MCP_TOKEN))
 class Assistant extends McpController {
-  async build(server: McpServer) {
+  async build(server: McpServer, ctx: RossaContext) {
     server.registerTool(
       "echo",
       { description: "Echo a fixed value" },
-      async () => ({ content: [{ type: "text", text: "ok" }] }),
+      async () => ({
+        content: [{ type: "text", text: `Request: ${ctx.req.method}` }],
+      }),
     );
   }
 }
@@ -825,38 +830,26 @@ class Assistant extends McpController {
 app.registerMCP(Assistant); // POST /api/mcp
 ```
 
-`registerMCP` accepts the decorated class or an instance. A class without
-`@mcp` throws. The decorator records only the path and `McpOptions`; there is no
-per-controller server-name or version option yet. Decorated controllers use the
-server identity `{ name: <ClassName>, version: "0.0.0" }`.
+`registerMCP` accepts one or more decorated controller classes in a rest call,
+for example `app.registerMCP(Assistant, AnotherController)`. Each controller
+uses its own `@mcp` metadata. Class-level `@use(...)` guards are captured when
+the controller is registered and run for every MCP handler method. A class
+without `@mcp` throws. The `@mcp` decorator records the path and `McpOptions`;
+registration does not accept per-call options. There is no per-controller
+server-name or version option yet. Decorated controllers use the server identity
+`{ name: <ClassName>, version: "0.0.0" }`.
+The controller is constructed per exchange; `ctx` carries request-local values
+set by guards and can be captured by the tools registered in that exchange.
 
-### Raw factories
-
-Use the `(path, factory, options?)` overload when you need an explicit path or
-custom server identity:
-
-```ts
-import { McpServer } from "rossa";
-import type { McpRequestContext } from "rossa";
-
-app.registerMCP(
-  "/mcp",
-  (context: McpRequestContext) =>
-    new McpServer({ name: "raw-assistant", version: "1.0.0" }),
-  { origin: "https://app.example.com" },
-);
-```
-
-The factory runs once per request and may return a `Promise`. A zero-argument
-factory is also valid. Registering the same MCP path again replaces the previous
-endpoint. Mounting an MCP endpoint on an existing normal HTTP path throws, and
-mounting a normal HTTP route on an existing MCP path throws.
+Registering the same MCP path again replaces the previous endpoint and its
+class guard policy. Mounting an MCP endpoint on an existing normal HTTP path
+throws, and mounting a normal HTTP route on an existing MCP path throws.
 
 ### Options and Origin checks
 
 | Option   | Type                 | Behavior                                                                                                        |
 | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `origin` | `string \| string[]` | Allowed browser origins. Omit to disable Origin validation; production apps should set it or enforce CORS/IP policy upstream. |
+| `origin` | `string \| string[]` | Allowed request origins. Omit to disable MCP Origin validation. This does not add browser CORS response headers. |
 
 Origin entries may be:
 
@@ -874,23 +867,28 @@ SDK, whose wildcard rule covers only non-web schemes. That makes
 port". Lists may mix wildcards, exact origins, and hostnames.
 
 Requests without an `Origin` header always pass, because non-browser MCP
-clients do not send one. A request whose `Origin` does not match returns `403`
-with an SDK JSON-RPC error body.
+clients do not send one. A request that reaches the MCP handler with an `Origin`
+that does not match returns `403` with an SDK JSON-RPC error body.
 
-Decorator options are merged with per-call options. A per-call `origin`
-overrides the decorator's value.
+Configure allowed origins with the `origin` option on `@mcp`.
 
 ### Guards and CORS
 
-Global `app.use(...)` guards run before the MCP endpoint and can block it; for
-example, a required-header guard rejects an unauthenticated MCP request before
-the SDK handler runs.
+Global `app.use(...)` guards run first. After a route matches and Rossa populates
+`ctx`, class-level `@use(...)` guards run in their declared metadata order; the
+existing Origin validation follows, then the SDK handler. A guard that returns
+a response prevents later guards and the handler from running. For example, the
+`authBearer` validator above rejects missing or invalid credentials before the
+MCP SDK receives the request. Inherited class guards run before guards declared
+by a subclass, and sibling controllers keep separate guard chains.
 
-MCP routes are registered programmatically, so route-level `@use(...)` cannot
-attach to them. Guards that only write headers to `ctx.res`, such as `cors()`,
-do not decorate the SDK's `Response`, because the MCP handler returns that
-response directly. For MCP-specific CORS, prefer the `origin` option or handle
-CORS at a reverse proxy.
+Guards run for POST, plain GET, DELETE, and GET requests mapped internally to
+`EVENT`. Authenticated GET and DELETE still return `405`; OPTIONS and HEAD keep
+their existing `404` routing behavior. Guards that only write headers to
+`ctx.res`, such as `cors()`, do not decorate the SDK's `Response`, because the
+MCP handler returns that response directly. The `origin` option validates MCP
+request origins. Browser CORS response headers need separate handling at a
+reverse proxy.
 
 ### HTTP method behavior
 
@@ -904,17 +902,18 @@ CORS at a reverse proxy.
 
 GET requests with `Accept: text/event-stream` still return `405`; Rossa maps
 them to the internal `EVENT` method but the MCP handler only serves POST.
-Origin validation runs before method dispatch, so a request with a disallowed
-`Origin` returns `403` for any method.
+For requests that reach the MCP handler, Origin validation runs before method
+dispatch, so a disallowed `Origin` returns `403` before the handler's method
+response. Earlier routing or guard responses can take precedence.
 
 ### Per-request lifecycle
 
-A fresh `McpServer` is created for every HTTP request, and `build()` runs each
-time before the server handles the exchange. The controller instance itself is
-created once at registration (or supplied by the caller), so fields on the
-controller are shared by concurrent requests. Keep request-specific state in
-locals inside `build()` or in the factory closure, and only keep mutable
-controller fields for intentionally shared application state.
+A fresh controller and `McpServer` are created for every HTTP request, and
+`build(server, ctx)` runs before the server handles the exchange. The supplied
+Rossa `ctx` includes state populated by global and class guards. Tool callbacks
+can close over that request-scoped state for authorization and tenant-aware
+access. Leave JSON-RPC body parsing to the MCP SDK. Keep intentionally shared
+services such as database adapters outside the controller instance.
 
 ### SDK authoring reference
 
@@ -1417,4 +1416,4 @@ The cache is process-local and per-worker.
 | [`doc/scopes.md`](scopes.md)                               | Shared `Scope` values.                                    |
 | [`doc/routing-style.md`](routing-style.md)                 | Route registration and matching model.                    |
 | [`src/db/dialects/README.md`](../src/db/dialects/README.md) | Adding a database dialect.                                |
-| [`src/wss/examples/README.md`](../src/wss/examples/README.md) | Group chat, direct message, and bot examples.           |
+| [`examples/wss/README.md`](../examples/wss/README.md) | Group chat, direct message, and bot examples.           |

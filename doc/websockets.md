@@ -38,7 +38,10 @@ upgrade, the controller's `open()` runs.
 Global guards and controller/method guards run before the upgrade. A denied
 handshake returns the guard's HTTP error response, so the client may receive a
 handshake failure instead of a WebSocket `close` event. On success, values the
-guards put in `ctx.data` are copied to `controller.contextData` before `open()`.
+guards put in `ctx.data` are carried to `controller.contextData` before `open()`.
+`capacityTopics(ctx)` can inspect the full Rossa context before the upgrade.
+Later connection hooks do not retain the whole request/response context; copy
+any required `ctx.session` or `ctx.jwtData` into `ctx.data` in a guard.
 
 Browser WebSocket APIs do not allow arbitrary request headers. Browser clients
 usually authenticate with an appropriate session cookie or obtain a short-lived
@@ -115,7 +118,7 @@ The controller may reply with any JSON shape, for example:
 
 ## Group chat example protocol
 
-The included group chat controller at `src/wss/examples/group-chat.ts` uses
+The included group chat controller at `examples/wss/group-chat.ts` uses
 `/chat` and JSON commands. It is a sample protocol, not a built-in Rossa
 standard.
 

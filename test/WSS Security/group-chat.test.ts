@@ -6,7 +6,7 @@ import {
   type ChatUser,
   type GroupChatLimits,
   type GroupChatStore,
-} from "../../src/wss/examples/group-chat";
+} from "../../examples/wss/group-chat";
 import { getFreePort } from "../helpers";
 
 class MemoryChatStore implements GroupChatStore {

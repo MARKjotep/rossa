@@ -4,6 +4,31 @@ Notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-11-30
+
+### Added
+
+- `RouterManager.registerMCP(...ControllerClasses)` registers one or more
+  decorated `McpController` classes alongside HTTP and WSS controllers. Class
+  `@use(...)` guards now run through the normal route guard pipeline, with
+  inherited guards isolated between subclasses. Each exchange receives a fresh
+  controller and server, and `build(server, ctx)` gets the request context after
+  guards run. Configure allowed origins in `@mcp(path, { origin })`.
+
+### Changed
+
+- MCP registration is class-only. `registerMCP` no longer accepts controller
+  instances, raw path/factory pairs, or per-call options. Raw factory helpers
+  remain available through the lower-level MCP API.
+- WebSocket sample controllers and their guide now live under `examples/wss/`
+  instead of the runtime source tree.
+
+### Fixed
+
+- Corrected MCP guard documentation and added regression coverage for unguarded
+  endpoints, supported handler methods, inherited policies, and multi-controller
+  registration.
+
 ## [0.1.6] - 2026-11-25
 
 ### Fixed

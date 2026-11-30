@@ -20,9 +20,18 @@ The endpoint is served at `http://localhost:3000/mcp` (or the configured
 `PORT`). Notes are stored in `examples/mcp/data/notes.sqlite`, which is created
 on first run.
 
-Each HTTP request creates a fresh `McpServer` and runs the controller's
-`build()` against it. The controller instance itself is shared; keep mutable
-controller fields for intentionally shared state only.
+The example uses a decorated `McpController` class registered with
+`app.registerMCP(NotesMcpController)`. `registerMCP` can take multiple decorated
+controller classes in one call. Configure an Origin allowlist on each
+controller's `@mcp(path, { origin })` decorator, and use class-level `@use(...)`
+guards when the endpoint requires authentication.
+
+Each HTTP exchange creates a fresh controller and `McpServer`, then calls
+`build(server, ctx)`. The request context includes values populated by global
+and class-level guards, so tool callbacks can use the authenticated principal
+or tenant while serving that exchange. Capture only request-specific values in
+the callbacks; keep intentionally shared services such as database adapters at
+module or application scope.
 
 ## MCP Inspector
 

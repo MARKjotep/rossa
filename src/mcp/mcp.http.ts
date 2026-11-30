@@ -1,19 +1,23 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   createMcpHandler,
   originValidationResponse,
   McpServer,
   type McpRequestContext,
 } from "@modelcontextprotocol/server";
-import type { ctx } from "@/http/ctx";
+import type { ctx as RossaContext } from "@/http/ctx";
 import type { McpController } from "./mcp.controller";
 
 /**
  * Produces a fresh MCP server for one HTTP exchange. Under the SDK's v2
  * handler the factory runs once per request, so per-request tools are possible.
- * Zero-argument factories remain assignable.
+ * When called through `createMcpRoute`, the second argument is Rossa's context;
+ * zero-argument factories remain assignable.
  */
 export type McpServerFactory = (
   context: McpRequestContext,
+  /** Rossa request context, available when mounted through {@link createMcpRoute}. */
+  requestContext?: RossaContext,
 ) => McpServer | Promise<McpServer>;
 
 export interface McpOptions {
@@ -37,21 +41,34 @@ export interface McpOptions {
   origin?: string | string[];
 }
 
-export type McpRequestHandler = (ctx: ctx) => Promise<Response>;
+export type McpRequestHandler = (ctx: RossaContext) => Promise<Response>;
 
 /**
- * Wraps an `McpController` instance in the per-request SDK factory. A fresh
- * server is created for every exchange, named after the controller class.
+ * Wraps an `McpController` class or instance in the per-request SDK factory.
+ * A fresh controller is created for every exchange when given a class; an
+ * explicitly supplied instance remains shared.
  */
 export function createMcpControllerFactory(
-  controller: McpController,
+  controllerClass: (new () => McpController) | McpController,
 ): McpServerFactory {
-  return async () => {
+  const Controller =
+    typeof controllerClass === "function"
+      ? controllerClass
+      : controllerClass.constructor as new () => McpController;
+  const createController =
+    typeof controllerClass === "function"
+      ? () => new controllerClass()
+      : () => controllerClass;
+
+  return async (_mcpContext, requestContext) => {
+    const controller = createController();
     const server = new McpServer({
-      name: controller.constructor.name || "McpController",
+      name: Controller.name || "McpController",
       version: "0.0.0",
     });
-    await controller.build(server);
+    // Direct SDK users can still use one-argument build methods. Rossa routes
+    // always bind and supply the framework context before invoking the factory.
+    await controller.build(server, requestContext!);
     return server;
   };
 }
@@ -129,7 +146,13 @@ export function createMcpRoute(
   factory: McpServerFactory,
   options: McpOptions = {},
 ): McpRequestHandler {
-  const handler = createMcpHandler(factory);
+  // Keep one SDK handler for its event/replay state while binding each active
+  // HTTP exchange to its own Rossa context, including when the SDK clones a
+  // request while routing legacy protocol traffic.
+  const requestContextStorage = new AsyncLocalStorage<RossaContext>();
+  const handler = createMcpHandler((mcpContext) => {
+    return factory(mcpContext, requestContextStorage.getStore());
+  });
   const allowlist =
     options.origin === undefined ? undefined : compileOrigins(options.origin);
 
@@ -139,6 +162,6 @@ export function createMcpRoute(
       if (rejected) return rejected;
     }
 
-    return handler.fetch(ctx.req.request);
+    return requestContextStorage.run(ctx, () => handler.fetch(ctx.req.request));
   };
 }
