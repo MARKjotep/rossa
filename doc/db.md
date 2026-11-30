@@ -10,7 +10,7 @@ directories, and applies safe defaults (WAL journal, `NORMAL` durability,
 foreign keys on, 5 s busy timeout):
 
 ```ts
-import { createSqliteDatabase } from "@/db";
+import { createSqliteDatabase } from "rossa";
 
 const { db, info, close } = await createSqliteDatabase("data/app.db");
 console.log(info.journalMode); // "wal"
@@ -19,11 +19,20 @@ await close();
 ```
 
 For a connection you already own, `configureSqlite(db)` applies the same
-PRAGMAs and returns the effective settings. `NORMAL` synchronous is safe with
-WAL but can lose the last commits on power loss; choose `{ synchronous: "FULL" }`
-when that tradeoff is unacceptable. `sqliteWalCheckpoint(db)` flushes the WAL
-back into the main file, and `sqliteIntegrityCheck(db)` reports corruption
-details.
+PRAGMAs and returns the effective settings. `NORMAL` synchronous is safe from
+corruption with WAL but can lose recent commits on power loss; choose
+`{ synchronous: "FULL" }` when that tradeoff is unacceptable. SQLite's `EXTRA`
+mode is also supported and is equivalent to `FULL` in WAL mode.
+`sqliteWalCheckpoint(db)` flushes the WAL back into the main file and returns
+`busy`, `log`, and `checkpointed` page counts. Its default `PASSIVE` mode makes
+best-effort progress; a long-running reader can prevent a `FULL`, `RESTART`, or
+`TRUNCATE` checkpoint from completing. `sqliteIntegrityCheck(db)` reports
+corruption details.
+
+WAL allows readers to continue while a writer commits, but SQLite still permits
+only one writer at a time. Set `busyTimeoutMs` to control how long a connection
+waits on a lock. Keep WAL databases on a filesystem local to one host; WAL does
+not support access over a network filesystem.
 
 `DbRepository<T>` contains shared CRUD and transaction behavior. A
 `DbDialectAdapter` supplies database-specific column types, DDL, upsert,
@@ -31,13 +40,20 @@ inspection, truncation, and optimization. See the
 [dialect guide](../src/db/dialects/README.md) for the steps to add a backend.
 
 ```ts
-import type { SQL } from "bun";
-import { DbRepository, DbSchema, sqliteDialect, t } from "@/db";
+import {
+  createSqliteDatabase,
+  DbRepository,
+  DbSchema,
+  sqliteDialect,
+  t,
+} from "rossa";
 
 interface UserRow {
   id: number;
   name: string;
 }
+
+const connection = await createSqliteDatabase("data/app.db");
 
 const schema = new DbSchema<UserRow>(
   "users",
@@ -48,9 +64,10 @@ const schema = new DbSchema<UserRow>(
   sqliteDialect,
 );
 
-declare const db: SQL; // Bun SQL connection configured for SQLite
-const users = new DbRepository<UserRow>(db, schema);
+const users = new DbRepository<UserRow>(connection.db, schema);
 await users.create();
+// `create()` emits CREATE TABLE IF NOT EXISTS and applies declared indexes.
+await connection.close();
 ```
 
 ## CRUD and queries

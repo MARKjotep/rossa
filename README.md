@@ -1,9 +1,29 @@
 # Rossa
 
-Rossa is a Bun HTTP server with decorator-based routing, request guards, a
-response/context API, SSE, WebSocket routes, authentication building blocks,
-and a small SQL repository layer. This README is the quick start; see
+Rossa is a Bun and TypeScript web framework with decorator-based routing,
+request guards, HTTP and WebSocket servers, MCP endpoints, authentication, and
+typed database tools. This README is the quick start; see
 [`doc/features.md`](doc/features.md) for the complete feature reference.
+
+## Features
+
+| Area | Included features |
+| --- | --- |
+| [**Application and routing**](doc/routing-style.md) | Bun server startup options and ready callbacks; class and method route decorators; HTTP methods, path parameters, base paths, `OPTIONS` handling, and centralized registration for HTTP, WebSocket, and MCP controllers. |
+| [**Requests and responses**](doc/features.md#request-context-and-responses) | Typed request context; JSON, query, form, and multipart access; response helpers for JSON, text, HTML, redirects, cookies, and files; negotiated compression; byte ranges, ETags, and conditional responses; server-sent events. |
+| [**Guards and validation**](doc/guards.md) | Global, controller, and method guard pipelines; built-ins for authentication, CORS, CSRF, content type, URL and input checks, rate limits, security headers, static files, and error handling; custom guard factories. |
+| [**Schemas**](doc/schema.md) | Zod-inspired `z` builders for objects, strings, numbers, booleans, and arrays; typed inference, coercion, optional/nullable/default values, structured parse issues, JSON Schema, and Standard Schema support. |
+| [**Static files**](doc/features.md#static-files) | Root-confined file serving, extension allowlists, small-file caching, ETags, conditional requests, and development mode with caching disabled. |
+| [**WebSockets**](doc/websockets.md) | Decorated controllers and lifecycle hooks; per-connection state; handshake guards and capacity checks; topic subscriptions, broadcasts, membership, presence, and persisted history; payload, rate, and backpressure limits. |
+| [**MCP**](doc/features.md#mcp-model-context-protocol) | Streamable HTTP controllers for tools, resources, and prompts; per-controller paths and Origin rules; global and class guards; request context passed to `build(server, ctx)`. |
+| [**Authentication**](doc/features.md#authentication) | JWT signing and verification, refresh-token rotation and reuse protection, plus pluggable server-side sessions with typed data and session rotation. |
+| [**Database**](doc/db.md) | Typed `DbSchema` definitions and `DbRepository` CRUD, filters, transactions, indexes, schema synchronization, and inspection; SQLite with WAL plus PostgreSQL, MySQL, and MariaDB dialects. |
+| **Typed application state and testing** | [`Field`](doc/field-scopes.md) decorators and shared [`Scope`](doc/scopes.md) values; [`app.test(request)`](#test-requests-without-starting-a-server) for running requests through the router without opening a socket; a configurable WebSocket load harness. |
+
+See the [feature reference](doc/features.md) for the full API, or open a focused
+guide for [guards](doc/guards.md), [schema validation](doc/schema.md),
+[WebSockets](doc/websockets.md), [sessions](doc/session-auth.md), or the
+[database layer](doc/db.md).
 
 ## Install
 
@@ -436,6 +456,7 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 | ---------------------------------------------------------- | ---------------------------------------------------------- |
 | [`doc/features.md`](doc/features.md)                       | Complete feature and API reference.                        |
 | [`doc/guards.md`](doc/guards.md)                           | Guard behavior, ordering, and custom guards.               |
+| [`doc/schema.md`](doc/schema.md)                           | Built-in `z` schemas, inference, parsing, coercion, and JSON Schema. |
 | [`doc/websockets.md`](doc/websockets.md)                   | WebSocket client contract, lifecycle, and limits.          |
 | [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/) | Official MCP server docs for tools, resources, and prompts. |
 | [`doc/session-auth.md`](doc/session-auth.md)               | Session service implementation and login backend example.  |

@@ -57,7 +57,7 @@ describe("configureSqlite on an in-memory database", () => {
       ).rejects.toThrow(RangeError);
       await expect(
         configureSqlite(db, {
-          synchronous: "EXTRA" as SqliteSynchronous,
+          synchronous: "FAST" as SqliteSynchronous,
         }),
       ).rejects.toThrow(RangeError);
       await expect(
@@ -65,6 +65,17 @@ describe("configureSqlite on an in-memory database", () => {
           tempStore: "DISK" as SqliteTempStore,
         }),
       ).rejects.toThrow(RangeError);
+    } finally {
+      await db.close();
+    }
+  });
+
+  test("supports SQLite's EXTRA synchronous mode", async () => {
+    const db = new SQL(":memory:", { max: 1 });
+    try {
+      const info = await configureSqlite(db, { synchronous: "EXTRA" });
+
+      expect(info.synchronous).toBe(3);
     } finally {
       await db.close();
     }
@@ -204,6 +215,19 @@ describe("createSqliteDatabase", () => {
     }
   });
 
+  test("opens filenames containing URL-reserved characters exactly", async () => {
+    const filename = join(dir, "notes # ? 100%.db");
+    const conn = await createSqliteDatabase(filename);
+    try {
+      expect(conn.filename).toBe(filename);
+      await conn.db`CREATE TABLE notes (id INTEGER PRIMARY KEY)`;
+
+      expect(existsSync(filename)).toBe(true);
+    } finally {
+      await conn.close();
+    }
+  });
+
   test("supports ':memory:' databases", async () => {
     const conn = await createSqliteDatabase(":memory:");
     try {
@@ -282,6 +306,44 @@ describe("sqliteWalCheckpoint", () => {
         sqliteWalCheckpoint(conn.db, "BOGUS" as "PASSIVE"),
       ).rejects.toThrow(RangeError);
     } finally {
+      await conn.close();
+    }
+  });
+
+  test("reports a blocked checkpoint while a reader holds a WAL snapshot", async () => {
+    const conn = await createSqliteDatabase(join(dir, "reader-checkpoint.db"), {
+      busyTimeoutMs: 25,
+    });
+    const reader = new SQL(`sqlite://${conn.filename}`, { max: 1 });
+    let readerTransactionOpen = false;
+
+    try {
+      await conn.db`CREATE TABLE events (id INTEGER PRIMARY KEY, body TEXT NOT NULL)`;
+      await conn.db`INSERT INTO events (body) VALUES (${"seed"})`;
+
+      await reader`BEGIN`;
+      readerTransactionOpen = true;
+      await reader`SELECT * FROM events`;
+
+      for (let index = 0; index < 100; index += 1) {
+        await conn.db`INSERT INTO events (body) VALUES (${"x".repeat(100)})`;
+      }
+
+      const blocked = await sqliteWalCheckpoint(conn.db, "TRUNCATE");
+      expect(blocked.busy).toBe(1);
+      expect(blocked.log).toBeGreaterThan(blocked.checkpointed);
+
+      await reader`COMMIT`;
+      readerTransactionOpen = false;
+
+      const completed = await sqliteWalCheckpoint(conn.db, "TRUNCATE");
+      expect(completed.busy).toBe(0);
+      expect(completed.log).toBe(0);
+    } finally {
+      if (readerTransactionOpen) {
+        await reader`ROLLBACK`;
+      }
+      await reader.close();
       await conn.close();
     }
   });

@@ -103,14 +103,21 @@ Example schema validation:
 ```ts
 import { json, use, validateQuery, z } from "rossa";
 
-const createUserSchema = z<{ name: string }>().string("name").min("name", 1);
-const pageSchema = z<{ page: number }>().number("page", 1).min("page", 1);
+const createUserSchema = z.object({
+  name: z.string().trim().min(1),
+});
+const pageSchema = z.object({
+  page: z.coerce.number().int().min(1),
+});
 
 @use(json(createUserSchema))
 class UserController {}
 
 // For a query route, use @use(validateQuery(pageSchema)).
 ```
+
+See the [schema guide](schema.md) for the `z` namespace, supported rules,
+coercion, output inference, and parsing behavior.
 
 `json(schema)` stores validated data in both `ctx.body` and `ctx.req._json`;
 `keys(names)` stores it in `ctx.body`. Read `ctx.body` in handlers;
@@ -631,3 +638,5 @@ the parsed output (zod `.strip()` behavior). JSON validation checks parsed
 types as provided unless you explicitly use `z.coerce.*`. Every schema also
 implements the Standard Schema contract (`~standard`) and exposes
 `toJSONSchema()`, so the same values can be handed to tools such as the MCP SDK.
+See the [schema guide](schema.md) for the complete supported `z` API and its
+type inference and JSON Schema behavior.

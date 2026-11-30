@@ -1,6 +1,7 @@
 import { SQL, sql } from "bun";
 import { mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 /** Journal mode requested for a SQLite connection. In-memory databases stay in "memory" mode. */
 export type SqliteJournalMode =
@@ -12,7 +13,7 @@ export type SqliteJournalMode =
   | "OFF";
 
 /** Durability level for committed transactions. "NORMAL" is the usual companion to WAL. */
-export type SqliteSynchronous = "FULL" | "NORMAL" | "OFF";
+export type SqliteSynchronous = "EXTRA" | "FULL" | "NORMAL" | "OFF";
 
 /** Where SQLite keeps temporary tables and sort spills. */
 export type SqliteTempStore = "MEMORY" | "FILE" | "DEFAULT";
@@ -21,7 +22,7 @@ export type SqliteTempStore = "MEMORY" | "FILE" | "DEFAULT";
 export interface SqliteConfigOptions {
   /** Journal mode to request. Default "WAL". In-memory databases always report "memory". */
   journalMode?: SqliteJournalMode;
-  /** Durability level. Default "NORMAL" (safe with WAL; loses only the last commits on power loss). Use "FULL" for maximum durability. Never "OFF". */
+  /** Durability level. Default "NORMAL" (safe from corruption with WAL, but recent commits can be lost on power loss). Use "FULL" or "EXTRA" for stronger durability; "OFF" is unsafe for production data. */
   synchronous?: SqliteSynchronous;
   /** Milliseconds a connection waits on a locked database before failing. Default 5000. */
   busyTimeoutMs?: number;
@@ -71,7 +72,12 @@ const JOURNAL_MODES: readonly SqliteJournalMode[] = [
   "MEMORY",
   "OFF",
 ];
-const SYNCHRONOUS_MODES: readonly SqliteSynchronous[] = ["FULL", "NORMAL", "OFF"];
+const SYNCHRONOUS_MODES: readonly SqliteSynchronous[] = [
+  "EXTRA",
+  "FULL",
+  "NORMAL",
+  "OFF",
+];
 const TEMP_STORES: readonly SqliteTempStore[] = ["MEMORY", "FILE", "DEFAULT"];
 
 function assertOption<T extends string>(
@@ -200,7 +206,9 @@ export async function createSqliteDatabase(
 
   const absolute = resolve(filename);
   await mkdir(dirname(absolute), { recursive: true });
-  const db = new SQL(`sqlite://${absolute}`);
+  // A file URL preserves characters such as `?` and `#`, which otherwise
+  // have URL query and fragment meanings in a SQLite connection string.
+  const db = new SQL({ filename: pathToFileURL(absolute) });
   const info = await configureSqlite(db, options);
   return {
     db,

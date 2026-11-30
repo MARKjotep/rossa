@@ -242,8 +242,8 @@ after the global pipeline.
 `z.string()`, `z.number()`, `z.boolean()`, and `z.array(item)`, with `min`,
 `max`, `int`, `email`, `optional`, `nullable`, and `default` modifiers. Use
 `z.coerce.*` for query and form values, which arrive as strings. Unknown object
-keys are stripped from parsed output. See the schema helper section in the
-guards guide for examples.
+keys are stripped from parsed output. See the [schema guide](schema.md) for the
+full `z` API, parsing results, coercion, and JSON Schema support.
 
 ### Custom guards
 
@@ -1409,6 +1409,7 @@ The cache is process-local and per-worker.
 | Document                                                   | Contents                                                  |
 | ---------------------------------------------------------- | --------------------------------------------------------- |
 | [`doc/guards.md`](guards.md)                               | Guard behavior, validation options, custom guards.        |
+| [`doc/schema.md`](schema.md)                               | Built-in `z` schemas, type inference, parsing, coercion, and JSON Schema. |
 | [`doc/websockets.md`](websockets.md)                       | WebSocket client contract, handshake, lifecycle, limits.  |
 | [`doc/session-auth.md`](session-auth.md)                   | Session service implementation and SQLite login example.  |
 | [`doc/db.md`](db.md)                                       | Repository, schema, dialects, schema synchronization.     |
