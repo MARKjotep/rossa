@@ -9,6 +9,7 @@ import { eStream, type StreamPushFn } from "./stream.res";
 import { isRecord, retry, type StaticOnly } from "@xyrah/u";
 import type { StaticFileServer } from "@/core/static-server";
 import type { Req } from "../req";
+import { markBufferedResponse } from "../../core/lifecycle";
 
 // Assuming these are your external dependencies
 
@@ -526,10 +527,10 @@ export class res {
       headers.set("Content-Length", payload.length.toString());
     }
 
-    return new Response(payload as BodyInit, {
+    return markBufferedResponse(new Response(payload as BodyInit, {
       status: this._code,
       headers,
-    });
+    }));
   }
 
   /**

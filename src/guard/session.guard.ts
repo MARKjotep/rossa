@@ -78,11 +78,8 @@ const sessionGuard = createGuard<NormalizedMount>(
     if (shouldSave && typeof auth.buildCookieString === "function") {
       try {
         auth.buildCookieString(current);
-      } catch (error) {
-        console.error(
-          "[session] Refusing to persist a session whose cookie cannot be serialized:",
-          error,
-        );
+      } catch {
+        console.error("[session] Refusing to persist an unserializable session cookie.");
         return sendError(errorConfig);
       }
     }
@@ -93,7 +90,7 @@ const sessionGuard = createGuard<NormalizedMount>(
       } else {
         await auth.saveSession(current, response.headers);
       }
-    } catch (error) {
+    } catch {
       // A store may insert before serializing its own cookie. Only a brand-new
       // row can be an orphan, so remove it when persistence itself failed.
       if (shouldSave && !current.isFound) {
@@ -104,7 +101,7 @@ const sessionGuard = createGuard<NormalizedMount>(
         }
       }
 
-      console.error("[session] Failed to persist the request session:", error);
+      console.error("[session] Failed to persist the request session.");
       return sendError(errorConfig);
     }
 

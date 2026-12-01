@@ -81,9 +81,11 @@ export const cors = createGuard<CorsOptions, ClassDecoratorContext>(
         resolvedOrigin = requestOrigin;
       }
     } else if (origin === "*") {
-      resolvedOrigin = credentials
-        ? requestOrigin
-        : "*";
+      // A credentialed wildcard cannot be represented safely as `*` in a
+      // browser response. Reflecting every request Origin would turn this
+      // default into an allow-all credentialed policy, so reject such
+      // requests and require an explicit origin allowlist instead.
+      resolvedOrigin = credentials ? null : "*";
     } else {
       if (requestOrigin === origin) resolvedOrigin = requestOrigin;
     }

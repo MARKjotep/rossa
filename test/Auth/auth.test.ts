@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import {
   auth,
   authBearer,
@@ -7,12 +7,57 @@ import {
 } from "../../src/guard/auth.guard";
 import { jwtAuth, jwtRefresh } from "../../src/guard/jwt.guard";
 import { session } from "../../src/guard/session.guard";
-import type { SessionAuthInterface } from "../../src/auth/session/auth-interface";
+import {
+  SessionAuthInterface,
+  type AuthConfig,
+} from "../../src/auth/session/auth-interface";
 import { ServerSide } from "../../src/auth/session/server-side";
 import type { JWTAuthService } from "../../src/auth/jwt/jwt-service";
+import { MemorySessionAuth } from "./in-memory-session-auth";
 import { jsonRequest, makeContext, runGuard } from "../helpers";
 
+class SecretValidationSessionAuth extends SessionAuthInterface {
+  constructor(secret?: string) {
+    // Simulates an untyped JavaScript caller that omits the signing secret.
+    super({} as AuthConfig, secret as string);
+  }
+
+  async fetchData() { return undefined; }
+  async saveSession() {}
+  async deleteSession() {}
+}
+
 describe("authentication and authorization guards", () => {
+  it("requires an explicit non-empty session signing secret", () => {
+    expect(() => new SecretValidationSessionAuth()).toThrow(
+      "Session signing secret must be provided.",
+    );
+    expect(() => new SecretValidationSessionAuth("  ")).toThrow(
+      "Session signing secret must be provided.",
+    );
+    expect(() => new SecretValidationSessionAuth("test-only-secret")).not.toThrow();
+  });
+
+  it("does not write a bearer session id or adapter error details to logs", async () => {
+    class FailingSessionAuth extends MemorySessionAuth {
+      override async fetchData(_sid: string): Promise<undefined> {
+        throw new Error("database failure with private-marker");
+      }
+    }
+
+    const auth = new FailingSessionAuth({}, "session-log-test-secret");
+    const sid = auth.generate();
+    const errorLog = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await auth.openSession(sid);
+      const output = errorLog.mock.calls.flat().join(" ");
+      expect(output).not.toContain(sid);
+      expect(output).not.toContain("private-marker");
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   // ---  ---------------------------------------------------------------
 
   it("accepts a bearer token and rejects malformed or invalid tokens", async () => {

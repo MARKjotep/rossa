@@ -1,12 +1,43 @@
 import { describe, expect, it } from "bun:test";
 import type { StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { z, SchemaError, Schema } from "../../src/schema";
+import type { ctx as Context } from "../../src/http/ctx";
 import {
   DbSchema as RootDbSchema,
   Schema as RootSchema,
   SchemaError as RootSchemaError,
   z as rootZ,
 } from "../../src/index";
+
+const TypedBodySchema = z.object({ count: z.coerce.number().int() });
+const TypedQuerySchema = z.object({ page: z.coerce.number().default(1) });
+const TypedFormSchema = z.object({ enabled: z.coerce.boolean() });
+type TypedBody = z.infer<typeof TypedBodySchema>;
+type TypedQuery = z.infer<typeof TypedQuerySchema>;
+type TypedForm = z.infer<typeof TypedFormSchema>;
+
+// Decorators do not narrow the route context from a guard's schema. An
+// application can state the validated output types explicitly at its handler.
+async function compileTypedContext(context: Context<
+  Record<string, string>,
+  unknown,
+  TypedBody,
+  TypedQuery,
+  TypedForm
+>): Promise<void> {
+  const count: number = context.body!.count;
+  const page: number = context.query.page;
+  const enabled: boolean = context.form.enabled;
+  // @ts-expect-error validated numeric output is not a raw query string.
+  context.query.page = "2";
+  // @ts-expect-error validated boolean output cannot be assigned a string.
+  context.form.enabled = "true";
+  const rawBody = await context.req.autoBody();
+  // @ts-expect-error raw request body data remains unknown without validation.
+  const rawAsTyped: TypedBody = rawBody.body;
+  void [count, page, enabled, rawAsTyped];
+}
+void compileTypedContext;
 
 describe("schema", () => {
   it("infers output types and parses a nested object", () => {

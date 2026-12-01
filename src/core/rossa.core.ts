@@ -9,6 +9,7 @@ import type { WebSocketHandler } from "bun";
 import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";
 import { logger, loggerFN } from "@/guard/logger.guard";
+import { isBufferedResponse, ManagedLifecycle } from "./lifecycle";
 import {
   createSocketConfig,
   WSSMAN,
@@ -79,6 +80,8 @@ function asResponse(value: unknown): Response {
 }
 
 export class Rossa extends RouterManager {
+  /** Explicit readiness and bounded shutdown controls for the current server. */
+  readonly lifecycle = new ManagedLifecycle();
   protected options: Omit<Required<RossaOptions>, "fileExtensions">;
   declare fileServer: StaticFileServer;
   private clientRoot: string;
@@ -275,13 +278,20 @@ export class Rossa extends RouterManager {
    * @returns The bound `Bun.Server` instance.
    */
   serve(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
+    if (this.lifecycle.state === "ready" || this.lifecycle.state === "draining") {
+      throw new Error("A Rossa managed server is already running");
+    }
     const { fn, port, ..._server } = server;
     const { messageRateLimit, ...websocketOptions } = wss;
     const ffn = fn;
 
     const _port = port ?? 3000;
 
-    const SV = Bun.serve({
+    let SV: Bun.Server<any> | undefined;
+    try {
+      const socketHandler = createSocketConfig(messageRateLimit);
+      const trackedSockets = new WeakMap<object, () => void>();
+      SV = Bun.serve({
       ...(_server as any),
       port: _port,
       // Extract the server instance natively to allow global IP tracking
@@ -301,30 +311,115 @@ export class Rossa extends RouterManager {
 
         _ctx.clientDirectory = this.clientRoot;
 
+        if (!this.lifecycle.acceptsWork()) {
+          return new Response("Service Unavailable", { status: 503 });
+        }
+
+        const lease = this.lifecycle.trackWork();
         try {
-          return await this.pipeline(_ctx);
+          const response = await this.pipeline(_ctx);
+          if (!response.body || isBufferedResponse(response)) {
+            lease.release();
+            return response;
+          }
+
+          const reader = response.body.getReader();
+          let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            unregisterForceClose();
+            lease.release();
+          };
+          const unregisterForceClose = lease.onForceClose(async () => {
+            try {
+              await reader.cancel("Service shutdown deadline exceeded");
+            } finally {
+              try {
+                controller?.error(new Error("Service shutdown deadline exceeded"));
+              } catch {}
+              finish();
+            }
+          });
+          const body = new ReadableStream<Uint8Array>({
+            start(value) {
+              controller = value;
+            },
+            async pull(value) {
+              try {
+                const item = await reader.read();
+                if (item.done) {
+                  value.close();
+                  finish();
+                } else {
+                  value.enqueue(item.value);
+                }
+              } catch (error) {
+                value.error(error);
+                finish();
+              }
+            },
+            async cancel(reason) {
+              try {
+                await reader.cancel(reason);
+              } finally {
+                finish();
+              }
+            },
+          });
+          return new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
         } catch (e: any) {
+          lease.release();
           return _ctx.res.error(500, e.message || "Internal Server Error");
         }
       },
       websocket: {
         ...websocketOptions,
-        ...createSocketConfig(messageRateLimit),
+        ...socketHandler,
+        open: async (socket: any) => {
+          const release = this.lifecycle.trackSocket(socket);
+          trackedSockets.set(socket, release);
+          try {
+            await socketHandler.open(socket);
+          } catch (error) {
+            trackedSockets.delete(socket);
+            release();
+            throw error;
+          }
+        },
+        close: async (socket: any, code: number, reason: string) => {
+          try {
+            await socketHandler.close(socket, code, reason);
+          } finally {
+            trackedSockets.get(socket)?.();
+            trackedSockets.delete(socket);
+          }
+        },
       },
-    });
+      });
 
-    const boundPort = SV.port ?? _port;
+      this.lifecycle.start(SV);
+      const boundPort = SV.port ?? _port;
 
-    if (ffn) {
+      if (ffn) {
       // Report the bound endpoint, not the configured one: with `port: 0`
       // Bun assigns the real port only after `Bun.serve` returns.
-      ffn(boundPort, SV);
-    } else {
-      const protocol = _server.tls ? "https" : "http";
-      log.i = SV.url?.href ?? `${protocol}://localhost:${boundPort}`;
-    }
+        ffn(boundPort, SV);
+      } else {
+        const protocol = _server.tls ? "https" : "http";
+        log.i = SV.url?.href ?? `${protocol}://localhost:${boundPort}`;
+      }
 
-    return SV;
+      return SV;
+    } catch (error) {
+      this.lifecycle.failStartup(SV);
+      throw error;
+    }
   }
 
   // --- Misc ---------------------------------------------------------------

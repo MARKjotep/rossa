@@ -2,4 +2,15 @@
 !dist
 !package.json
 !README.md
+!CHANGELOG.md
 !LICENSE
+!SECURITY.md
+!doc
+!doc/**
+!src
+!src/db
+!src/db/dialects
+!src/db/dialects/README.md
+!scripts
+!scripts/release
+!scripts/release/THIRD_PARTY_LICENSES.md

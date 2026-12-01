@@ -1,6 +1,16 @@
 # Adding a database dialect
 
-Each dialect is an adapter implementing [`DbDialectAdapter`](./dialect.ts).
+## Runtime support status
+
+The SQLite adapter is the only dialect with file-backed runtime qualification
+in this repository's current release evidence. PostgreSQL, MySQL, and MariaDB
+adapters are exported and have schema/rendering coverage, but have not been
+exercised against their actual database engines here. Their presence in the
+registry is not a production support claim. See the
+[deployment support matrix](../../../doc/production-support.md) before
+selecting a backend.
+
+Each dialect is an adapter implementing the `DbDialectAdapter` interface.
 `DbRepository` keeps the shared CRUD and transaction API; the adapter owns SQL
 that varies by database, while `DbSchema` asks the adapter to render identifiers
 and logical column definitions.

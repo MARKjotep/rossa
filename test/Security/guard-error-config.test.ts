@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createGuard } from "../../src/guard/@/base.guard";
 import { cors } from "../../src/guard/cors.guard";
+import { errorHandler } from "../../src/guard/error.guard";
 import { sendError } from "../../src/http/res";
 import { makeContext, runGuard } from "../helpers";
 
@@ -10,6 +11,24 @@ const request = (origin?: string) =>
   });
 
 describe("guard error configuration", () => {
+  it("logs a safe marker instead of downstream exception details", async () => {
+    const errorLog = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await errorHandler({ logErrors: true })(
+        makeContext(request()),
+        async () => {
+          throw new Error("private-marker");
+        },
+      );
+      expect(response.status).toBe(500);
+      const output = errorLog.mock.calls.flat().join(" ");
+      expect(output).toContain("Downstream request failed");
+      expect(output).not.toContain("private-marker");
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it("lets a per-call code win over the factory default", async () => {
     const guard = createGuard(
       async (_ctx, _next, _options, config) => sendError(config),

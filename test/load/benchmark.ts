@@ -109,6 +109,7 @@ try {
   }
 
   const rssBefore = process.memoryUsage().rss;
+  const cpuBefore = process.cpuUsage();
   const sendStartedAt = performance.now();
   const delayMs = 1_000 / messagesPerSecond;
   for (let id = 0; id < plannedMessages; id += 1) {
@@ -125,6 +126,7 @@ try {
   ]);
   if (deliveryTimeoutId) clearTimeout(deliveryTimeoutId);
   const elapsedSeconds = (performance.now() - sendStartedAt) / 1_000;
+  const cpu = process.cpuUsage(cpuBefore);
   const rssAfter = process.memoryUsage().rss;
   const report = {
     workload: {
@@ -145,12 +147,14 @@ try {
       latencyMs: {
         p50: percentile(latenciesMs, 0.5),
         p95: percentile(latenciesMs, 0.95),
+        p99: percentile(latenciesMs, 0.99),
         max: latenciesMs.length ? Math.max(...latenciesMs) : null,
       },
       publishStatuses: targetUrl ? null : publishCounts,
       rssBeforeMiB: Number((rssBefore / 1024 / 1024).toFixed(2)),
       rssAfterMiB: Number((rssAfter / 1024 / 1024).toFixed(2)),
       rssDeltaMiB: Number(((rssAfter - rssBefore) / 1024 / 1024).toFixed(2)),
+      processCpuMs: Number(((cpu.user + cpu.system) / 1_000).toFixed(2)),
     },
   };
 

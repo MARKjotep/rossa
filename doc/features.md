@@ -794,8 +794,19 @@ within the same transport are rejected during registration.
 The Model Context Protocol (MCP) is an open protocol for exposing tools,
 resources, and prompts to LLM clients. Rossa mounts an MCP endpoint over
 Streamable HTTP using the official `@modelcontextprotocol/server` v2 SDK and its
-`createMcpHandler`. The handler serves the `2026-07-28` specification revision
-and falls back to stateless 2025-era requests.
+`createMcpHandler`. With the installed SDK 2.4.0, the tested framework path
+initializes on each of the SDK-advertised revisions: `2024-10-07`,
+`2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`. The tested transport
+subset is POST JSON-RPC requests with JSON or SSE responses; notifications
+return HTTP 202 without a body. Although the SDK README says v2 implements
+`2026-07-28`, that revision is absent from the installed SDK's advertised
+version list. A separate test observes one modern-envelope `tools/list`
+request returning JSON, but that single probe does not establish general
+support for it. A packed example also passed initialize, tools/list,
+authenticated tools/call, and tenant-isolation checks with the official
+`@modelcontextprotocol/client` 2.4.0. See the [compatibility and qualification
+matrix](production-support.md#capability-and-evidence-matrix) for the exact
+scope and unverified behavior.
 
 ### Decorator controllers
 
@@ -1417,4 +1428,4 @@ The cache is process-local and per-worker.
 | [`doc/scopes.md`](scopes.md)                               | Shared `Scope` values.                                    |
 | [`doc/routing-style.md`](routing-style.md)                 | Route registration and matching model.                    |
 | [`src/db/dialects/README.md`](../src/db/dialects/README.md) | Adding a database dialect.                                |
-| [`examples/wss/README.md`](../examples/wss/README.md) | Group chat, direct message, and bot examples.           |
+| [`websockets.md`](websockets.md) | WebSocket client contract, group messaging, and limits. |

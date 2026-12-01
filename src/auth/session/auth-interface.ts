@@ -32,8 +32,11 @@ export abstract class SessionAuthInterface<
   TData extends Record<string, any> = Record<string, any>,
 > extends SidGenerator {
   public config: Required<AuthConfig>;
-  constructor(config: AuthConfig, salt?: string) {
-    super(salt ?? "salty");
+  constructor(config: AuthConfig, salt: string) {
+    if (typeof salt !== "string" || salt.trim().length === 0) {
+      throw new Error("Session signing secret must be provided.");
+    }
+    super(salt);
     config.COOKIE_NAME = config.COOKIE_NAME ?? "session";
 
     const {
@@ -96,8 +99,10 @@ export abstract class SessionAuthInterface<
         }
         return this.new({ sid, isFound: true, readonly });
       }
-    } catch (error) {
-      console.error(`[AuthEngine] Failed to parse session ${sid}:`, error);
+    } catch {
+      // The signed SID is a bearer credential. Never include it or the store's
+      // exception message in logs, since adapters can include query data.
+      console.error("[AuthEngine] Failed to load a session.");
     }
 
     return this.new({ sid, readonly });

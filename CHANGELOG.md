@@ -4,6 +4,19 @@ Notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+- Added a deployment support matrix that separates tested, partial and
+  unverified behavior for package, runtime, lifecycle, security, transports,
+  databases and performance evidence.
+- Documented the required session signing secret migration, process-local
+  limits, shutdown behavior, SQLite-only runtime qualification, MCP client
+  qualification gap, and security disclosure process.
+- Corrected README capability statements so exported dialects and MCP SDK
+  features are not presented as production-qualified without runtime evidence.
+
 ## [0.1.7] - 2026-11-30
 
 ### Added

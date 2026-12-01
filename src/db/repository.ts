@@ -135,7 +135,14 @@ export class DbRepository<T extends Record<string, any>> {
   }
 
   private buildWhere(where: Where<T> = {}) {
+    const knownColumns = new Set(this.schema.entries().map(([name]) => name));
     const fragments = Object.entries(where).map(([key, condition]) => {
+      if (!knownColumns.has(key)) {
+        throw new TypeError(
+          `Unknown column '${key}' on table '${this.schema.table}'.`,
+        );
+      }
+
       if (
         condition !== null &&
         typeof condition === "object" &&
