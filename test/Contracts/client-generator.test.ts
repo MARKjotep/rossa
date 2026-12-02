@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { generateFetchClient } from "../../src/contracts/client-generator";
 import type { HttpOperationDescriptor } from "../../src/contracts/operation.contract";
 import type { OpenAPIRouterSnapshot } from "../../src/contracts/openapi";
@@ -20,6 +20,7 @@ const operation = (overrides: Partial<HttpOperationDescriptor> = {}): HttpOperat
 
 const snapshot = (op = operation()) => ({ operations: [op], routes: [{ path: op.path, methods: [op.method] }] });
 const generatorOptions = { securitySchemes: { apiKey: { type: "apiKey", in: "query", name: "key" }, bearer: { type: "http", scheme: "bearer" } } as const };
+const typeScriptCompiler = [process.execPath, resolve(import.meta.dir, "../../node_modules/typescript/bin/tsc")];
 
 function reverseObjectMaps(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(reverseObjectMaps);
@@ -200,7 +201,7 @@ const validComposedBranch: Extract<readItemResult, { status: 208 }> = { kind: "r
 // @ts-expect-error allOf keeps both required object properties
 const missingAllOfMember: Extract<readItemResult, { status: 209 }> = { kind: "response", status: 209, mediaType: "application/json", data: { left: "ok" } };
 void [accepted, missingQuery, missingHeaders, rejectedRequest, rejectedQuery, missingComposedName, validComposedBranch, missingAllOfMember];\n`);
-      const check = Bun.spawnSync(["tsc", "--noEmit", "--strict", "--exactOptionalPropertyTypes", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "client.ts", "consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      const check = Bun.spawnSync([...typeScriptCompiler, "--noEmit", "--strict", "--exactOptionalPropertyTypes", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "client.ts", "consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       expect(check.exitCode, new TextDecoder().decode(check.stderr) + new TextDecoder().decode(check.stdout)).toBe(0);
       const changedOperation = operation({
         body: { content: { "application/json": { codec: "json", schema: { wire: { type: "object", properties: { name: { type: "number" } }, required: ["name"] } } } }, required: true, maxBytes: 1024 },
@@ -209,7 +210,7 @@ void [accepted, missingQuery, missingHeaders, rejectedRequest, rejectedQuery, mi
       const changed = generateFetchClient(snapshot(changedOperation), generatorOptions);
       await writeFile(join(dir, "changed.ts"), changed);
       await writeFile(join(dir, "changed-consumer.ts"), `import type { readItemInput, readItemResult } from "./changed";\n// @ts-expect-error changed descriptor requires a numeric body name\nconst invalid: readItemInput = { params: { id: "x" }, headers: { "x-mode": "safe" }, body: { contentType: "application/json", value: { name: "n" } } };\ndeclare const changedResult: readItemResult;\n// @ts-expect-error changed response schema exposes id as number\nif (changedResult.kind === "response" && changedResult.status === 200 && changedResult.mediaType === "application/json") { const id: string = changedResult.data.id; }\nvoid invalid;\n`);
-      const changedCheck = Bun.spawnSync(["tsc", "--noEmit", "--strict", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "changed.ts", "changed-consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      const changedCheck = Bun.spawnSync([...typeScriptCompiler, "--noEmit", "--strict", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "changed.ts", "changed-consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       expect(changedCheck.exitCode, new TextDecoder().decode(changedCheck.stderr) + new TextDecoder().decode(changedCheck.stdout)).toBe(0);
       const optionalGroups = operation({
         query: { wire: { type: "object", properties: { tag: { type: "array", items: { type: "string" } } } }, fields: { tag: "repeat" } },
@@ -217,7 +218,7 @@ void [accepted, missingQuery, missingHeaders, rejectedRequest, rejectedQuery, mi
       });
       await writeFile(join(dir, "optional.ts"), generateFetchClient(snapshot(optionalGroups), generatorOptions));
       await writeFile(join(dir, "optional-consumer.ts"), `import type { readItemInput } from "./optional";\nconst omittedOptionalGroups: readItemInput = { params: { id: "x" }, body: { contentType: "application/json", value: { name: "n" } } };\nvoid omittedOptionalGroups;\n`);
-      const optionalCheck = Bun.spawnSync(["tsc", "--noEmit", "--strict", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "optional.ts", "optional-consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+      const optionalCheck = Bun.spawnSync([...typeScriptCompiler, "--noEmit", "--strict", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "optional.ts", "optional-consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       expect(optionalCheck.exitCode, new TextDecoder().decode(optionalCheck.stderr) + new TextDecoder().decode(optionalCheck.stdout)).toBe(0);
     } finally { await rm(dir, { recursive: true, force: true }); }
   });
