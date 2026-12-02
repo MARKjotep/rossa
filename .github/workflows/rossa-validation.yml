@@ -59,11 +59,38 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
-      - name: Retain passing reviewed candidate archive
+      - name: Stage passing candidate for provenance job
         if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.os == 'ubuntu-24.04'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: rossa-${{ github.sha }}-ubuntu-24.04-x64
+          name: rossa-candidate-${{ github.sha }}
           path: ${{ runner.temp }}/rossa-candidate/
+          if-no-files-found: error
+          retention-days: 1
+
+  attest-candidate:
+    name: Attest and retain reviewed candidate
+    needs: validate
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download passing candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rossa-candidate-${{ github.sha }}
+          path: candidate
+      - name: Attest reviewed package archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ github.workspace }}/candidate/rossa-*.tgz
+      - name: Retain reviewed candidate archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rossa-${{ github.sha }}-ubuntu-24.04-x64
+          path: candidate/
           if-no-files-found: error
           retention-days: 90

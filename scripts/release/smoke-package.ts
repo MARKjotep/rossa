@@ -4,6 +4,13 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
 const consumerTypeScriptVersion = process.argv[2] ?? "5.9.3";
+const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-1.0.json"), "utf8")) as {
+  schemaVersion: number;
+  runtime: string[];
+  types: string[];
+};
+
+if (publicApi.schemaVersion !== 1) throw new Error("Unsupported public API manifest schema.");
 
 if (!/^\d+\.\d+\.\d+$/.test(consumerTypeScriptVersion)) {
   throw new Error("Pass the consumer TypeScript version as an exact x.y.z version.");
@@ -116,6 +123,18 @@ try {
   const consumer = join(staging, "consumer");
   await mkdir(consumer, { recursive: true });
   await writeFile(join(consumer, "package.json"), '{"private":true,"type":"module"}\n');
+  const publicApiFixture = `import * as api from "rossa";
+import type { ${publicApi.types.map(name => `${name} as PublicType_${name}`).join(", ")} } from "rossa";
+
+const expectedRuntimeExports = ${JSON.stringify(publicApi.runtime)} as const;
+const missingRuntimeExports = expectedRuntimeExports.filter(name => !(name in api));
+if (missingRuntimeExports.length > 0) {
+  throw new Error("The package is missing Rossa 1.0 API exports: " + missingRuntimeExports.join(", "));
+}
+const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
+void runtimeExportTypes;
+`;
+  await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
 import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation } from "rossa";
 type SessionData = { userId?: string };
@@ -162,8 +181,22 @@ void [route, Methods, session(auth)];
     "esnext",
     "consumer.ts",
   ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "public-api.ts",
+  ], consumer);
   await run(["bun", "consumer.ts"], consumer);
-  await run(["bun", "-e", 'import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa"; if (!Rossa || !route || !Methods || !SessionAuthInterface || !session) throw new Error("missing public exports");'], consumer);
+  await run(["bun", "public-api.ts"], consumer);
   console.log(`Package smoke passed with TypeScript ${consumerTypeScriptVersion} in isolated staging: ${staging}`);
 } finally {
   await rm(staging, { recursive: true, force: true });

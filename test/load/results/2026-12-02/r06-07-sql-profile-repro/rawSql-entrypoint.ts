@@ -1,4 +1,4 @@
-import { DbRepository, DbSchema, createSqliteDatabase, sqliteDialect, t } from "/Users/Marky/Desktop/$/rossa/src/index";
+import { DbRepository, DbSchema, createSqliteDatabase, sqliteDialect, t } from "../../../../../src/index";
 import type { SQL } from "bun";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir, cpus, hostname, release } from "node:os";

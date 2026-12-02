@@ -267,10 +267,15 @@ from the Ubuntu 24.04 x64 job as a GitHub Actions artifact for 90 days. The
 artifact contains the exact tarball used by the TypeScript 7 consumer smoke, a
 SHA-256 sidecar, and build metadata with the source revision and workflow run
 identity. GitHub also reports a digest for the uploaded artifact archive. This
-is short-term CI retention, not a signed provenance attestation or a long-term
-release archive. Confirm the source revision and tarball checksum before using
-the bytes for a release. Rollback still requires a staging rehearsal and
-explicit review of session, secret, and application data continuity.
+is short-term CI retention, not a long-term release archive. CI also generates
+a signed GitHub artifact attestation for the tarball on the public repository;
+verify it against `MARKjotep/rossa` before using the bytes for a release. The
+first hosted attestation is pending. The attestation workflow uses GitHub's
+OIDC signing and repository attestation permissions in a separate job that runs
+only after the support matrix passes on the default branch. Verify the archive
+with `gh attestation verify <archive.tgz> -R MARKjotep/rossa`. Rollback still
+requires a staging rehearsal and explicit review of session, secret, and
+application data continuity.
 
 When reverting a release, restore application code and configuration together,
 then verify health/readiness, database access, HTTP authorization, WebSocket
