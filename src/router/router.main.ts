@@ -1,5 +1,13 @@
 import { log, Refl } from "@xyrah/u";
 import { route, ROUTE_KEY } from "./@";
+import {
+  OPERATION_KEY,
+  resolveOperation,
+  type HttpOperationDescriptor,
+  type OperationBinding,
+  type OperationSpec,
+} from "@/contracts/operation.contract";
+import type { HttpRouteFact, OpenAPIRouterSnapshot } from "@/contracts/openapi";
 
 import {
   Methods,
@@ -13,6 +21,7 @@ import type { GuardReturnType } from "@/guard/@/base.guard";
 import { GUARD_KEY } from "@/guard/@/@.guard";
 import { Websocket } from "@/wss/websocket.wss";
 import type { ctx } from "@/http/ctx";
+import type { ObservabilityRuntime } from "@/observability";
 import {
   createMcpControllerFactory,
   createMcpRoute,
@@ -45,12 +54,14 @@ export interface HttpRouteConfig {
   methods: methodGuards;
   methodKeys: string[];
   paramNames: string[];
+  operations?: Readonly<Partial<Record<methodsKeys, HttpOperationDescriptor>>>;
 }
 
 export interface HttpRouteMatch extends Partial<handlerGuard> {
   controller?: Class;
   methodKeys?: string[];
   params: Record<string, string>;
+  operation?: HttpOperationDescriptor;
 }
 
 //-- Router Manager
@@ -62,6 +73,8 @@ export class RouterManager {
   protected globalGuards: any[] = [];
   private registeredSignatures = new Set<string>();
   private programmaticRoutes = new Set<string>();
+  private httpOperations: readonly HttpOperationDescriptor[] = Object.freeze([]);
+  private operationBindings = new Map<string, OperationBinding>();
 
   // ---  ---------------------------------------------------------------
 
@@ -73,6 +86,11 @@ export class RouterManager {
     if (this.globalBasePath === "/") {
       this.globalBasePath = "";
     }
+  }
+
+  /** @internal Rossa overrides this to share one bounded sink across its MCP mounts. */
+  protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
+    return undefined;
   }
   // ---  ---------------------------------------------------------------
   // Register global guards
@@ -191,6 +209,9 @@ export class RouterManager {
   register(...ControllerClass: (typeof Methods)[]) {
     const pending = new Set<string>();
     const planned: HttpRouteConfig[] = [];
+    const plannedOperations: HttpOperationDescriptor[] = [];
+    const plannedBindings: Array<[string, OperationBinding]> = [];
+    const operationIds = new Set(this.httpOperations.map(({ operationId }) => operationId));
     for (const _cs of ControllerClass) {
       // check if the _cs is type of Websocket handler
 
@@ -210,9 +231,20 @@ export class RouterManager {
       const methodKeys: Set<string> = new Set();
       const CMGuards: methodGuards = {};
       const classGuards = Refl.get.class(GUARD_KEY, _cs);
+      const methodOperations = new Map<string, OperationSpec>();
       for (const methodName of METHODS) {
         const tfn = classInstance[methodName.toLowerCase()];
         if (typeof tfn !== "function") continue;
+        const operationMeta = Refl.get.method(OPERATION_KEY, tfn) as OperationSpec[];
+        if (operationMeta.length > 1) {
+          throw new Error(`[Contract Error] ${_cs.name || "Anonymous"}.${methodName.toLowerCase()} has multiple @operation declarations.`);
+        }
+        if (operationMeta.length === 1) {
+          if (methodName === "EVENT") {
+            throw new Error(`[Contract Error] @operation is not supported on EVENT handlers (${_cs.name || "Anonymous"}).`);
+          }
+          methodOperations.set(methodName, operationMeta[0]!);
+        }
         CMGuards[methodName] = {
           guards: mergeGuards(classGuards, tfn),
           handler: tfn.bind(classInstance),
@@ -229,10 +261,23 @@ export class RouterManager {
 
         const { regex, paramNames } = this.compiler(fullBasePath);
 
+        const operations: Partial<Record<methodsKeys, HttpOperationDescriptor>> = {};
+        for (const [method, spec] of methodOperations) {
+          const resolved = resolveOperation(spec, method, fullBasePath, paramNames);
+          if (operationIds.has(resolved.descriptor.operationId)) {
+            throw new Error(`[Contract Error] duplicate operationId ${resolved.descriptor.operationId} in registration batch.`);
+          }
+          operationIds.add(resolved.descriptor.operationId);
+          operations[method as methodsKeys] = resolved.descriptor;
+          plannedOperations.push(resolved.descriptor);
+          plannedBindings.push([resolved.descriptor.operationId, resolved.binding]);
+        }
+
         routes[fullBasePath] = {
           regex,
           paramNames,
           controller: _cs,
+          operations: Object.freeze(operations),
         };
       }
 
@@ -247,6 +292,29 @@ export class RouterManager {
     }
     for (const signature of pending) this.registeredSignatures.add(signature);
     this.httpRoutes.push(...planned);
+    this.httpOperations = Object.freeze([...this.httpOperations, ...plannedOperations]);
+    for (const [operationId, binding] of plannedBindings) {
+      this.operationBindings.set(operationId, binding);
+    }
+  }
+
+  /** Returns the immutable HTTP operation snapshot registered on this router. */
+  getHttpOperations(): readonly HttpOperationDescriptor[] {
+    return this.httpOperations;
+  }
+
+  /** Returns contract descriptors and dispatch-order facts from one synchronous router read. */
+  getOpenAPISnapshot(): OpenAPIRouterSnapshot {
+    const routes: readonly HttpRouteFact[] = Object.freeze(this.httpRoutes.map((route) => Object.freeze({
+      path: route.path,
+      methods: Object.freeze(Object.keys(route.methods)),
+    })));
+    return Object.freeze({ operations: this.httpOperations, routes });
+  }
+
+  /** @internal Resolve the private validator binding for matched dispatch only. */
+  protected getOperationBinding(operationId: string): OperationBinding | undefined {
+    return this.operationBindings.get(operationId);
   }
 
   /**
@@ -290,6 +358,8 @@ export class RouterManager {
       const handler = createMcpRoute(
         createMcpControllerFactory(ControllerClass),
         meta.options ?? {},
+        fullPath,
+        this.getMcpObservabilityRuntime(),
       );
       mcpPlans.push({ path: meta.path, handler, guards: classGuards });
     }
@@ -422,6 +492,7 @@ export class RouterManager {
       try {
         return {
           ...rm,
+          ...(route.operations?.[method] ? { operation: route.operations[method] } : {}),
           methodKeys: route.methodKeys,
           controller: route.controller,
           params,

@@ -1,0 +1,44 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Example API", "version": "1.0.0" },
+  "servers": [{ "url": "https://api.example.test" }],
+  "paths": {
+    "/items/{id}": {
+      "get": {
+        "operationId": "readItem",
+        "tags": ["items"],
+        "summary": "Read an item",
+        "description": "Returns the requested item and its declared status variants.",
+        "deprecated": true,
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "tag", "in": "query", "required": false, "style": "form", "explode": true, "schema": { "type": "string" } }
+        ],
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "type": "object", "properties": { "name": { "type": "string" } } } },
+            "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "item found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } }
+          },
+          "404": { "description": "item missing" }
+        },
+        "x-rossa-examples": { "basic": { "id": "one" } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Item": { "type": "object", "properties": { "id": { "type": "string" } } }
+    },
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer" }
+    }
+  }
+}

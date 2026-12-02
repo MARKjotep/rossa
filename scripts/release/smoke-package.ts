@@ -158,12 +158,92 @@ if (response.status !== 200 || (await response.json() as { id?: string }).id !==
 }
 void [route, Methods, session(auth)];
 `);
+  await writeFile(join(consumer, "mcp-observability.ts"), `import { Rossa, observeMcpTool } from "rossa";
+import type { ctx, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, RossaOptions } from "rossa";
+
+const sink: ObservabilitySink = (event: ObservabilityEvent) => {
+  const outcomeEvent: McpToolOutcomeEvent = event;
+  const eventType: "mcp.tool.outcome" = outcomeEvent.type;
+  void eventType;
+};
+const observability: ObservabilityOptions = { sink, trustIncomingCorrelationId: true };
+const options: RossaOptions = { observability };
+const app = new Rossa(options);
+declare const context: ctx;
+const callback = () => ({ content: [{ type: "text" as const, text: "packed-mcp-observability" }] });
+const result: Promise<ReturnType<typeof callback>> = observeMcpTool(
+  context,
+  "packed-tool",
+  callback,
+  new AbortController().signal,
+);
+const outcome: McpToolOutcomeEvent["outcome"] = "input_required";
+void [app, result, outcome];
+`);
+  await writeFile(join(consumer, "contract-client-smoke.ts"), `import { Methods, Rossa, generateFetchClient, generateOpenAPIDocument, operation, route, z } from "rossa";
+import type { ctx } from "rossa";
+
+const packedItem = z.object({ id: z.string(), name: z.string() });
+@route("/contract-items/:id")
+class ContractItemController extends Methods {
+  @operation({
+    operationId: "readPackedItem",
+    params: { schema: z.object({ id: z.string() }) },
+    responses: {
+      "200": { description: "Packed item", content: { "application/json": { schema: packedItem } } },
+      "404": { description: "Not found" },
+    },
+    security: [],
+    summary: "Read an item from the packed smoke application",
+  })
+  get({ params, res }: ctx<{ id: string }>): Response {
+    return res.json({ id: params.id, name: "packed-contract-smoke" });
+  }
+}
+
+const app = new Rossa();
+app.register(ContractItemController);
+const snapshot = app.getOpenAPISnapshot();
+const document = generateOpenAPIDocument(snapshot, {
+  title: "Packed contract smoke",
+  version: "1.0.0",
+  servers: [{ url: "https://api.example.test" }],
+});
+if (document.openapi !== "3.1.0" || !("/contract-items/{id}" in (document.paths as Record<string, unknown>))) {
+  throw new Error("Packed OpenAPI generation did not include the registered HTTP operation.");
+}
+await Bun.write(import.meta.dir + "/generated-openapi.json", JSON.stringify(document, null, 2) + "\\n");
+const generatedSource = generateFetchClient(snapshot);
+await Bun.write(import.meta.dir + "/generated-client.ts", generatedSource);
+
+const server = app.serve({ hostname: "127.0.0.1", port: 0 });
+try {
+  const generated = await import(new URL("./generated-client.ts", import.meta.url).href) as {
+    createClient(options: { baseUrl: string }): unknown;
+    readPackedItem(client: unknown, input: { params: { id: string } }): Promise<{ kind: string; status?: number; data?: { id?: string; name?: string } }>;
+  };
+  const client = generated.createClient({ baseUrl: server.url.origin });
+  const result = await generated.readPackedItem(client, { params: { id: "packed-item" } });
+  if (result.kind !== "response" || result.status !== 200 || result.data?.id !== "packed-item" || result.data.name !== "packed-contract-smoke") {
+    throw new Error("Generated packed Fetch client did not round-trip the live decorated route.");
+  }
+  console.log("Packed OpenAPI/client smoke passed generation, declared types and a live HTTP round trip.");
+} finally {
+  server.stop(true);
+}
+`);
   await run(
     ["bun", "add", join(packDir, tarballName), `typescript@${consumerTypeScriptVersion}`, `--cache-dir=${isolatedCache}`],
     consumer,
     { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
   );
   await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
+  await run(["bun", "contract-client-smoke.ts"], consumer);
+  await run([
+    join(staging, "node_modules", ".bin", "redocly"),
+    "lint",
+    join(consumer, "generated-openapi.json"),
+  ], staging);
   const ignoreStagingConfig = Number(consumerTypeScriptVersion.split(".")[0]) >= 7
     ? ["--ignoreConfig"]
     : [];
@@ -193,7 +273,38 @@ void [route, Methods, session(auth)];
     "esnext",
     "--target",
     "esnext",
+    "mcp-observability.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
     "public-api.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--exactOptionalPropertyTypes",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "--lib",
+    "ES2022,DOM",
+    "generated-client.ts",
   ], consumer);
   await run(["bun", "consumer.ts"], consumer);
   await run(["bun", "public-api.ts"], consumer);

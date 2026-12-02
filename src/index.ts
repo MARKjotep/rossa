@@ -6,6 +6,8 @@ export type {
   serverOptions,
 } from "./core/rossa.core";
 export type { ContentEncodingType } from "./http/res/res.compressor";
+export { observeMcpTool } from "./observability";
+export type { McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink } from "./observability";
 
 export { Methods, RouterManager } from "./router";
 export type {
@@ -16,6 +18,31 @@ export type {
 } from "./router/router.main";
 export type { methodsKeys } from "./router/methods.router";
 export { route, wss } from "./router/@";
+export { operation, operationInput } from "./contracts/operation.contract";
+export type {
+  HttpOperationDescriptor,
+  HttpOperationMethod,
+  OperationBody,
+  OperationBodyMedia,
+  OperationJSONSchema,
+  OperationQuery,
+  OperationValidator,
+  OperationOutput,
+  OperationInput,
+  OperationResponse,
+  OperationSchema,
+  OperationSchemaSnapshot,
+  OperationSecurityRequirement,
+  OperationSpec,
+} from "./contracts/operation.contract";
+export { generateOpenAPIDocument, openAPIDocsHTML } from "./contracts/openapi";
+export type {
+  HttpRouteFact,
+  OpenAPIDocumentOptions,
+  OpenAPIRouterSnapshot,
+} from "./contracts/openapi";
+export { generateFetchClient, generateTypeScriptFetchClient } from "./contracts/client-generator";
+export type { ClientSecurityScheme, FetchClientGeneratorOptions } from "./contracts/client-generator";
 
 export { McpServer } from "@modelcontextprotocol/server";
 export { McpController, mcp } from "./mcp";

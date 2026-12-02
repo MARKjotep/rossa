@@ -1,6 +1,7 @@
 import { DEFAULT_FILE_EXTENSIONS, isFile } from "@/core/static-server";
 import {
   DEFAULT_MAX_SIZE,
+  cachedBodyBytes,
   readBodyWithinLimit,
 } from "@/guard/shared/body-cap.util";
 import { toRoutePath } from "@/router/route-path";
@@ -104,7 +105,9 @@ export class req {
       return this._txt;
     }
     try {
-      return (this._txt = await this.request.text());
+      const bytes = await readBodyWithinLimit(this.request, Number.MAX_SAFE_INTEGER);
+      if (bytes instanceof Response) return (this._txt = "");
+      return (this._txt = new TextDecoder().decode(bytes));
     } catch {
       return (this._txt = "");
     }
@@ -152,18 +155,18 @@ export class req {
       // empty fallback rather than attempting a second read.
       return (this._formData = new FormData());
     }
-    if (maxSize !== undefined) {
-      const bytes = await readBodyWithinLimit(this.request, maxSize);
-      if (bytes instanceof Response) throw rawBodyTooLarge(maxSize);
-      this._txt = new TextDecoder().decode(bytes);
-      this._formData = await new Response(bytes, {
-        headers: { "content-type": this.headers.get("content-type") ?? "" },
-      }).formData().catch(() => new FormData());
-      return this._formData;
-    }
     try {
-      return (this._formData = await this.request.formData());
-    } catch {
+      const bytes = await readBodyWithinLimit(this.request, maxSize ?? Number.MAX_SAFE_INTEGER);
+      if (bytes instanceof Response) {
+        if (maxSize !== undefined) throw rawBodyTooLarge(maxSize);
+        return (this._formData = new FormData());
+      }
+      this._txt = new TextDecoder().decode(bytes);
+      return (this._formData = await new Response(bytes, {
+        headers: { "content-type": this.headers.get("content-type") ?? "" },
+      }).formData().catch(() => new FormData()));
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) throw error;
       return (this._formData = new FormData());
     }
   }
@@ -245,8 +248,9 @@ export class req {
       return result as AutoBodyResult<T>;
     } else if (this._txt !== undefined) {
       // Preserve helper ordering without re-reading an already consumed stream.
+      const exact = cachedBodyBytes(this.request);
       raw = this._txt;
-      bodyBytes = new TextEncoder().encode(raw);
+      bodyBytes = exact ?? new TextEncoder().encode(raw);
       if (bodyBytes.byteLength > maxSize) {
         throw new Error(
           `Payload exceeded maximum allowed size of ${maxSize / 1024} KB`,

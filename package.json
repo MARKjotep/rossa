@@ -30,6 +30,9 @@
     "init": "bun update && mkdir -p ./src ./dist  ./types && {  [ ! -f ./src/index.ts ] && touch ./src/index.ts; }",
     "test": "bun test",
     "test:load": "bun run test/load/benchmark.ts",
+    "contracts:generate": "bun run scripts/contracts/generate.ts --write",
+    "contracts:check": "bun run scripts/contracts/generate.ts --check",
+    "openapi:lint": "redocly lint test/Contracts/openapi.fixture.json",
     "build": "bun run builder.ts",
     "typecheck": "tsc --noEmit",
     "prepack": "bun run typecheck && bun run build",
@@ -55,6 +58,7 @@
     "@types/bun": "^1.4.5",
     "@xyrah/oven": "^0.0.3",
     "@xyrah/u": "^0.0.2",
+    "@redocly/cli": "2.82.0",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^5.9.3"
   },

@@ -100,6 +100,10 @@ try {
   if (added.isError || !added.content.some(part => part.type === "text" && part.text.includes("Added note #"))) {
     throw new Error("Official MCP client could not invoke add-note");
   }
+  const searched = await alpha.callTool({ name: "search-notes", arguments: { query: "official-client-smoke" } });
+  if (searched.isError || !searched.content.some(part => part.type === "text" && part.text.includes("official-client-smoke"))) {
+    throw new Error("Official MCP client could not invoke search-notes");
+  }
 } finally {
   await alpha.close();
 }
@@ -116,7 +120,7 @@ try {
 } finally {
   await beta.close();
 }
-console.log("Official MCP client passed initialize, tools/list, authenticated tools/call, and tenant isolation.");
+console.log("Official MCP client passed initialize, tools/list, add-note, search-notes, and tenant isolation.");
 `);
 
   const alphaToken = randomUUID();
@@ -130,9 +134,23 @@ console.log("Official MCP client passed initialize, tools/list, authenticated to
       MCP_TENANT_ALPHA_TOKEN: alphaToken,
       MCP_TENANT_BETA_TOKEN: betaToken,
     },
-    stdout: "inherit",
+    stdout: "pipe",
     stderr: "inherit",
   });
+  const serverOutput: string[] = [];
+  const outputPump = (async () => {
+    const reader = server.stdout.getReader();
+    const decoder = new TextDecoder();
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        serverOutput.push(decoder.decode(value, { stream: true }));
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  })();
   const serverExit = server.exited;
   const url = `http://127.0.0.1:${port}/mcp`;
   let clientSmokePassed = false;
@@ -235,10 +253,23 @@ console.log("Official MCP client passed initialize, tools/list, authenticated to
   } finally {
     server.kill();
     await serverExit;
+    await outputPump;
   }
 
   if (!clientSmokePassed) throw new Error("Independent MCP client smoke did not complete");
-  console.log("Packaged HTTP/MCP example smoke passed: HTTP health, MCP wire checks, and official-client initialize, tools/list, authenticated tenant call, and tenant isolation.");
+  const telemetry = serverOutput.join("").split("\n")
+    .filter((line) => line.startsWith("MCP_TOOL_OUTCOME "))
+    .map((line) => JSON.parse(line.slice("MCP_TOOL_OUTCOME ".length)));
+  if (telemetry.length < 4 || !["add-note", "list-notes", "search-notes"].every((name) => telemetry.some((event) => event.toolName === name))) {
+    throw new Error(`Packed example did not emit expected MCP tool outcomes: ${JSON.stringify(telemetry)}`);
+  }
+  for (const event of telemetry) {
+    const keys = Object.keys(event).sort().join(",");
+    if (keys !== "correlationId,durationMs,outcome,routeId,toolName,type" || event.routeId !== "/mcp" || !event.correlationId) {
+      throw new Error(`Packed MCP telemetry has an unexpected event shape: ${JSON.stringify(event)}`);
+    }
+  }
+  console.log("Packaged HTTP/MCP example smoke passed: HTTP health, MCP wire checks, add-note, list-notes, search-notes, telemetry, and tenant isolation.");
 } finally {
   await rm(staging, { recursive: true, force: true });
 }

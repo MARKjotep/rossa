@@ -39,6 +39,11 @@ or tenant while serving that exchange. Capture only request-specific values in
 the callbacks; keep intentionally shared services such as database adapters at
 module or application scope.
 
+The example opts into the per-app observability sink and wraps each registered
+tool callback with `observeMcpTool`. It prints only the six-field sanitized
+outcome event, which the packed smoke checks alongside HTTP health and
+independent-client tenant permissions.
+
 ## MCP Inspector
 
 ```sh
@@ -49,10 +54,10 @@ Choose the Streamable HTTP transport and connect to
 `http://localhost:<PORT>/mcp` (`3000` by default).
 
 Run the packed-candidate smoke with `bun run scripts/release/smoke-mcp-example.ts`
-to verify both `/health` and authenticated MCP calls using an isolated package
-consumer and the pinned official MCP client 2.4.0. The recorded run covers
-initialize, tools/list, tools/call and tenant isolation; it does not exercise
-session resumption or GET SSE.
+to verify `/health`, authenticated MCP calls, observed outcome event shape,
+and tenant permissions using an isolated package consumer and the pinned
+official MCP client 2.4.0. The run covers initialize, tools/list, tools/call,
+and tenant isolation; it does not exercise session resumption or GET SSE.
 
 ## One-shot `tools/list` with curl
 

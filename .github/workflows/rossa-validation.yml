@@ -42,6 +42,8 @@ jobs:
         run: bun audit
       - name: Typecheck
         run: ./node_modules/.bin/tsc --noEmit
+      - name: Check generated contract snapshots
+        run: bun run contracts:check
       - name: Unit and loopback tests
         run: bun test
       - name: Build package

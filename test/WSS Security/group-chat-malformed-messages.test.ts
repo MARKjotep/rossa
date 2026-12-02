@@ -118,13 +118,14 @@ describe("group chat malformed message handling", () => {
     await expect(sendAndRead(socket, {
       type: "join",
       conversationId: { id: conversationId },
-    })).resolves.toEqual({ type: "error", code: "missing_room" });
+    })).resolves.toEqual({ type: "error", code: "invalid_message" });
     await expect(sendAndRead(socket, { type: "delete" })).resolves.toEqual({
       type: "error",
       code: "unknown_type",
     });
 
     expect(store.messages).toHaveLength(0);
+    expect(socket.readyState).toBe(WebSocket.OPEN);
     await expect(sendAndRead(socket, { type: "join", conversationId })).resolves.toEqual({
       type: "joined",
       conversationId,

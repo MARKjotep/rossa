@@ -127,6 +127,15 @@ app.registerWSS(createGroupChatController(chatStore));
 app.serve({ port: 3000 });
 ```
 
+The example validates parsed input with an application-owned Rossa schema
+before dispatch. `ChatCommand` is inferred from that schema, while the value
+received by `message()` is still untrusted: a `wssMessage<ChatCommand>` type
+argument would only affect TypeScript and would not validate network input at
+runtime. Validation failures receive the stable `{ type: "error", code:
+"invalid_message" }` response without exposing the payload or schema issues;
+the connection remains open for later commands. The example also checks
+authenticated membership before joining and again before persisting a send.
+
 The adapter resolves the `session` cookie, checks conversation membership, and
 persists messages. Use a shared conversation record for both direct messages
 (two members) and group chats (more members). The server creates a private

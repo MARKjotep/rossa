@@ -10,6 +10,7 @@ import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";
 import { logger, loggerFN } from "@/guard/logger.guard";
 import { isBufferedResponse, ManagedLifecycle } from "./lifecycle";
+import { prepareOperationInput, withOperationInput } from "@/contracts/operation.contract";
 import {
   createSocketConfig,
   WSSMAN,
@@ -17,6 +18,7 @@ import {
   type WssResourceLimits,
   type wssMessage,
 } from "@/wss/config.wss";
+import { createObservabilityRuntime, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
 //-- Types
 
 export interface dev {
@@ -63,6 +65,8 @@ export interface RossaOptions {
   fileExtensions?: string[];
   logError?: boolean | undefined;
   Encoding?: ContentEncodingType;
+  /** Optional best-effort sink for sanitized framework outcome events. */
+  observability?: ObservabilityOptions;
 }
 
 //-- Rossa
@@ -91,9 +95,10 @@ function asResponse(value: unknown): Response {
 export class Rossa extends RouterManager {
   /** Explicit readiness and bounded shutdown controls for the current server. */
   readonly lifecycle = new ManagedLifecycle();
-  protected options: Omit<Required<RossaOptions>, "fileExtensions">;
+  protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
   declare fileServer: StaticFileServer;
   private clientRoot: string;
+  private readonly observabilityRuntime: ObservabilityRuntime | undefined;
   constructor(options: RossaOptions = {}) {
     super(options.basePath || "");
 
@@ -108,11 +113,16 @@ export class Rossa extends RouterManager {
     // Static file server here.
 
     this.clientRoot = this.getClientRoot;
+    this.observabilityRuntime = createObservabilityRuntime(options.observability);
 
     this.fileServer = new StaticFileServer(
       this.clientRoot,
       options.fileExtensions || [],
     );
+  }
+
+  protected override getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
+    return this.observabilityRuntime;
   }
 
   private get getClientRoot() {
@@ -185,20 +195,27 @@ export class Rossa extends RouterManager {
       params,
       methodKeys = [],
       controller,
+      operation,
     } = this.match(_method, currentPathname);
 
     if (!handler) return ctx.res.null(404);
 
+    const capturedParams = Object.freeze({ ...params });
     ctx.params = params;
     ctx.method = _method;
     ctx.methods = methodKeys;
 
     let localIndex = 0;
+    const operationBinding = operation ? this.getOperationBinding(operation.operationId) : undefined;
+    let preparation: ReturnType<typeof prepareOperationInput> | undefined;
 
     const runLocalPipeline = async (): Promise<Response> => {
       if (localIndex >= guards.length) {
-        // Execute the resolved handler
-        return await handler(ctx);
+        if (!operationBinding) return await handler(ctx);
+        preparation ??= prepareOperationInput(ctx, operationBinding.runtime, capturedParams, operationBinding.paramNames);
+        const input = await preparation;
+        if (input instanceof Response) return input;
+        return await withOperationInput(ctx, operationBinding.spec, input, () => handler(ctx));
       }
       const nextLocalWrapper = guards[localIndex++]!;
 

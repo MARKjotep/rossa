@@ -10,6 +10,7 @@ import {
   Rossa,
   authBearer,
   mcp,
+  observeMcpTool,
   route,
   sqliteDialect,
   t,
@@ -110,7 +111,7 @@ export class NotesMcpController extends McpController {
           description: "Persist a note in the authenticated tenant and return its id.",
           inputSchema: addInput,
         },
-        async ({ text }) => {
+        async ({ text }, mcpReq) => observeMcpTool(context, "add-note", async () => {
           const row = await notes.insert({
             tenantId: principal.id,
             text,
@@ -119,7 +120,7 @@ export class NotesMcpController extends McpController {
           return textResult(
             row ? `Added note #${row.id}.` : "Could not save the note.",
           );
-        },
+        }, (mcpReq as typeof mcpReq & { signal?: AbortSignal }).signal),
       );
     }
 
@@ -130,10 +131,10 @@ export class NotesMcpController extends McpController {
           description: "Return up to 20 recent notes for the authenticated tenant.",
           inputSchema: z.object({}),
         },
-        async () => {
+        async (_args, mcpReq) => observeMcpTool(context, "list-notes", async () => {
           const rows = await notes.findAll({ tenantId: principal.id });
           return textResult(render(recent(rows), "No notes yet."));
-        },
+        }, (mcpReq as typeof mcpReq & { signal?: AbortSignal }).signal),
       );
     }
 
@@ -144,13 +145,13 @@ export class NotesMcpController extends McpController {
           description: "Find this tenant's notes whose text contains the query.",
           inputSchema: searchInput,
         },
-        async ({ query }) => {
+        async ({ query }, mcpReq) => observeMcpTool(context, "search-notes", async () => {
           const rows = await notes.findAll({
             tenantId: principal.id,
             text: { operator: "LIKE", value: `%${query}%` },
           });
           return textResult(render(recent(rows), "No matching notes."));
-        },
+        }, (mcpReq as typeof mcpReq & { signal?: AbortSignal }).signal),
       );
     }
   }
@@ -163,7 +164,12 @@ class HealthRoute extends Methods {
   }
 }
 
-export const app = new Rossa({ Encoding: "none" });
+export const app = new Rossa({
+  Encoding: "none",
+  observability: {
+    sink: (event) => console.log(`MCP_TOOL_OUTCOME ${JSON.stringify(event)}`),
+  },
+});
 app.register(HealthRoute);
 app.registerMCP(NotesMcpController);
 

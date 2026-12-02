@@ -913,6 +913,30 @@ throws, and mounting a normal HTTP route on an existing MCP path throws.
 | -------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `origin` | `string \| string[]` | Allowed request origins. Omit to disable MCP Origin validation. This does not add browser CORS response headers. |
 
+### Tool outcome events
+
+Configure the shared per-app sink with `new Rossa({ observability: { sink } })`
+and wrap SDK callbacks with the exported `observeMcpTool(ctx, toolName, run,
+signal?)` helper. The callback remains registered directly through the SDK, so
+the SDK continues to validate its arguments and results. The helper emits one
+frozen `mcp.tool.outcome` event with only `type`, `correlationId`, `routeId`,
+`toolName`, `durationMs`, and `outcome`; it never includes callback arguments,
+result content, errors, request metadata, or abort reasons. There is no default
+sink. `routeId` is the registered mount path including the app base path.
+
+An exchange gets a generated UUID correlation ID by default. Set
+`trustIncomingCorrelationId: true` only behind ingress that replaces or
+verifies caller IDs; then a single `X-Request-Id` matching `[A-Za-z0-9_-]{1,64}`
+is accepted. Missing, invalid, or comma-combined values are replaced. This ID
+does not identify or authorize a caller and is not added to the response.
+
+Events describe callback invocation outcomes. In particular, the SDK validates
+or projects a returned result after the callback returns, so a `success` event
+can be followed by an SDK output-validation failure. Guard denials, unknown
+tools, SDK input validation failures before invocation, and transport failures
+do not emit callback events. Sink delivery is best effort, bounded to 64
+in-flight deliveries per app, and never awaited by tool callbacks.
+
 Origin entries may be:
 
 - Full origins such as `https://app.example.com`, matched exactly by scheme,
@@ -994,10 +1018,9 @@ qualifies signal delivery and app-owned cancellation behavior for the tested
 POST path; it does not establish cancellation behavior for every transport or
 SDK mode.
 
-Rossa does not currently emit MCP-specific tool-call logs. The MCP handler does
-not log tool inputs or outputs, and it does not record tool identity, call
-duration, result status, or a correlation ID. Existing framework error
-redaction tests cover fixed error markers, not MCP protocol observability. The
+Rossa does not log MCP tool inputs or outputs. Existing framework error
+redaction tests cover fixed error markers, not every application-owned sink or
+callback. The
 generic `logger` guard logs method, pathname, timestamp, and its optional label;
 `loggerFN` logs the application formatter's returned value. Custom formatter
 output and logging in tool callbacks remain application-owned and can expose

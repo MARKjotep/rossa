@@ -7,6 +7,7 @@ import {
 } from "@modelcontextprotocol/server";
 import type { ctx as RossaContext } from "@/http/ctx";
 import type { McpController } from "./mcp.controller";
+import { runWithMcpExchange, type ObservabilityRuntime } from "@/observability";
 
 /**
  * Produces a fresh MCP server for one HTTP exchange. Under the SDK's v2
@@ -145,6 +146,8 @@ function validateOrigin(
 export function createMcpRoute(
   factory: McpServerFactory,
   options: McpOptions = {},
+  routeId = "",
+  observability?: ObservabilityRuntime,
 ): McpRequestHandler {
   // Keep one SDK handler for its event/replay state while binding each active
   // HTTP exchange to its own Rossa context, including when the SDK clones a
@@ -162,6 +165,8 @@ export function createMcpRoute(
       if (rejected) return rejected;
     }
 
-    return requestContextStorage.run(ctx, () => handler.fetch(ctx.req.request));
+    return runWithMcpExchange(ctx, routeId, observability, () =>
+      requestContextStorage.run(ctx, () => handler.fetch(ctx.req.request)),
+    );
   };
 }
