@@ -55,6 +55,7 @@
     "createRedisClient",
     "createRedisPresenceStore",
     "createRedisRateLimitStore",
+    "createRedisSessionStore",
     "createServiceToken",
     "createSqliteDatabase",
     "csrf",

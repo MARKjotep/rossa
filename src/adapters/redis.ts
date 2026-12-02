@@ -12,9 +12,158 @@ import {
   type PresenceStore,
   type RateLimitDecision,
 } from "./index";
+import type {
+  SessionStore,
+  SessionStoreMutation,
+  SessionStoreRecord,
+} from "../auth/session/session-store";
 
 const MAX_KEY_CODE_UNITS = 1_024;
 const MAX_NAMESPACE_CODE_UNITS = 256;
+const MAX_SESSION_ID_CODE_UNITS = 1_024;
+const MAX_SESSION_RECORD_BYTES = 65_536;
+const MAX_SESSION_JSON_DEPTH = 64;
+const SAFE_EXPIRY_SKEW_MS = 60_000;
+const SESSION_RECORD_VERSION = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+const SESSION_VERSION_TOKEN = /^([\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}):([\da-f]{40})$/i;
+
+const SESSION_LOAD_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return false end
+local ttl = redis.call('PTTL', KEYS[1])
+if ttl == -2 then return false end
+if ttl < 0 then return redis.error_reply('session record has no expiry') end
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+return { raw, now + ttl, redis.sha1hex(raw) }
+`;
+
+const SESSION_COMMIT_SCRIPT = `
+local kind = ARGV[1]
+local expected_version = ARGV[2]
+local next_record = ARGV[3]
+local ttl = tonumber(ARGV[4])
+local expected_digest = ARGV[5]
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000 + math.floor(tonumber(time[2]) / 1000)
+local max_safe_integer = 9007199254740991
+if not ttl or ttl <= 0 or ttl > max_safe_integer - now then
+  return redis.error_reply('session expiry exceeds the safe integer range')
+end
+local current = redis.call('GET', KEYS[1])
+if kind == 'create' then
+  if current then return 0 end
+  redis.call('SET', KEYS[1], next_record, 'PX', ttl)
+  return 1
+end
+if not current then return 0 end
+local current_ttl = redis.call('PTTL', KEYS[1])
+if current_ttl == 0 then return 0 end
+if current_ttl < 0 then return redis.error_reply('session record has no expiry') end
+if string.len(current) > 65536 then return redis.error_reply('session record exceeds size limit') end
+local function has_duplicate_object_keys(raw)
+  local containers = {}
+  local in_string = false
+  local escaped = false
+  local string_start = 0
+  for index = 1, string.len(raw) do
+    local character = string.sub(raw, index, index)
+    if in_string then
+      if character == '\\\\' and not escaped then
+        escaped = true
+      elseif character == '"' and not escaped then
+        in_string = false
+        local container = containers[#containers]
+        if container and container.kind == 'object' then
+          local cursor = index + 1
+          while cursor <= string.len(raw) and string.match(string.sub(raw, cursor, cursor), '%s') do
+            cursor = cursor + 1
+          end
+          if string.sub(raw, cursor, cursor) == ':' then
+            local ok_key, key = pcall(cjson.decode, string.sub(raw, string_start, index))
+            if not ok_key or type(key) ~= 'string' or container.seen[key] then return true end
+            container.seen[key] = true
+          end
+        end
+        escaped = false
+      else
+        escaped = false
+      end
+    elseif character == '"' then
+      in_string = true
+      string_start = index
+    elseif character == '{' then
+      table.insert(containers, { kind = 'object', seen = {} })
+    elseif character == '[' then
+      table.insert(containers, { kind = 'array' })
+    elseif character == '}' or character == ']' then
+      table.remove(containers)
+    end
+  end
+  return false
+end
+if has_duplicate_object_keys(current) then return redis.error_reply('session record contains duplicate object keys') end
+local ok, decoded = pcall(cjson.decode, current)
+if not ok or type(decoded) ~= 'table' or decoded['version'] ~= 1 or type(decoded['recordVersion']) ~= 'string' or type(decoded['data']) ~= 'table' then return redis.error_reply('malformed session record') end
+if not string.match(decoded['recordVersion'], '^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$') then return redis.error_reply('malformed session record') end
+local root_data_kind = string.match(current, '^%s*{%s*"version"%s*:%s*1%s*,%s*"recordVersion"%s*:%s*"%x[%x%-]*"%s*,%s*"data"%s*:%s*(.)')
+if root_data_kind ~= '{' then return redis.error_reply('session data must be a JSON object') end
+local field_count = 0
+for field, _ in pairs(decoded) do
+  field_count = field_count + 1
+  if field ~= 'version' and field ~= 'recordVersion' and field ~= 'data' then return redis.error_reply('malformed session record') end
+end
+if field_count ~= 3 then return redis.error_reply('malformed session record') end
+if decoded['recordVersion'] ~= expected_version then return 0 end
+if redis.sha1hex(current) ~= expected_digest then return redis.error_reply('session record changed without version update') end
+local function valid_json(value, depth)
+  if value == cjson.null then return true end
+  local value_type = type(value)
+  if value_type == 'string' or value_type == 'boolean' then return true end
+  if value_type == 'number' then return value == value and value ~= math.huge and value ~= -math.huge end
+  if value_type ~= 'table' or depth > 64 then return false end
+  local has_numeric = false
+  local has_string = false
+  local count = 0
+  local maximum = 0
+  for key, child in pairs(value) do
+    count = count + 1
+    if type(key) == 'number' then
+      if key < 1 or key % 1 ~= 0 then return false end
+      has_numeric = true
+      if key > maximum then maximum = key end
+    elseif type(key) == 'string' then
+      if key == '__proto__' or key == 'prototype' or key == 'constructor' then return false end
+      has_string = true
+    else
+      return false
+    end
+    if has_numeric and has_string then return false end
+    if not valid_json(child, depth + 1) then return false end
+  end
+  if has_numeric and maximum ~= count then return false end
+  return true
+end
+for key, _ in pairs(decoded['data']) do
+  if type(key) ~= 'string' then return redis.error_reply('session data must be a JSON object') end
+end
+if not valid_json(decoded['data'], 0) then return redis.error_reply('malformed session data') end
+if kind == 'update' then
+  redis.call('SET', KEYS[1], next_record, 'PX', ttl)
+  return 1
+end
+if kind == 'revoke' then
+  redis.call('DEL', KEYS[1])
+  return 1
+end
+if kind == 'rotate' then
+  if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
+  redis.call('SET', KEYS[2], next_record, 'PX', ttl)
+  redis.call('DEL', KEYS[1])
+  return 1
+end
+return redis.error_reply('unknown session mutation')
+`;
 
 /**
  * Redis performs the counter update and expiry creation in one script. The
@@ -109,6 +258,221 @@ export function createRedisRateLimitStore(
         return parseDecision(response, limit);
       } catch (cause) {
         throw new AdapterBackendUnavailableError("rate-limit", { cause });
+      }
+    },
+  };
+}
+
+function validateSessionData(value: unknown): asserts value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new TypeError("session data must be a plain object");
+  }
+  validateBroadcastEnvelope({
+    version: 1,
+    messageId: "session",
+    sourceInstanceId: "session-store",
+    tenantId: "session",
+    payload: value,
+  }, { maxEnvelopeBytes: MAX_SESSION_RECORD_BYTES });
+  const visit = (entry: unknown, depth: number): void => {
+    if (depth > MAX_SESSION_JSON_DEPTH) {
+      throw new RangeError(`session data nesting exceeds ${MAX_SESSION_JSON_DEPTH} levels`);
+    }
+    if (entry && typeof entry === "object") {
+      for (const child of Array.isArray(entry) ? entry : Object.values(entry)) visit(child, depth + 1);
+    }
+  };
+  visit(value, 0);
+}
+
+function assertNoDuplicateJsonKeys(raw: string): void {
+  const containers: Array<{ kind: "object" | "array"; keys?: Set<string> }> = [];
+  let inString = false;
+  let escaped = false;
+  let stringStart = -1;
+  for (let index = 0; index < raw.length; index += 1) {
+    const character = raw[index]!;
+    if (inString) {
+      if (character === "\\" && !escaped) {
+        escaped = true;
+      } else if (character === '"' && !escaped) {
+        inString = false;
+        const container = containers.at(-1);
+        if (container?.kind === "object") {
+          let cursor = index + 1;
+          while (cursor < raw.length && /\s/.test(raw[cursor]!)) cursor += 1;
+          if (raw[cursor] === ":") {
+            const key = JSON.parse(raw.slice(stringStart, index + 1)) as string;
+            if (container.keys!.has(key)) throw new TypeError("Redis session JSON contains duplicate object keys");
+            container.keys!.add(key);
+          }
+        }
+        escaped = false;
+      } else {
+        escaped = false;
+      }
+    } else if (character === '"') {
+      inString = true;
+      stringStart = index;
+    } else if (character === "{") {
+      containers.push({ kind: "object", keys: new Set() });
+    } else if (character === "[") {
+      containers.push({ kind: "array" });
+    } else if (character === "}" || character === "]") {
+      containers.pop();
+    }
+  }
+}
+
+function assertSafeSessionTtl(ttlMs: unknown): asserts ttlMs is number {
+  if (!Number.isSafeInteger(ttlMs) || (ttlMs as number) <= 0 ||
+      (ttlMs as number) > Number.MAX_SAFE_INTEGER - Date.now() - SAFE_EXPIRY_SKEW_MS) {
+    throw new RangeError('ttlMs must be positive and leave room for a safe absolute expiry');
+  }
+}
+
+function validateSessionRecord<TData extends Record<string, any>>(
+  raw: unknown,
+  expiresAtValue: unknown,
+  digestValue: unknown,
+): SessionStoreRecord<TData> {
+  if (typeof raw !== "string" || new TextEncoder().encode(raw).byteLength > MAX_SESSION_RECORD_BYTES ||
+      !Number.isSafeInteger(expiresAtValue) || (expiresAtValue as number) <= 0 ||
+      typeof digestValue !== "string" || !/^[\da-f]{40}$/i.test(digestValue)) {
+    throw new TypeError("Redis returned a malformed session record");
+  }
+  let value: unknown;
+  try {
+    assertNoDuplicateJsonKeys(raw);
+    value = JSON.parse(raw);
+  } catch {
+    throw new TypeError("Redis returned malformed session JSON");
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new TypeError("Redis returned a malformed session record");
+  }
+  const record = value as Record<string, unknown>;
+  const fields = ["version", "recordVersion", "data"];
+  if (Reflect.ownKeys(record).length !== fields.length || fields.some((field) => !Object.hasOwn(record, field)) ||
+      record.version !== 1 || typeof record.recordVersion !== "string" || !SESSION_RECORD_VERSION.test(record.recordVersion)) {
+    throw new TypeError("Redis returned an unknown or malformed session record");
+  }
+  validateSessionData(record.data);
+  return {
+    version: `${record.recordVersion}:${digestValue}`,
+    data: JSON.parse(JSON.stringify(record.data)) as Partial<TData>,
+    expiresAtMs: expiresAtValue as number,
+  };
+}
+
+function sessionRecord(data: unknown): { recordVersion: string; serialized: string } {
+  validateSessionData(data);
+  const recordVersion = crypto.randomUUID();
+  const serialized = JSON.stringify({ version: 1, recordVersion, data });
+  if (new TextEncoder().encode(serialized).byteLength > MAX_SESSION_RECORD_BYTES) {
+    throw new RangeError(`serialized session data exceeds ${MAX_SESSION_RECORD_BYTES} UTF-8 bytes`);
+  }
+  return { recordVersion, serialized };
+}
+
+function validateSessionRef(value: unknown, name: string): asserts value is { sid: string; version: string } {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${name} must be an object`);
+  const object = value as Record<string, unknown>;
+  if (Reflect.ownKeys(object).length !== 2 || !Object.hasOwn(object, "sid") || !Object.hasOwn(object, "version")) {
+    throw new TypeError(`${name} must contain only sid and version`);
+  }
+  assertBoundedString(object.sid, "sid", MAX_SESSION_ID_CODE_UNITS);
+  assertBoundedString(object.version, "version", MAX_SESSION_ID_CODE_UNITS);
+  if (!SESSION_VERSION_TOKEN.test(object.version)) throw new TypeError(`${name}.version is not a Redis session version`);
+}
+
+function parseSessionVersion(version: string): [string, string] {
+  const match = SESSION_VERSION_TOKEN.exec(version);
+  if (!match) throw new TypeError("expected.version is not a Redis session version");
+  return [match[1]!, match[2]!];
+}
+
+function validateSessionWrite<TData extends Record<string, any>>(
+  value: unknown,
+  name: string,
+): asserts value is { sid: string; data: Partial<TData>; ttlMs: number } {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${name} must be an object`);
+  const object = value as Record<string, unknown>;
+  if (Reflect.ownKeys(object).length !== 3 || !["sid", "data", "ttlMs"].every((field) => Object.hasOwn(object, field))) {
+    throw new TypeError(`${name} must contain only sid, data, and ttlMs`);
+  }
+  assertBoundedString(object.sid, "sid", MAX_SESSION_ID_CODE_UNITS);
+  validateSessionData(object.data);
+  assertSafeSessionTtl(object.ttlMs);
+}
+
+/** Create an atomic versioned session store over a connected Bun RedisClient. */
+export function createRedisSessionStore<TData extends Record<string, any>>(
+  client: RedisClient,
+  namespace = "rossa:session",
+): SessionStore<TData> {
+  if (!(client instanceof RedisClient) || !client.connected) {
+    throw new TypeError("createRedisSessionStore requires a connected Bun RedisClient");
+  }
+  assertBoundedString(namespace, "namespace", MAX_NAMESPACE_CODE_UNITS);
+  const keyFor = (sid: string) => `rossa:session:${encodeCodeUnits(namespace)}:${encodeCodeUnits(sid)}`;
+  return {
+    async load(sid: string): Promise<SessionStoreRecord<TData> | undefined> {
+      assertBoundedString(sid, "sid", MAX_SESSION_ID_CODE_UNITS);
+      try {
+        const response: unknown = await client.eval(SESSION_LOAD_SCRIPT, 1, keyFor(sid));
+        if (response === false || response === null) return undefined;
+        if (!Array.isArray(response) || response.length !== 3) throw new TypeError("Redis returned a malformed session load response");
+        return validateSessionRecord<TData>(response[0], response[1], response[2]);
+      } catch (cause) {
+        throw new AdapterBackendUnavailableError("session", { cause });
+      }
+    },
+    async commit(command: SessionStoreMutation<TData>): Promise<"applied" | "conflict"> {
+      if (command === null || typeof command !== "object" || Array.isArray(command)) throw new TypeError("session mutation must be an object");
+      let kind: SessionStoreMutation<TData>["kind"];
+      let expectedVersion = "";
+      let expectedDigest = "";
+      let primarySid: string;
+      let nextSid = "";
+      let data: unknown;
+      let ttlMs = 1;
+      if (command.kind === "create") {
+        if (Reflect.ownKeys(command).length !== 2 || !Object.hasOwn(command, "next")) throw new TypeError("create mutation must contain only kind and next");
+        validateSessionWrite<TData>(command.next, "next");
+        ({ sid: primarySid, data, ttlMs } = command.next);
+        kind = "create";
+      } else if (command.kind === "update") {
+        if (Reflect.ownKeys(command).length !== 4 || !["kind", "expected", "data", "ttlMs"].every((field) => Object.hasOwn(command, field))) throw new TypeError("update mutation is malformed");
+        validateSessionRef(command.expected, "expected");
+        assertBoundedString(command.expected.sid, "sid", MAX_SESSION_ID_CODE_UNITS);
+        validateSessionData(command.data);
+        assertSafeSessionTtl(command.ttlMs);
+        primarySid = command.expected.sid; [expectedVersion, expectedDigest] = parseSessionVersion(command.expected.version);
+        data = command.data; ttlMs = command.ttlMs; kind = "update";
+      } else if (command.kind === "rotate") {
+        if (Reflect.ownKeys(command).length !== 3 || !Object.hasOwn(command, "expected") || !Object.hasOwn(command, "next")) throw new TypeError("rotate mutation is malformed");
+        validateSessionRef(command.expected, "expected"); validateSessionWrite<TData>(command.next, "next");
+        primarySid = command.expected.sid; [expectedVersion, expectedDigest] = parseSessionVersion(command.expected.version);
+        ({ sid: nextSid, data, ttlMs } = command.next); kind = "rotate";
+      } else if (command.kind === "revoke") {
+        if (Reflect.ownKeys(command).length !== 2 || !Object.hasOwn(command, "expected")) throw new TypeError("revoke mutation is malformed");
+        validateSessionRef(command.expected, "expected");
+        primarySid = command.expected.sid; [expectedVersion, expectedDigest] = parseSessionVersion(command.expected.version); kind = "revoke";
+      } else {
+        throw new TypeError("unknown session mutation kind");
+      }
+      const record = kind === "revoke" ? "" : sessionRecord(data).serialized;
+      try {
+        const response: unknown = await client.eval(SESSION_COMMIT_SCRIPT, 2,
+          keyFor(primarySid), keyFor(nextSid || primarySid), kind, expectedVersion, record, ttlMs, expectedDigest);
+        if (response === 1) return "applied";
+        if (response === 0) return "conflict";
+        throw new TypeError("Redis returned an invalid session commit result");
+      } catch (cause) {
+        throw new AdapterBackendUnavailableError("session", { cause });
       }
     },
   };

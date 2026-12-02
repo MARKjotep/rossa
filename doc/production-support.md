@@ -32,11 +32,11 @@ configurations.
 | --- | --- | --- |
 | Routing and guards | Built-in | Tested | Table-driven tests characterize registration-order route overlap, method misses, duplicate paths, OPTIONS/Allow, explicit HEAD, guard order, short-circuiting and wrapper unwind. HTTP order is global guards first, then route selection and context population, then that handler's class/method guard chain, then handler. Global `app.use` prepends each guard, so later registrations enter earlier. Class inheritance is parent-first; decorator stacking is bottom-up; method guards merge into class slots and replace a matching slot. Multiple `next()` calls currently execute downstream more than once. These are observed contracts, not promises of future compatibility without release notes. |
 | Managed lifecycle | Built-in | Tested | `app.lifecycle` exposes startup/readiness/draining/stopped state, synchronous readiness checks, and idempotent deadline-bounded shutdown. Tests cover real HTTP, SSE and WSS listeners. At expiry Rossa requests stream cancellation, terminates remaining sockets and calls `Bun.Server.stop(true)`. The deadline does not cancel arbitrary handler promises that ignore cancellation. No process signal hooks are installed; the application must call shutdown from its own signal/hosting integration. |
-| Session and JWT security | Built-in | Partial | Session signing now requires a non-empty explicit secret. Runtime does not check secret entropy; supply a randomly generated secret with at least 32 bytes. Session adapters must implement the versioned atomic `SessionStore` contract. The SQLite reference was tested through two separate SQL connections to one on-disk fixture; this does not qualify independently running processes or shared backends. JWT is HS256 and requires a non-empty key; claim namespace/authorization and issuer/audience policy remain application responsibilities. See the [session guide](session-auth.md) and [security guide](../SECURITY.md). |
-| Request limits | Optional | Partial | `rateLimit` is an opt-in, in-memory guard and is process-local; it is not a distributed abuse control. The framework's other request/body caps are configurable as documented in the [resource bounds guide](resource-bounds.md). |
-| Shared-state adapter ports | Optional | Contract only | Rossa exports capability-specific interfaces for atomic rate consumption, versioned sessions through the existing `SessionStore`, expiring instance-scoped presence and bounded tenant-scoped broadcast. No distributed backend is included by these ports; existing in-memory defaults are unchanged, and no cross-process behavior is qualified. See the [shared-state adapter guide](shared-state-adapters.md). |
+| Session and JWT security | Built-in | Partial; R14-06 gate open | Session signing now requires a non-empty explicit secret. Runtime does not check secret entropy; supply a randomly generated secret with at least 32 bytes. Session adapters must implement the versioned atomic `SessionStore` contract. The SQLite reference was tested through two separate SQL connections to one on-disk fixture. The opt-in Redis session store and shared revocation behavior require live Redis and separate-process plus same-candidate hosted validation before v0.2 acceptance. JWT is HS256 and requires a non-empty key; claim namespace/authorization and issuer/audience policy remain application responsibilities. See the [session guide](session-auth.md) and [security guide](../SECURITY.md). |
+| Request limits | Optional | Partial; Redis gate open | `rateLimit` is an opt-in, in-memory guard and is process-local; it is not a distributed abuse control. The Redis atomic rate-limit store is a separate opt-in adapter and is not wired into that guard automatically. The framework's other request/body caps are configurable as documented in the [resource bounds guide](resource-bounds.md). |
+| Shared-state adapters | Optional | Partial; v0.2 gates open | Redis-backed atomic rate-limit and session stores plus shared WSS presence and broadcast APIs are available as opt-in integrations. Local defaults remain process-local, and `createRedisRateLimitStore` is not automatically wired into the in-memory `rateLimit` guard. R14-05 shared WSS and R14-06 shared session/revocation require live Redis and separate-process tests plus same-candidate hosted Redis, OS, and packed-consumer validation before v0.2 acceptance. Redis HA, replication, cross-region consistency, and durable broadcast are not qualified. See the [shared-state adapter guide](shared-state-adapters.md). |
 | Trusted proxy identity | Unsupported | Partial | With a live server, peer IP comes from Bun's socket and forwarding headers are ignored. There is no trusted-proxy configuration. Put Rossa behind a proxy only when the proxy topology and client-IP policy are understood; do not treat client-supplied forwarding headers as identity. |
-| WSS and SSE | Built-in | Tested with limits | Tests cover guarded upgrades, topic membership/capacity, configured payload and inbound message limits, close cleanup and SSE disconnect cancellation. WSS manager state, membership, presence and any in-memory history are process-local. Optional `maxTopics` bounds distinct topic state; optional `maxPendingHistorySaves` bounds queued writes per topic and skips persistence at capacity while preserving live publish. Durable retention remains adapter-owned. T293 observed direct-send backpressure from a real non-reading peer; publish/drain/fairness and aggregate capacity remain unqualified. No cross-process fan-out or replay guarantee is qualified. These topic/history caps are disabled unless configured; `maxClients` also defaults to unlimited, with a 65,536-byte default maximum broadcast payload. See the [WebSocket guide](websockets.md). |
+| WSS and SSE | Built-in | Tested with limits; R14-05 gate open | Tests cover guarded upgrades, topic membership/capacity, configured payload and inbound message limits, close cleanup and SSE disconnect cancellation. Local WSS manager state, membership, presence and in-memory history are process-local. Opt-in shared WSS presence and best-effort broadcast require the live Redis, separate-process, and same-candidate hosted gates before v0.2 acceptance; no delivery, replay, overload, backpressure, high-availability, or cross-region guarantee is qualified. Optional `maxTopics` bounds distinct local topic state; optional `maxPendingHistorySaves` bounds queued writes per topic and skips persistence at capacity while preserving live publish. Durable retention remains adapter-owned. T293 observed direct-send backpressure from a real non-reading peer; publish/drain/fairness and aggregate capacity remain unqualified. These topic/history caps are disabled unless configured; `maxClients` also defaults to unlimited, with a 65,536-byte default maximum broadcast payload. See the [WebSocket guide](websockets.md). |
 | MCP | Optional | Partial; a narrow client path is qualified | The installed server SDK 2.4.0 advertises `2024-10-07`, `2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`; framework tests initialize each. The tested transport subset is POST Streamable HTTP with JSON-RPC JSON requests, SSE replies for initialize/tools and JSON replies for a modern-envelope tools/list probe; notifications return 202 without a body. GET and DELETE return 405, including GET with `Accept: text/event-stream`. In the tested legacy POST path, initialize and later calls return no `Mcp-Session-Id`; calls without one are served independently, and the server factory receives a fresh Rossa request context per POST. Rossa retains one SDK handler per endpoint, but does not expose its default in-memory subscription event bus or configure an event store. Subscription delivery, event replay, client reconnect and session resumption are not qualified. Framework tests verify bearer-guard rejection before tool discovery/calls and tenant-scoped tool sets/context. A packed Rossa example was exercised with official `@modelcontextprotocol/client` 2.4.0 for initialize, tools/list, authenticated tools/call and alpha/beta tenant isolation; its ordinary `/health` route also returned 200. POST exchanges pass the request abort signal to tool callbacks; callbacks must cooperate to stop work. GET SSE cancellation and broader cancellation behavior remain unqualified. The SDK README says v2 implements `2026-07-28`, but that revision is absent from its advertised list; one handcrafted modern-envelope `tools/list` probe passed, which does not qualify initialization or broad revision compatibility. Resources and prompts remain unverified. MCP Origin is not authentication, and an absent Origin passes. See the [MCP guide](features.md#mcp-model-context-protocol); the runnable example is maintained in the repository under `examples/mcp/`.
 | Database | Optional | SQLite runtime-qualified; other engines unverified | File-backed SQLite tests cover WAL, explicit durability settings, foreign keys, constraints, rollback, nested transaction behavior, bounded writer contention and reopen persistence. WAL still allows only one writer at a time. PostgreSQL, MySQL and MariaDB adapters are exported and have schema/rendering coverage, but no real engine runtime was tested; do not advertise them as production-qualified. Repository `transaction()` does not provide nested savepoints: nested Bun `begin()` is rejected; use Bun savepoints explicitly if needed. See the [database guide](db.md) and [dialect guide](../src/db/dialects/README.md). |
 | Package | Built-in | Tested on selected matrix | The 0.2.0 target has planned support floors of Bun 1.4.5 and TypeScript 5.9.3. Ubuntu 24.04 x64 and macOS 15 arm64 both passed frozen install, audit, typecheck, tests, build, packed TypeScript 5.9.3/7.0.2 consumers, packed MCP example smoke and secret scan on earlier candidate commit `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. This evidence does not qualify the same candidate for 0.2.0. See [run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732) and its [Ubuntu job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158882382) and [macOS job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158881974). The pull-request event skipped retained artifact and provenance attestation; those remain under R07/R08-11. |
@@ -44,9 +44,12 @@ configurations.
 
 "Tested" refers only to the described tests and environment. It does not imply
 formal certification, security audit, availability target, or support for
-unlisted configurations. The default-branch retained artifact/provenance and
-rollback evidence, broader MCP transport qualification, external SQL engines,
-and clean candidate performance scoring remain open release gates.
+unlisted configurations. The exact candidate's default-branch retained
+artifact/provenance, package rollback/migration evidence, and Redis integration
+gates remain open. Broader MCP transports and external SQL engine qualification
+are outside the v0.2 support claims. General benchmark qualification is
+deferred; no comparative performance claim is authorized without reproducible
+evidence.
 
 ## Runtime and compiler support
 
@@ -61,8 +64,8 @@ The packed consumer checks run with TypeScript 5.9.3 and 7.0.2. TypeScript
 Support for other Bun versions, operating systems, and architectures requires
 separate test evidence. An increase to either minimum is a compatibility
 change and should include upgrade guidance. See the [versioning and
-compatibility policy](versioning-and-compatibility.md) for the 1.x public API
-baseline and deprecation rules.
+compatibility policy](versioning-and-compatibility.md) for 0.2.x compatibility
+intent and migration rules.
 
 ## Deployment setup
 
@@ -84,9 +87,11 @@ baseline and deprecation rules.
    Back up and restore using SQLite-aware procedures that account for WAL
    sidecar files. No PostgreSQL/MySQL/MariaDB production runtime qualification
    is available from this release evidence.
-5. Run one Rossa process when relying on rate limits, WSS topics, membership,
-   presence or local history. These values are not shared between processes.
-   A reverse proxy or load balancer does not make that state shared.
+5. Local rate limits, WSS topics, membership, presence and history are
+   process-local. Use explicitly configured shared adapters only for the
+   capabilities they support; a reverse proxy or load balancer does not make
+   local state shared. The v0.2 Redis integrations and their limits are
+   described in the [shared-state adapter guide](shared-state-adapters.md).
 6. Configure proxy TLS, forwarded-header policy, request/body limits, idle
    timeouts and WebSocket/SSE pass-through at the hosting layer. Rossa uses the
    live socket's peer address and does not currently trust proxy forwarding
@@ -263,7 +268,7 @@ re-enable a public signing key to preserve old cookies.
 Review the release notes and the support matrix before upgrading. Pin the exact
 package version and retain the prior known-good artifact. Run the package
 consumer smoke and the application's own database backup/restore and proxy
-checks in a staging environment. Do not assume database schema changes are
+checks. Do not assume database schema changes are
 automatically reversible. The 0.1.7 MCP API is class-only:
 `registerMCP(...ControllerClasses)` accepts decorated controller constructors;
 instance and raw factory registration are no longer accepted there. Origin
@@ -280,27 +285,28 @@ verify it against `MARKjotep/rossa` before using the bytes for a release. The
 first hosted attestation is pending. The attestation workflow uses GitHub's
 OIDC signing and repository attestation permissions in a separate job that runs
 only after the support matrix passes on the default branch. Verify the archive
-with `gh attestation verify <archive.tgz> -R MARKjotep/rossa`. Rollback still
-requires a staging rehearsal and explicit review of session, secret, and
-application data continuity.
+with `gh attestation verify <archive.tgz> -R MARKjotep/rossa`. For v0.2 package
+release acceptance, verify rollback to the prior package and session/data
+migration behavior for the exact candidate artifact; an external service-
+staging deployment rehearsal does not apply to this library package.
 
 When reverting a release, restore application code and configuration together,
 then verify health/readiness, database access, HTTP authorization, WebSocket
 cleanup and stream termination. A code rollback cannot reverse user data
 changes or recover sessions invalidated by a signing-key change.
 
-## Release qualification still open
+## Evidence follow-ups
 
-- Run the updated macOS 15 arm64 CI leg. Ubuntu 24.04 x64 CI, hosted Gitleaks and the packed consumer
-  check passed in runs [46574617280](https://github.com/MARKjotep/rossa/actions/runs/46574617280)
-  and [46574912584](https://github.com/MARKjotep/rossa/actions/runs/46574912584).
-  The pinned-runtime Bun audit reported zero vulnerabilities across 52 packages.
-- Expand MCP qualification beyond the pinned-client example path, including
+- The exact v0.2 candidate still needs its documented Ubuntu/macOS matrix,
+  security review, package-consumer checks, and artifact/provenance gates. See
+  the [v0.2 release checklist](release-checklist.md); earlier hosted runs do
+  not satisfy these same-candidate gates.
+- Broader MCP qualification is deferred beyond the pinned-client example path,
+  including
   session resumption, GET SSE, resources, prompts and cancellation.
 - Keep real-engine PostgreSQL, MySQL and MariaDB support unclaimed until each
   is tested against its actual engine.
-- Repeat performance baselines on a clean accepted revision, collect samples
-  for noisy configurations, then compare an accepted candidate with identical
-  host/runtime/settings before making performance statements.
+- Do not make comparative performance statements without reproducible evidence;
+  general benchmark qualification is not a v0.2 release gate.
 
 For vulnerability reporting, see [`SECURITY.md`](../SECURITY.md).

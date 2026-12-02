@@ -206,5 +206,6 @@ export {
   createRedisBroadcastTransport,
   createRedisPresenceStore,
   createRedisRateLimitStore,
+  createRedisSessionStore,
   type RedisBroadcastTransportOptions,
 } from "./redis";

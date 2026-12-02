@@ -36,6 +36,25 @@ Use the existing `SessionStore<TData>` contract exported by Rossa. A `load(sid)`
 
 Strictly decode bounded, versioned JSON records. Reject malformed or unknown record versions. A store must not silently use an independent local session map when the configured backend fails. See [session authentication](session-auth.md) for the framework contract and migration behavior.
 
+The optional `createRedisSessionStore(client, namespace?)` uses Bun's native
+`RedisClient` from Bun 1.4.5 and has been exercised with Redis 8.12.0. It stores
+strict version-1 JSON records under a namespace-isolated, injectively encoded
+SID key. SIDs are limited to 1,024 UTF-16 code units, namespaces to 256 code
+units, and each serialized record to 65,536 UTF-8 bytes. TTLs are positive
+safe-integer milliseconds that leave room for a safe absolute expiry timestamp;
+the default 31-day session lifetime is within that range. Redis enforces expiry
+on the key. Create, update, rotation and revocation run as one Lua operation;
+updates, rotation and revocation are fenced by the stored opaque record version.
+Loads return detached data and an expiry derived from Redis server time. The
+opaque compare-and-commit version binds the generated record version to the
+exact loaded bytes. Malformed, duplicate-key, unknown-version, over-deep and
+oversized data are rejected on load and mutation. Redis command failures surface
+as `AdapterBackendUnavailableError("session")`; the adapter has no local
+fallback. The application owns the client and its reconnect/availability
+policy. A reconnecting client cannot make a failed or ambiguous mutation safe
+to retry automatically. Redis replication, high availability and cross-region
+consistency are not implied.
+
 ## Presence leases
 
 Key each membership by the full tuple `(tenantId, roomId, memberId, instanceId)`. `instanceId` identifies one process lifetime, so a reconnecting process gets a new identity. Renew an expiring lease with `renewLease`; the backend returns its expiry timestamp using backend time. Disconnect cleanup calls `removeInstanceMembership` with the exact tuple, so it cannot delete another process instance's membership for that member.
