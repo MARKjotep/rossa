@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
 const consumerTypeScriptVersion = process.argv[2] ?? "5.9.3";
-const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-1.0.json"), "utf8")) as {
+const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-0.2.0.json"), "utf8")) as {
   schemaVersion: number;
   runtime: string[];
   types: string[];
@@ -129,7 +129,7 @@ import type { ${publicApi.types.map(name => `${name} as PublicType_${name}`).joi
 const expectedRuntimeExports = ${JSON.stringify(publicApi.runtime)} as const;
 const missingRuntimeExports = expectedRuntimeExports.filter(name => !(name in api));
 if (missingRuntimeExports.length > 0) {
-  throw new Error("The package is missing Rossa 1.0 API exports: " + missingRuntimeExports.join(", "));
+  throw new Error("The package is missing Rossa 0.2.0 API exports: " + missingRuntimeExports.join(", "));
 }
 const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
 void runtimeExportTypes;

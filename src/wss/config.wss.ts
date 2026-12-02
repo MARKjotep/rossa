@@ -2,7 +2,7 @@ import {
   TopicCapacityError,
   TopicStateCapacityError,
   subManager,
-  WssManager,
+  WSSMAN,
 } from "./wss-manager";
 import {
   Websocket,
@@ -10,7 +10,7 @@ import {
   socketIdentityNickname,
 } from "./websocket.wss";
 
-export const WSSMAN = new WssManager();
+export { WSSMAN };
 
 /** Default number of stored frames replayed when a topic does not set `limit`. */
 export const DEFAULT_TOPIC_HISTORY_LIMIT = 50;
@@ -180,7 +180,7 @@ export function createSocketConfig(messageRateLimit?: WssMessageRateLimit) {
         // `open()` may have subscribed before it failed. Remove the manager
         // registration and any topic state before returning or rethrowing;
         // Bun may still report a close afterward, and cleanup is idempotent.
-        instance.manager.cleanup();
+        await instance.manager.cleanupShared();
         // Fallback for a socket that still raced into `open` without a
         // pre-upgrade slot: close it instead of leaving it subscribed-free.
         if (
@@ -226,7 +226,7 @@ export function createSocketConfig(messageRateLimit?: WssMessageRateLimit) {
           await instance.close(code, reason);
         }
       } finally {
-        instance.manager.cleanup();
+        await instance.manager.cleanupShared();
       }
     },
   };

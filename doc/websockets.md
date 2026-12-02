@@ -404,3 +404,41 @@ Keep transport state (`connecting`, `open`, `closing`, `closed`) separate from
 application state (joined conversations, pending commands, current user).
 Handle malformed messages and server error envelopes without assuming that
 every message is a reply to the last command.
+
+## Explicit shared WSS state
+
+Shared state is opt-in through `wss.sharedState` when the server starts. Supply
+`PresenceStore` and `BroadcastTransport` adapters; for Redis, use separate
+command, publisher and dedicated subscriber clients. The app owns and closes
+those caller-provided clients after server shutdown. Tenant IDs come from
+server-side authorization, never client frame data.
+
+Inside a controller, use `manager.setSharedTopicConfig(tenantId, topic, config)`,
+`await manager.subscribeShared(tenantId, topic)`,
+`await manager.unsubscribeShared(tenantId, topic)`,
+`await manager.membersShared(tenantId, topic)`, or
+`await manager.broadcastShared(tenantId, topics, frame)`. Existing
+`subscribe`/`unsubscribe`/`members`/`broadcast` continue to operate only within
+the current process. Shared methods encode tenant and logical topic into a
+separate internal Bun channel.
+
+Shared broadcast returns Redis transport acceptance and local Bun publish
+statuses. It does not claim client delivery. A Redis publish failure rejects
+before local fan-out. Subscriptions share one transport listener per tenant in
+a process. The default lease is 30 seconds with renewal every 10 seconds;
+renewal must be shorter than the lease and the lease cannot exceed the store's
+reaper tolerance. Setup and renewal errors fail closed. Presence listings are
+authoritative and backend errors propagate. Rossa caps leases at 59 seconds
+and renewal intervals at 30 seconds. Remote profile fields are not
+stored. Redis Pub/Sub is best-effort, may lose messages on disconnect, and
+provides no durability, total order or high availability guarantee.
+
+For shared topics with `presence` enabled, join and clean leave frames keep the
+`{ type, topic, member, members }` shape, publish through Redis, and include an
+authoritative roster after the change. A process crash does not emit a leave;
+its lease expires. Supply optional `sharedState.onError(error)` to receive a
+sanitized `SharedWssBackendError` when a shared operation or renewal fails. The
+awaited operation also rejects with that sanitized error; raw backend text,
+URLs and credentials are omitted. The server lifecycle awaits shared removal
+through `manager.cleanupShared()`. Existing synchronous `cleanup()` and
+`unregister()` keep their local cleanup behavior.

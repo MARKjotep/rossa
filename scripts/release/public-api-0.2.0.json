@@ -34,6 +34,7 @@
     "Scope",
     "ServerSide",
     "SessionAuthInterface",
+    "SharedWssBackendError",
     "StringSchema",
     "TopicStateCapacityError",
     "UnionSchema",
@@ -194,6 +195,9 @@
     "SessionStoreRef",
     "SessionStoreWrite",
     "SessionValidator",
+    "SharedBroadcastResult",
+    "SharedTopicMember",
+    "SharedWssOperation",
     "Shape",
     "SqliteConfigOptions",
     "SqliteConnection",
@@ -230,11 +234,12 @@
     "WssPresenceOptions",
     "WssResourceLimits",
     "WssRouteConfig",
+    "WssSharedStateOptions",
     "WssSocketData",
     "dev",
     "methodsKeys",
     "serverOptions",
     "wssMessage"
   ],
-  "source": "root declaration snapshot for the Rossa 1.0 candidate; finalized against approved release tarball"
+  "source": "root declaration snapshot for the Rossa 0.2.0 package candidate; finalize against the same candidate after release qualification"
 }

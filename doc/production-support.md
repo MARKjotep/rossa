@@ -1,8 +1,10 @@
 # Qualified deployment and support
 
 This page states what the current repository evidence supports. It is not a
-production certification. The Rossa 1.0 support floors are Bun 1.4.5 and
-TypeScript 5.9.3. Application builds and declaration checks require the
+production certification. The planned package release is Rossa 0.2.0, and
+same-candidate release qualification remains pending. The existing hosted
+results below are from an earlier candidate and do not qualify 0.2.0. The
+planned support floors are Bun 1.4.5 and TypeScript 5.9.3. Application builds and declaration checks require the
 TypeScript floor. Applications using published JavaScript do not need
 TypeScript installed. The required hosted matrix is Ubuntu 24.04 x64 and
 macOS 15 arm64 at those exact versions. Both hosted jobs passed on candidate
@@ -37,7 +39,7 @@ configurations.
 | WSS and SSE | Built-in | Tested with limits | Tests cover guarded upgrades, topic membership/capacity, configured payload and inbound message limits, close cleanup and SSE disconnect cancellation. WSS manager state, membership, presence and any in-memory history are process-local. Optional `maxTopics` bounds distinct topic state; optional `maxPendingHistorySaves` bounds queued writes per topic and skips persistence at capacity while preserving live publish. Durable retention remains adapter-owned. T293 observed direct-send backpressure from a real non-reading peer; publish/drain/fairness and aggregate capacity remain unqualified. No cross-process fan-out or replay guarantee is qualified. These topic/history caps are disabled unless configured; `maxClients` also defaults to unlimited, with a 65,536-byte default maximum broadcast payload. See the [WebSocket guide](websockets.md). |
 | MCP | Optional | Partial; a narrow client path is qualified | The installed server SDK 2.4.0 advertises `2024-10-07`, `2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`; framework tests initialize each. The tested transport subset is POST Streamable HTTP with JSON-RPC JSON requests, SSE replies for initialize/tools and JSON replies for a modern-envelope tools/list probe; notifications return 202 without a body. GET and DELETE return 405, including GET with `Accept: text/event-stream`. In the tested legacy POST path, initialize and later calls return no `Mcp-Session-Id`; calls without one are served independently, and the server factory receives a fresh Rossa request context per POST. Rossa retains one SDK handler per endpoint, but does not expose its default in-memory subscription event bus or configure an event store. Subscription delivery, event replay, client reconnect and session resumption are not qualified. Framework tests verify bearer-guard rejection before tool discovery/calls and tenant-scoped tool sets/context. A packed Rossa example was exercised with official `@modelcontextprotocol/client` 2.4.0 for initialize, tools/list, authenticated tools/call and alpha/beta tenant isolation; its ordinary `/health` route also returned 200. POST exchanges pass the request abort signal to tool callbacks; callbacks must cooperate to stop work. GET SSE cancellation and broader cancellation behavior remain unqualified. The SDK README says v2 implements `2026-07-28`, but that revision is absent from its advertised list; one handcrafted modern-envelope `tools/list` probe passed, which does not qualify initialization or broad revision compatibility. Resources and prompts remain unverified. MCP Origin is not authentication, and an absent Origin passes. See the [MCP guide](features.md#mcp-model-context-protocol); the runnable example is maintained in the repository under `examples/mcp/`.
 | Database | Optional | SQLite runtime-qualified; other engines unverified | File-backed SQLite tests cover WAL, explicit durability settings, foreign keys, constraints, rollback, nested transaction behavior, bounded writer contention and reopen persistence. WAL still allows only one writer at a time. PostgreSQL, MySQL and MariaDB adapters are exported and have schema/rendering coverage, but no real engine runtime was tested; do not advertise them as production-qualified. Repository `transaction()` does not provide nested savepoints: nested Bun `begin()` is rejected; use Bun savepoints explicitly if needed. See the [database guide](db.md) and [dialect guide](../src/db/dialects/README.md). |
-| Package | Built-in | Tested on selected matrix | Rossa 1.0 support floors are Bun 1.4.5 and TypeScript 5.9.3. Ubuntu 24.04 x64 and macOS 15 arm64 both passed frozen install, audit, typecheck, tests, build, packed TypeScript 5.9.3/7.0.2 consumers, packed MCP example smoke and secret scan on commit `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. See [run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732) and its [Ubuntu job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158882382) and [macOS job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158881974). The pull-request event skipped retained artifact and provenance attestation; those remain under R07/R08-11. |
+| Package | Built-in | Tested on selected matrix | The 0.2.0 target has planned support floors of Bun 1.4.5 and TypeScript 5.9.3. Ubuntu 24.04 x64 and macOS 15 arm64 both passed frozen install, audit, typecheck, tests, build, packed TypeScript 5.9.3/7.0.2 consumers, packed MCP example smoke and secret scan on earlier candidate commit `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. This evidence does not qualify the same candidate for 0.2.0. See [run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732) and its [Ubuntu job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158882382) and [macOS job](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158881974). The pull-request event skipped retained artifact and provenance attestation; those remain under R07/R08-11. |
 | Performance | Optional | Baseline only | Same-host workloads ran for HTTP, SQLite, SSE, WSS and MCP, but the tree was dirty and candidate changes were not accepted. No candidate scoring or peer-framework comparison was performed. Several baseline configurations exceed the recorded variability thresholds and need more samples. The HTTP/MCP/SQL/SSE client and server share one process; CPU/RSS include both. The WSS run is a short low-rate smoke, not a capacity test. Do not use these records as comparative performance or capacity claims. |
 
 "Tested" refers only to the described tests and environment. It does not imply
@@ -48,7 +50,7 @@ and clean candidate performance scoring remain open release gates.
 
 ## Runtime and compiler support
 
-Rossa 1.0 sets Bun 1.4.5 as the minimum runtime version. TypeScript 5.9.3 is
+The Rossa 0.2.0 target sets Bun 1.4.5 as the minimum runtime version. TypeScript 5.9.3 is
 the minimum compiler version for building Rossa and checking its public
 declarations. Applications using the published JavaScript do not need
 TypeScript as a runtime dependency. The maintained CI workflow pins the
@@ -65,7 +67,7 @@ baseline and deprecation rules.
 ## Deployment setup
 
 1. Pin Bun and `rossa` versions in the deployment and lockfile. Bun 1.4.5 is
-   the Rossa 1.0 runtime floor. See [runtime and compiler
+   the Rossa 0.2.0 runtime floor. See [runtime and compiler
    support](#runtime-and-compiler-support) for qualification status.
 2. Configure a high-entropy session signing secret (at least 32 random bytes)
    through the deployment secret manager. Pass it explicitly to every

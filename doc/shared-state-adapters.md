@@ -90,5 +90,56 @@ Redis Pub/Sub is best-effort live fan-out: disconnects can lose messages, and
 the adapter offers no durable replay or total ordering. Publish and subscribe
 backend failures surface as `AdapterBackendUnavailableError("broadcast")`;
 there is no process-local echo or fallback. These adapters do not wire
-themselves into WSS lifecycle/runtime and do not, by themselves, qualify
+themselves into WSS lifecycle/runtime; see the WSS integration guide below for
+the explicit runtime API. These adapters do not, by themselves, qualify
 multi-process R14 behavior.
+
+## Shared WSS runtime
+
+Pass `sharedState` to `app.serve(server, wssOptions)` with a `PresenceStore` and
+`BroadcastTransport`. Use separate connected Redis command, publisher and
+dedicated subscriber clients; the application owns and closes all clients
+after server shutdown. Rossa creates one process-lifetime `instanceId` when
+omitted. Tenant IDs must come from server-side authorization and must never be
+accepted from a client frame.
+
+```ts
+const presenceStore = createRedisPresenceStore(commandClient);
+const broadcastTransport = createRedisBroadcastTransport(publisher, subscriber);
+app.serve({ port: 3000 }, { sharedState: { presenceStore, broadcastTransport } });
+```
+
+Controllers opt in per tenant and logical topic with `manager.subscribeShared`
+and `manager.unsubscribeShared`; `membersShared` is an authoritative backend
+read and propagates errors. `broadcastShared` publishes before local fan-out
+and rejects without local echo if Redis rejects the publish. Its result reports
+transport acceptance and local Bun publish statuses, not client delivery.
+When a shared topic config enables `presence`, join and clean leave frames use
+the same `{ type, topic, member, members }` shape and are published through the
+tenant transport with a post-change authoritative roster. A process crash does
+not fabricate a leave event; its membership disappears through lease expiry.
+Existing `subscribe`, `unsubscribe`, `members` and `broadcast` stay
+process-local. Shared physical channel names encode both tenant and topic so
+same-named topics cannot cross tenant boundaries.
+
+An optional `sharedState.onError(error)` callback receives a
+`SharedWssBackendError` with an operation name and a fixed sanitized message.
+The corresponding awaited shared operation rejects with the same sanitized
+error. Raw backend messages, connection URLs and credentials are not copied to
+the callback or rejection. The WSS close lifecycle awaits shared removals with
+`manager.cleanupShared()`; the existing synchronous `cleanup()` and
+`unregister()` methods retain their local cleanup behavior.
+
+The default lease TTL is 30 seconds and renewal interval is one third of the
+TTL. Both are configurable; renewal must be positive and shorter than the TTL,
+and the TTL cannot exceed the store's `reaperToleranceMs`. Rossa caps leases
+at 59 seconds and renewal intervals at 30 seconds. Setup and renewal failures
+do not create local-only shared presence; affected sockets close with
+a generic server error on renewal failure. Presence records include connection
+and process instance IDs, but remote nickname/profile fields are unavailable.
+Clean close removes only the exact process-instance lease; process death is
+observed through lease expiry within the store's declared reaper tolerance.
+
+Redis Pub/Sub is best-effort: duplicates are suppressed only within the
+adapter's bounded window, disconnects can lose frames, and no durability,
+total ordering or high availability is promised.

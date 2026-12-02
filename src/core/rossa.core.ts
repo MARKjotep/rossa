@@ -20,6 +20,7 @@ import {
 } from "@/wss/config.wss";
 import { createObservabilityRuntime, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
 import { PluginManager, PluginStartupError, type RossaPlugin } from "@/plugins/plugin.main";
+import type { WssSharedStateOptions } from "../wss/wss-manager";
 //-- Types
 
 export interface dev {
@@ -55,6 +56,8 @@ export type RossaWebSocketOptions = Partial<WebSocketHandler<any>> & {
   maxTopics?: number;
   /** Process-wide maximum queued/running history saves per topic. Overflow skips the history copy. */
   maxPendingHistorySaves?: number;
+  /** Explicit Redis-compatible shared presence and live broadcast capabilities. */
+  sharedState?: WssSharedStateOptions;
 };
 
 export interface RossaOptions {
@@ -382,6 +385,7 @@ export class Rossa extends RouterManager {
       maxConnections,
       maxTopics,
       maxPendingHistorySaves,
+      sharedState,
       ...websocketOptions
     } = wss;
     if (
@@ -415,6 +419,7 @@ export class Rossa extends RouterManager {
     let activeRequests = 0;
     let activeConnections = 0;
     try {
+      WSSMAN.configureSharedState(sharedState);
       const socketHandler = createSocketConfig(messageRateLimit);
       const trackedSockets = new WeakMap<object, () => void>();
       SV = Bun.serve({

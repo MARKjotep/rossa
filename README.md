@@ -31,7 +31,9 @@ support matrix](doc/production-support.md) before choosing a production deployme
 
 ## Install
 
-Rossa 1.0 requires Bun 1.4.5 or newer. TypeScript 5.9.3 or newer is required to
+The planned Rossa package release is 0.2.0. Its release qualification is still
+pending on the same candidate; earlier CI evidence does not qualify this target.
+The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
 build Rossa from source or typecheck its declarations. Applications running the
 published JavaScript do not need TypeScript installed. The hosted CI
 qualification targets Bun 1.4.5 and TypeScript 5.9.3 on Ubuntu 24.04 x64 and

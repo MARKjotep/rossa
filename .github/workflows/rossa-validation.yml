@@ -93,7 +93,7 @@ jobs:
       - name: Frozen install
         run: bun install --frozen-lockfile
       - name: Redis adapter integration
-        run: bun test test/DB/redis-client.test.ts test/Adapters/redis-rate-limit.test.ts test/Adapters/redis-realtime.test.ts test/Security/rate-limit-contract.test.ts
+        run: bun test test/DB/redis-client.test.ts test/Adapters/redis-rate-limit.test.ts test/Adapters/redis-realtime.test.ts 'test/WSS Security/redis-shared-wss.test.ts' test/Security/rate-limit-contract.test.ts
 
   attest-candidate:
     name: Attest and retain reviewed candidate

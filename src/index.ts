@@ -127,18 +127,23 @@ export { Websocket } from "./wss/websocket.wss";
 export type { WssSocketData } from "./wss/websocket.wss";
 export { WSSMAN } from "./wss/config.wss";
 export {
+  SharedWssBackendError,
   TopicStateCapacityError,
   WssManager,
   subManager,
 } from "./wss/wss-manager";
 export type {
   TopicBroadcastOptions,
+  SharedBroadcastResult,
+  SharedTopicMember,
+  SharedWssOperation,
   TopicMember,
   TopicPresenceEvent,
   TopicPresenceFrame,
   TopicPublishResult,
   TopicPublishStatus,
 } from "./wss/wss-manager";
+export type { WssSharedStateOptions } from "./wss/wss-manager";
 export type {
   TopicHistoryStore,
   WssConfig,

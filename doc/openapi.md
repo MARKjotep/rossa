@@ -56,4 +56,4 @@ WebSocket routes perform an HTTP upgrade and then exchange controller-defined ap
 
 MCP may use Streamable HTTP, but its JSON-RPC requests, capabilities, tools, resources, sessions, and SSE responses follow MCP semantics rather than ordinary REST operation contracts. Register an MCP controller and use the official MCP SDK client; see the [MCP guide and qualified example](features.md#mcp-model-context-protocol).
 
-Rossa 1.0 does not include generated WebSocket, MCP, or SSE clients. A protocol-specific generator can be considered when a concrete interoperable message/stream contract and its acceptance tests are defined.
+The Rossa 0.2.0 target does not include generated WebSocket, MCP, or SSE clients. A protocol-specific generator can be considered when a concrete interoperable message/stream contract and its acceptance tests are defined.
