@@ -136,7 +136,7 @@ void runtimeExportTypes;
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
-import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation } from "rossa";
+import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation, DbRepository } from "rossa";
 type SessionData = { userId?: string };
 const options: RossaOptions = {};
 const config: AuthConfig = { COOKIE_SECURE: true };
@@ -156,6 +156,15 @@ const response = await app.test(new Request("http://localhost/package-smoke/item
 if (response.status !== 200 || (await response.json() as { id?: string }).id !== "item-7") {
   throw new Error("Packed decorated route did not extract and return its route parameter.");
 }
+type BatchRepository = DbRepository<{ id: number; name: string }>;
+type ReadonlyBatch = readonly Partial<{ id: number; name: string }>[];
+type Assert<T extends true> = T;
+type InsertManyAcceptsReadonlyBatch = Assert<
+  ReadonlyBatch extends Parameters<BatchRepository["insertMany"]>[0] ? true : false
+>;
+type InsertManyReturnsNumber = Assert<
+  Awaited<ReturnType<BatchRepository["insertMany"]>> extends number ? true : false
+>;
 void [route, Methods, session(auth)];
 `);
   await writeFile(join(consumer, "mcp-observability.ts"), `import { Rossa, observeMcpTool } from "rossa";

@@ -133,7 +133,43 @@ const latest = await users.findMany({
 `where` accepts the same conditions as `findAll`. `orderBy.column` must be a
 schema column and the direction is `"asc"` (default) or `"desc"`; both are
 validated against the schema, and `limit` must be a positive safe integer. The
-`FindManyOptions<T>` type is exported.
+`FindManyOptions<T>` type is exported. For sequential pages over an indexed,
+unique, immutable key, use keyset pagination with an exclusive cursor:
+
+```ts
+let afterId = 0;
+const pageSize = 100;
+while (true) {
+  const page = await users.findMany({
+    where: { id: { operator: ">", value: afterId } },
+    orderBy: { column: "id", direction: "asc" },
+    limit: pageSize,
+  });
+  if (page.length === 0) break;
+  consume(page);
+  afterId = page[page.length - 1]!.id;
+}
+```
+
+An index on the cursor key supports this pattern, and gaps in key values do not
+change page boundaries. `paginate(page, limit, where?)` remains available for
+offset-based navigation, but it adds no `ORDER BY`, so callers must not assume
+stable ordering unless they establish it separately. Independent page requests
+also do not share a database snapshot; concurrent writes can affect later pages.
+
+### SQLite bulk insert
+
+`insertMany(rows)` accepts plain records with the same nonempty column set and
+returns the number of direct inserts. Omitted columns use SQLite defaults or
+generated values; explicit `null` binds SQL NULL. Each call uses one
+parameterized multi-row statement and is all-or-nothing. It is limited to 999
+bound values per call, counting rows times columns. Larger imports can use
+sequential batches inside `transaction()`; let an error escape the callback
+when the entire import must roll back. A batch inside a transaction uses a
+savepoint so a caught failure does not leave partial batch writes. Only the
+built-in SQLite dialect is qualified; other engines, views, and virtual tables
+are unsupported. Trigger side effects are not part of the returned direct
+insert count.
 
 ## Result types and runtime mapping
 
