@@ -475,7 +475,7 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 | [`doc/websockets.md`](doc/websockets.md)                   | WebSocket client contract, lifecycle, and limits.          |
 | [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/) | Official MCP server docs for tools, resources, and prompts. |
 | [`doc/session-auth.md`](doc/session-auth.md)               | Session service implementation and login backend example.  |
-| [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | Proposed 1.x compatibility baseline, pending architect ratification. |
+| [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | 1.x public API compatibility, deprecation, and release checks. |
 | [`doc/db.md`](doc/db.md)                                   | Repository, schema, dialects, and schema synchronization.  |
 | [`doc/field-scopes.md`](doc/field-scopes.md)               | Typed `Field` decorators and shared [`Scope`](doc/scopes.md) values. |
 | [`doc/routing-style.md`](doc/routing-style.md)             | Route registration and matching model.                     |

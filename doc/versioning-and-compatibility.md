@@ -1,10 +1,7 @@
 # Versioning and compatibility
 
-This policy applies to the published `rossa` package. The compatibility
-baseline is the package artifact users install, not private repository files.
-
-> **Proposal pending Sol High ratification.** Treat the rules below as the
-> candidate recommendation until the R07/R08-08 decision is ratified.
+This policy defines the public compatibility contract for the published
+`rossa` 1.x package.
 
 ## The 1.x compatibility baseline
 
@@ -44,9 +41,10 @@ floor before adopting it.
 ## Release checks
 
 Run the packed consumer compatibility fixture at the declared TypeScript floor
-and the newer CI compiler target. Check baseline runtime exports, public type
-imports, and regression tests for documented behavior on the hosted platform
-matrix. For each published major baseline, record the exact source commit and
-tarball SHA-256 with its release evidence. See the
-[release workflow and package checks](production-support.md#runtime-and-compiler-support)
-for current validation limits.
+and the newer CI compiler target. The fixture checks baseline runtime exports
+and public type imports. Review changes to public signatures against the
+baseline declarations, and run regression tests for documented behavior on the
+hosted platform matrix. For each published major baseline, record the exact
+source commit and tarball SHA-256 with its release evidence. See the
+[production support guide](production-support.md#runtime-and-compiler-support)
+for the supported toolchain and platform matrix.
