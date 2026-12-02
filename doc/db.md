@@ -10,7 +10,8 @@ directories, and applies these defaults: WAL journal for file-backed databases,
 `NORMAL` synchronous mode, foreign keys on, a 5 s busy timeout, and a per-
 connection page cache budget of about 31.25 MiB (`cache_size = -32000`). It
 leaves SQLite's temporary-store setting unchanged. In-memory databases remain
-in SQLite's `memory` journal mode.
+in SQLite's `memory` journal mode. If configuration fails during startup, the
+helper closes the connection it opened and preserves the setup error.
 
 ```ts
 import { createSqliteDatabase } from "rossa";
@@ -200,19 +201,42 @@ connection's configured `busyTimeoutMs` (5 seconds by default) and then fail
 with a database error; the enclosing failed transaction rolls back. No
 automatic retry is performed. A transaction callback may perform external
 side effects, so retrying it generically could duplicate work. Only application
-code that knows an operation is idempotent should apply a bounded retry policy.
+code that knows an operation is safe to repeat should apply a bounded retry
+policy. The runnable [SQLite read retry example](../examples/sqlite-retry/read.ts)
+shows an application-owned policy at the raw Bun SQL boundary. Its classifier
+retries only the driver's structured `code === "SQLITE_BUSY"`; it does not
+retry the repository's generic `DatabaseError`, constraint and decoder errors,
+or other SQLite lock codes. The policy caps total attempts, uses a monotonic
+scheduling deadline and capped exponential delay with full jitter, checks
+cancellation between attempts, propagates unknown failures immediately, and
+returns the final busy error when a budget is exhausted. The helper is example
+code and is not part of Rossa's package exports.
+
+The connection's `busyTimeoutMs` and the example's retry time budget are
+separate controls. The busy timeout is SQLite's per-attempt lock wait (5,000 ms
+by default); the retry deadline only controls whether another attempt may be
+scheduled and cannot interrupt a query already waiting inside the driver.
+Choose the busy timeout to fit the request budget. Retry each reference attempt
+outside a user transaction. Generic transaction callbacks and raw or mapped
+transaction work are ineligible because the framework cannot know whether
+replaying them duplicates effects or repeats a write whose commit outcome is
+unknown. A write is eligible only when the application can prove that the
+previous attempt did not commit or deduplicates it with a durable operation ID.
 
 `createSqliteDatabase()` returns the Bun SQL client and an explicit `close()`
-handle; the application owns its lifetime and should close it during shutdown.
+handle after configuration; the application owns its lifetime and should close
+it during shutdown (as the example does in `finally`).
 `DbRepository` borrows that client and does not create or own a separate
 connection pool. Pooling behavior beyond the SQLite helper is delegated to the
 selected Bun SQL client and has not been separately qualified here. These
 transaction, savepoint, and contention claims are runtime-qualified for Bun's
 SQLite backend by
 `test/DB/sqlite-qualification.test.ts` and
-`test/DB/sqlite-transaction-concurrency.test.ts`. Other adapters have no
-database-server transaction integration evidence, so their runtime behavior
-is not established here.
+`test/DB/sqlite-transaction-concurrency.test.ts`. The retry example's
+structured busy signal and deterministic policy cases are checked by
+`test/DB/sqlite-retry.test.ts` on the Bun 1.4.5 support floor. These are SQLite
+claims; they do not establish transaction, pooling, or retry behavior for
+PostgreSQL, MySQL, or other adapters.
 
 ## Indexes and auto-increment
 
