@@ -149,8 +149,9 @@ if (adapterError.name !== "AdapterBackendUnavailableError" || adapterError.capab
 }
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
-  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createRedisClient, createRedisRateLimitStore, rateLimit } from "rossa";
-import type { AtomicRateLimitStore, RateLimitOptions, RedisConnection, RedisConnectionOptions, RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
+  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, rateLimit } from "rossa";
+import type { AtomicRateLimitStore, BroadcastTransport, PresenceStore, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
+import type { RedisClient } from "bun";
 
 interface Logger { info(message: string): void }
 declare const loggerToken: RossaServiceToken<Logger>;
@@ -174,6 +175,14 @@ void forgedToken;
 const redisOptions: RedisConnectionOptions = { autoReconnect: false, connectionTimeout: 1000 };
 type RedisConnectionResult = Assert<Awaited<ReturnType<typeof createRedisClient>> extends RedisConnection ? true : false>;
 type RedisRateLimitStoreResult = Assert<ReturnType<typeof createRedisRateLimitStore> extends AtomicRateLimitStore ? true : false>;
+type RedisPresenceStoreResult = Assert<ReturnType<typeof createRedisPresenceStore> extends PresenceStore ? true : false>;
+type RedisBroadcastTransportResult = Assert<ReturnType<typeof createRedisBroadcastTransport> extends BroadcastTransport ? true : false>;
+declare const redisCommandClient: RedisClient;
+const presenceStore = createRedisPresenceStore(redisCommandClient, "tenant-presence");
+const broadcastOptions: RedisBroadcastTransportOptions = { maxEnvelopeBytes: 8192, duplicateWindowMs: 5000 };
+const broadcastTransport = createRedisBroadcastTransport(redisCommandClient, redisCommandClient, broadcastOptions);
+void presenceStore;
+void broadcastTransport;
 const sharedRateLimitStore: AtomicRateLimitStore = {
   async consume() { return { allowed: true, remaining: 0, resetAtMs: Date.now() + 60_000 }; },
 };
@@ -182,6 +191,8 @@ void rateLimit(sharedRateLimitOptions);
 void redisOptions;
 void (null as unknown as RedisConnectionResult);
 void (null as unknown as RedisRateLimitStoreResult);
+void (null as unknown as RedisPresenceStoreResult);
+void (null as unknown as RedisBroadcastTransportResult);
 void plugin;
 `);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";

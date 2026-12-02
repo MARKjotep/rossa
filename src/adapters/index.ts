@@ -202,4 +202,9 @@ export function validateBroadcastEnvelope<TPayload extends AdapterJSONValue = Ad
   return input as unknown as BroadcastEnvelope<TPayload>;
 }
 
-export { createRedisRateLimitStore } from "./redis";
+export {
+  createRedisBroadcastTransport,
+  createRedisPresenceStore,
+  createRedisRateLimitStore,
+  type RedisBroadcastTransportOptions,
+} from "./redis";

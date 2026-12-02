@@ -52,4 +52,43 @@ Each transport declares `maxEnvelopeBytes`, `duplicateWindowMs`, and `maxRemembe
 
 Persisted adapter records use bounded, versioned JSON and strict decoding. Reject unknown versions, malformed fields, oversize values and unsupported serialization types as errors. Apply TTL using backend time where the backend supports it, and never extend a requested TTL. Atomicity is per capability operation/key only; these ports do not define a transaction across rate limits, sessions, presence and broadcast.
 
-The Redis rate-limit adapter is an opt-in capability implementation. It does not qualify Redis for sessions, presence or broadcast, and it does not establish multi-process qualification for the full R14 design. Qualify each additional capability separately, record the exact server and client versions exercised, and keep the native Bun Redis client dependency-free.
+The Redis rate-limit, presence and broadcast adapters are opt-in capability implementations. Their tests do not establish WSS runtime integration or full multi-process qualification for R14. Qualify each capability and its framework integration separately, record the exact server and client versions exercised, and keep the native Bun Redis client dependency-free.
+
+## Redis presence and broadcast adapters
+
+`createRedisPresenceStore(client, namespace?)` takes an already connected Bun
+`RedisClient`; the application owns and closes it. Membership key parts are
+encoded as UTF-16 code units, so separators and unusual JavaScript strings do
+not collide. A room index is capped at 10,000 current memberships; an attempt
+to exceed that cap is reported as a presence backend error. Lease TTLs are
+positive integers up to 59 seconds. The room-index expiry adds a one-second
+safety grace after the latest lease expiry; together, the lease ceiling and
+grace stay within the declared `reaperToleranceMs` of 60 seconds.
+Renewal, expiry assignment and index update run in one Redis script using
+Redis server time. Listing removes expired or orphaned index rows and strictly
+decodes version-1 records. The room index expires one second after the latest
+member lease expiry. Renewal, removal and listing prune expired rows before
+recalculating that expiry, so even when a short lease shares an idle room
+index with a longer lease, the stale row cannot remain past its own expiry
+plus 60 seconds, while the index does not expire before the final lease key.
+
+`createRedisBroadcastTransport(publisher, subscriber, options?)` takes two
+distinct connected Bun clients. The publisher handles `PUBLISH`; the dedicated
+subscriber client handles Pub/Sub subscriptions because Bun places it in
+subscriber mode. The adapter neither duplicates nor closes either caller-owned
+connection. Options configure maximum serialized envelope bytes (default
+65,536), ID bytes (default 256), duplicate window (default 30 seconds),
+remembered IDs per subscription (default 4,096), and simultaneous subscriptions
+(default 1,024). These limits are finite and checked. Channels encode the full
+tenant ID as UTF-16 code units after applying the same UTF-8 byte limit used by
+envelope validation. Outgoing envelopes are validated before publish
+and incoming messages are size checked, parsed and validated before delivery;
+malformed messages are discarded. Duplicate suppression is local to each
+subscription and bounded by both time and retained-ID count.
+
+Redis Pub/Sub is best-effort live fan-out: disconnects can lose messages, and
+the adapter offers no durable replay or total ordering. Publish and subscribe
+backend failures surface as `AdapterBackendUnavailableError("broadcast")`;
+there is no process-local echo or fallback. These adapters do not wire
+themselves into WSS lifecycle/runtime and do not, by themselves, qualify
+multi-process R14 behavior.
