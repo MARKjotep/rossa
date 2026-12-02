@@ -10,8 +10,6 @@ Every item in the [v0.2.0 engineering roadmap](roadmap-v0.2.md) is part of this
 release. All 153 roadmap items must be checked with current acceptance evidence
 for the final candidate; none are deferred to a later release. The gates below
 add package-specific and release-control evidence to that item-by-item work.
-Use the [pending roadmap subset](ROSSA-V0.2-ROADMAP-PENDING.md) to see unchecked
-items and checked-yellow items awaiting stronger evidence.
 
 ## Candidate and same-revision qualification
 
