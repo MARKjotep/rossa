@@ -16,6 +16,7 @@ export {
 } from "./mapped-repository";
 export { DbSchema, type DbSchemaIndex, type DbSchemaOptions } from "./schema";
 export { getDialect } from "./dialects/registry";
+export { createRedisClient, type RedisConnection, type RedisConnectionOptions } from "./dialects/redis";
 export { postgresDialect } from "./dialects/postgres";
 export { sqliteDialect } from "./dialects/sqlite";
 export { mariadbDialect, mysqlDialect } from "./dialects/mysql";

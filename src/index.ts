@@ -1,6 +1,7 @@
 export { Rossa } from "./core/rossa.core";
 export { createServiceToken, PluginCleanupError, PluginStartupError } from "./plugins/plugin.main";
 export type { RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken } from "./plugins/plugin.main";
+export * from "./adapters";
 export type {
   RossaOptions,
   RossaWebSocketOptions,

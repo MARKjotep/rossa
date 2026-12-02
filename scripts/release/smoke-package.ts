@@ -133,10 +133,24 @@ if (missingRuntimeExports.length > 0) {
 }
 const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
 void runtimeExportTypes;
+const adapterEnvelope = api.validateBroadcastEnvelope<{ kind: string }>({
+  version: api.BROADCAST_ENVELOPE_VERSION,
+  messageId: "packed-message",
+  sourceInstanceId: "packed-instance",
+  tenantId: "packed-tenant",
+  payload: { kind: "smoke" },
+});
+if (adapterEnvelope.version !== 1 || adapterEnvelope.payload.kind !== "smoke") {
+  throw new Error("Packed shared-state envelope validation did not preserve a valid version-1 payload.");
+}
+const adapterError = new api.AdapterBackendUnavailableError("rate-limit");
+if (adapterError.name !== "AdapterBackendUnavailableError" || adapterError.capability !== "rate-limit") {
+  throw new Error("Packed shared-state backend error did not preserve its capability.");
+}
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
-  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa } from "rossa";
-import type { RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
+  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createRedisClient, createRedisRateLimitStore, rateLimit } from "rossa";
+import type { AtomicRateLimitStore, RateLimitOptions, RedisConnection, RedisConnectionOptions, RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
 
 interface Logger { info(message: string): void }
 declare const loggerToken: RossaServiceToken<Logger>;
@@ -157,6 +171,17 @@ type StartReturnsPromise = Assert<ReturnType<App["start"]> extends Promise<unkno
 // @ts-expect-error Service tokens must be created through the public token helper.
 const forgedToken: RossaServiceToken<Logger> = { description: "forged" };
 void forgedToken;
+const redisOptions: RedisConnectionOptions = { autoReconnect: false, connectionTimeout: 1000 };
+type RedisConnectionResult = Assert<Awaited<ReturnType<typeof createRedisClient>> extends RedisConnection ? true : false>;
+type RedisRateLimitStoreResult = Assert<ReturnType<typeof createRedisRateLimitStore> extends AtomicRateLimitStore ? true : false>;
+const sharedRateLimitStore: AtomicRateLimitStore = {
+  async consume() { return { allowed: true, remaining: 0, resetAtMs: Date.now() + 60_000 }; },
+};
+const sharedRateLimitOptions: RateLimitOptions = { store: sharedRateLimitStore };
+void rateLimit(sharedRateLimitOptions);
+void redisOptions;
+void (null as unknown as RedisConnectionResult);
+void (null as unknown as RedisRateLimitStoreResult);
 void plugin;
 `);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";

@@ -46,6 +46,34 @@ partial or busy. The focused test observes a blocked `TRUNCATE` checkpoint
 while a reader holds a snapshot, then a completed checkpoint after that
 reader commits. `sqliteIntegrityCheck(db)` reports corruption details.
 
+## Redis connection
+
+`createRedisClient()` uses Bun 1.4.5's native typed Redis client, so a separate
+Redis client package is not required. It connects and sends `PING` before it
+returns. With no URL argument, Bun reads `VALKEY_URL`, then `REDIS_URL`, then
+uses its localhost default. Pass a `redis://` or `rediss://` URL to select a
+server explicitly; Bun Redis options can be passed as the second argument.
+
+```ts
+import { createRedisClient } from "rossa";
+
+const connection = await createRedisClient();
+try {
+  await connection.client.set("health", "ok");
+  console.log(connection.connected, await connection.client.get("health"));
+} finally {
+  connection.close();
+}
+```
+
+The wrapper returns Bun's native client for typed commands, Lua scripts and
+Redis Pub/Sub. It does not add ORM semantics or change SQLite/PostgreSQL/MySQL
+dialect APIs. Use the capability interfaces in the
+[shared-state adapter guide](shared-state-adapters.md) when implementing
+cross-process state. Each app owns its connection lifecycle; close it during
+application shutdown. Bun's client reconnect and TLS options are forwarded
+without being reinterpreted by Rossa.
+
 WAL allows readers to continue while a writer commits, but SQLite still permits
 only one writer at a time. Set `busyTimeoutMs` to control how long a connection
 waits on a lock. Keep WAL databases on a filesystem local to one host; WAL does
