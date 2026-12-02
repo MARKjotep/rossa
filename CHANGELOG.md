@@ -20,8 +20,35 @@ Notable changes to this project are documented here. The format is based on
   migration, clean-namespace reauthentication and rollback procedure, commit
   timing, failure statuses, cookie behavior, and scoped SQLite evidence.
 
+### Added
+
+- `app.lifecycle` exposes readiness state and explicit, deadline-bounded
+  shutdown. `Rossa.serve()` also accepts optional HTTP in-flight and WebSocket
+  connection limits; omitted limits preserve the prior unlimited behavior.
+- Added `req.routePath`, opt-in byte caps for raw body readers, JSON depth/node
+  limits, multipart part limits, response-schema validation, and stable schema
+  issue codes. These limits and response validation remain opt-in unless the
+  corresponding guard already had a documented default cap.
+- Added `z.union()` / `UnionSchema` for ordered schema alternatives.
+- Added opt-in process-wide WSS topic-state and pending-history-save limits.
+  Overflow can skip history persistence after live publication; see the
+  WebSocket resource-limit guide.
+
 ### Changed
 
+- Credentialed CORS no longer reflects arbitrary origins for `origin: "*"`,
+  callbacks, or arrays that resolve to a wildcard. Use an explicit origin or
+  allowlist when credentials are required.
+- Route registration now rejects malformed parameter segments and repeated
+  parameter names. Keep each `:name` as a complete path segment; route patterns
+  do not support regex or wildcard syntax.
+- `DbRepository` rejects unknown `where` columns before building a query. Fix
+  misspelled or stale column names instead of relying on a later database error.
+- Framework error logging omits exception text when `logErrors` is enabled.
+  Applications that need diagnostic details should use `onError` or a custom
+  logger and apply their own redaction policy.
+- Built-in schema issues now carry stable codes; legacy custom issues without a
+  code are normalized to `custom`. Detailed validation responses remain opt-in.
 - `SessionAuthInterface(config, secret, store)` now requires a versioned,
   atomic `SessionStore`; legacy `fetchData`, `saveSession`, and
   `deleteSession` subclass adapters must migrate. Deployments using the clean
