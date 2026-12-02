@@ -6,7 +6,7 @@ baselines.
 ## The 0.2.x baseline
 
 The published `rossa@0.1.7` package is the concrete migration comparison for
-the planned 0.2.0 release. The 0.2.0 qualification gates and deferred scope are
+the planned 0.2.0 release. The 0.2.0 qualification gates and full-roadmap requirements are
 listed in the [v0.2 release checklist](release-checklist.md). The session
 adapter and signing-secret changes are intentional migration steps; see the
 [session migration guide](session-auth.md) and [changelog](../CHANGELOG.md).

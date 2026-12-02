@@ -50,4 +50,4 @@ The context exposes only controller, guard, MCP controller and typed service con
 
 After a successful start, `app.lifecycle.shutdown()` drains accepted requests and sockets, stops the listener, then invokes all disposers in reverse initialization order. Calls share one shutdown promise. If cleanup fails, shutdown still attempts every disposer and rejects with `PluginCleanupError`, whose `errors` array preserves each failure. A plugin-backed app can be started only once, including after a failed attempt or shutdown; create a new `Rossa` instance to retry.
 
-The package exposes these APIs from the root entry point only. There are no plugin-specific package subpaths.
+The package exposes these APIs from the root entry point only. There are no plugin-specific package subpaths. Plugin service tokens are explicit and app-scoped; Rossa does not add a general dependency-injection container with transient/request scopes. Applications also own background scheduling and job durability; Rossa does not include a queue subsystem.

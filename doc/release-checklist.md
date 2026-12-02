@@ -6,13 +6,20 @@ candidate alone. Record links to logs, artifacts, and review evidence as each
 item is completed. The release remains on hold until every required item passes
 and an explicit go/no-go approves publication.
 
+Every item in the [v0.2.0 engineering roadmap](roadmap-v0.2.md) is part of this
+release. All 153 roadmap items must be checked with current acceptance evidence
+for the final candidate; none are deferred to a later release. The gates below
+add package-specific and release-control evidence to that item-by-item work.
+Use the [pending roadmap subset](ROSSA-V0.2-ROADMAP-PENDING.md) to see unchecked
+items and checked-yellow items awaiting stronger evidence.
+
 ## Candidate and same-revision qualification
 
 - [ ] Freeze the candidate source revision and record its full Git SHA here:
   `TBD — exact candidate SHA`
 - [ ] On that exact SHA, reconcile `package.json`, the public API snapshot,
-  README, changelog, examples, and production-support claims. Remove or defer
-  any advertised capability that has not met its acceptance gate.
+  README, changelog, examples, and production-support claims. Do not claim an
+  unqualified capability; if any in-scope item fails, hold the entire release.
 - [ ] Run the agreed core correctness suite and required TypeScript, build,
   declaration, and contract checks on the exact candidate. Record commands,
   results, and evidence links: `TBD`.
@@ -43,13 +50,11 @@ and an explicit go/no-go approves publication.
   (R14-06), pass relevant live Redis tests and separate-process tests. Then
   pass same-candidate hosted Redis, OS, and packed-package gates. Record Redis
   version, commands, workflow runs, and results: `TBD`.
-- [ ] Verify lifecycle, limits, cleanup, and protocol behavior for each path
-  advertised in v0.2. Keep unsupported overload, WSS backpressure, high
-  availability, replication, and cross-region behavior expressly outside
-  claims until separately qualified.
+- [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
+  for each roadmap capability. Align support claims with the exact evidence;
+  do not make an unsupported reliability or performance claim.
 - [ ] Make no comparative performance claim unless it has reproducible
-  evidence. General benchmark qualification is not required for v0.2 when
-  release notes and documentation contain no unverified performance claims.
+  evidence, and complete the benchmark qualification required by the roadmap.
 
 ## Release controls
 
@@ -69,21 +74,7 @@ and an explicit go/no-go approves publication.
   hold in place. A go/no-go does not itself authorize a commit, merge, tag, or
   publication.
 
-## Deferred from v0.2.0
-
-These items remain in the long-horizon roadmap and must not be implied by v0.2
-documentation or examples:
-
-- R14-08's general outage, reconnect, and termination matrix beyond the
-  specific R14-05 and R14-06 behavior that remains in scope and must pass above.
-- Optional observability suite R15; CLI, code generation, and file discovery
-  R16/R17; dependency injection; background jobs; and other exploratory §17
-  goals.
-- Broad distributed fault qualification and comparative benchmark
-  qualification. In particular, do not claim overload safety, WSS backpressure
-  qualification, HA, cross-region behavior, durable broadcast, or benchmark
-  superiority without separate evidence.
-
-If an in-scope feature cannot meet its acceptance gate, remove it from the v0.2
-public API, docs, and examples or defer the release. No gate is waived to keep
-the target date.
+Items the owner defers under the time cap remain required v0.2.0 roadmap gates
+and must appear in the pending roadmap copy. If an item cannot meet its
+acceptance criteria, defer the release until it does; do not remove it from
+scope or make an unsupported claim to bypass its gate.

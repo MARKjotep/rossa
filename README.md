@@ -34,7 +34,7 @@ support matrix](doc/production-support.md) before choosing a production deployme
 The planned Rossa package release is 0.2.0. Its release qualification is still
 pending on the exact candidate; earlier CI evidence does not qualify this
 target. The [v0.2 release checklist](doc/release-checklist.md) defines the
-required gates and deferred features. The published `rossa@0.1.7` package is
+required gates and the complete 153-item release roadmap. The published `rossa@0.1.7` package is
 the migration comparison; after publication, the exact `rossa@0.2.0` artifact
 will be the baseline for later 0.2.x releases.
 The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
@@ -482,7 +482,10 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 | [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/) | Official MCP server docs for tools, resources, and prompts. |
 | [`doc/session-auth.md`](doc/session-auth.md)               | Session service implementation and login backend example.  |
 | [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | 0.2.x compatibility intent, migration baselines, and release checks. |
-| [`doc/release-checklist.md`](doc/release-checklist.md) | Required v0.2.0 candidate, security, platform, package, migration, and approval gates. |
+| [`doc/release-checklist.md`](doc/release-checklist.md) | Required v0.2.0 candidate, roadmap, security, platform, package, migration, and approval gates. |
+| [`doc/roadmap-v0.2.md`](doc/roadmap-v0.2.md) | Full 153-item engineering scope required for the v0.2.0 release. |
+| [`doc/ROSSA-V0.2-ROADMAP-PENDING.md`](doc/ROSSA-V0.2-ROADMAP-PENDING.md) | Unchecked and partially verified roadmap items still in scope. |
+| [`doc/design-principles.md`](doc/design-principles.md) | Naming conventions and explicit registration boundaries. |
 | [`doc/db.md`](doc/db.md)                                   | Repository, schema, dialects, and schema synchronization.  |
 | [`doc/field-scopes.md`](doc/field-scopes.md)               | Typed `Field` decorators and shared [`Scope`](doc/scopes.md) values. |
 | [`doc/routing-style.md`](doc/routing-style.md)             | Route registration and matching model.                     |

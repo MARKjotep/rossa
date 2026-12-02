@@ -10,7 +10,7 @@ The next package target is 0.2.0, with same-candidate release qualification
 still open. The published `rossa@0.1.7` package is the migration comparison;
 the exact published `rossa@0.2.0` artifact will become the baseline for later
 0.2.x releases. See the [v0.2 release checklist](doc/release-checklist.md)
-for required gates, deferred capabilities, migration, and release controls.
+for the complete roadmap, migration, and release controls.
 
 ### Documentation
 
