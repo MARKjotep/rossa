@@ -149,6 +149,36 @@ generic type argument alone is not runtime validation. PostgreSQL, MySQL, and
 MariaDB row-value mappings have not been qualified here; schema-rendering tests
 do not establish their runtime representations.
 
+For opt-in SQLite decoding, wrap a raw repository with `mapDbRepository()`:
+
+```ts
+import { mapDbRepository } from "rossa";
+
+const mappedUsers = mapDbRepository(users, (row) => ({
+  id: Number(row.id),
+  name: String(row.name),
+}));
+const rosa = await mappedUsers.find({ name: "Rosa" });
+```
+
+The decoder receives a read-only view of each returned raw row and its return
+type becomes the mapped result type. It must be synchronous and is responsible
+for validation and conversions; filters, ordering, and write inputs keep the raw
+repository's types. `find`, list methods, and CRUD writes decode returned rows
+once, while `count` and `exists` keep their scalar results. Missing rows,
+`null`, and empty lists are preserved. Decode failures reject with a
+`DbRowDecodeError` containing only the operation and optional zero-based list
+index. The mapped factory rejects non-SQLite repositories before issuing SQL.
+The original raw repository remains available and unchanged.
+
+Each direct mapped write runs in a SQLite transaction so a decode failure rolls
+back the write. `mappedUsers.transaction(async (tx) => ...)` provides a mapped
+view scoped to one transaction. Writes share that transaction; a write decode
+failure still rolls back if caught inside the callback. Read decode failures can
+be caught and recovered, while an uncaught error rolls back the callback. The
+scoped view is valid only until the callback finishes and exposes neither raw
+transaction handles nor nested transaction/context methods.
+
 ## Transactions
 
 `DbRepository.transaction()` uses Bun SQL's `begin()` and passes the callback a

@@ -6,6 +6,14 @@ export {
 } from "./errors";
 export { DbInspector } from "./inspector";
 export { DbRepository, type FindManyOptions, type Where } from "./repository";
+export {
+  DbRowDecodeError,
+  mapDbRepository,
+  type DbRowDecoder,
+  type DbRowOperation,
+  type MappedDbRepository,
+  type MappedDbRepositoryWithTransaction,
+} from "./mapped-repository";
 export { DbSchema, type DbSchemaIndex, type DbSchemaOptions } from "./schema";
 export { getDialect } from "./dialects/registry";
 export { postgresDialect } from "./dialects/postgres";
