@@ -30,12 +30,13 @@ interface TenantPrincipal {
   permissions: readonly ("add-note" | "list-notes" | "search-notes")[];
 }
 
-const dataDir = join(import.meta.dir, "data");
+const dataDir = process.env.ROSSA_EXAMPLE_DATA_DIR ?? join(import.meta.dir, "data");
 mkdirSync(dataDir, { recursive: true });
 
-export const db = new SQL(`sqlite://${join(dataDir, "notes.sqlite")}`, {
-  max: 1,
-});
+export const db = new SQL(
+  process.env.ROSSA_EXAMPLE_DATABASE_URL ?? `sqlite://${join(dataDir, "notes.sqlite")}`,
+  { max: 1 },
+);
 export const notes = new DbRepository(
   db,
   new DbSchema<NoteRow>(

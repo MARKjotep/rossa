@@ -1,0 +1,165 @@
+{
+  "benchmark": "Rossa responseSchema guard-level overhead",
+  "scope": "Local direct guard invocation; no listener, route dispatch, or external load generator",
+  "runtime": {
+    "bun": "1.4.5",
+    "os": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "logicalCpuCount": 8
+  },
+  "configuration": {
+    "iterationsPerTrial": 2000,
+    "warmupIterationsPerMode": 500,
+    "trialsPerMode": 5,
+    "responseStatus": 200,
+    "responseBytes": 85,
+    "responseBodyCapBytes": 1048576,
+    "modes": [
+      "disabled",
+      "enabled"
+    ]
+  },
+  "results": [
+    {
+      "mode": "disabled",
+      "elapsedMs": 2.906,
+      "operationsPerSecond": 688181.99,
+      "latencyMs": {
+        "p50": 0.000459,
+        "p95": 0.001417,
+        "p99": 0.004583
+      },
+      "rssBeforeMiB": 29.7,
+      "rssAfterMiB": 32.19,
+      "rssDeltaMiB": 2.48,
+      "processCpuMs": 7.999
+    },
+    {
+      "mode": "enabled",
+      "elapsedMs": 9.986,
+      "operationsPerSecond": 200272.03,
+      "latencyMs": {
+        "p50": 0.003209,
+        "p95": 0.007333,
+        "p99": 0.015292
+      },
+      "rssBeforeMiB": 35.19,
+      "rssAfterMiB": 41.66,
+      "rssDeltaMiB": 6.47,
+      "processCpuMs": 18.761
+    },
+    {
+      "mode": "enabled",
+      "elapsedMs": 8.139,
+      "operationsPerSecond": 245727.9,
+      "latencyMs": {
+        "p50": 0.002958,
+        "p95": 0.006208,
+        "p99": 0.016459
+      },
+      "rssBeforeMiB": 43.19,
+      "rssAfterMiB": 50.2,
+      "rssDeltaMiB": 7.02,
+      "processCpuMs": 18.627
+    },
+    {
+      "mode": "disabled",
+      "elapsedMs": 1.039,
+      "operationsPerSecond": 1925003.78,
+      "latencyMs": {
+        "p50": 0.000416,
+        "p95": 0.000625,
+        "p99": 0.0015
+      },
+      "rssBeforeMiB": 50.42,
+      "rssAfterMiB": 50.56,
+      "rssDeltaMiB": 0.14,
+      "processCpuMs": 2.54
+    },
+    {
+      "mode": "disabled",
+      "elapsedMs": 2.075,
+      "operationsPerSecond": 963661.76,
+      "latencyMs": {
+        "p50": 0.000417,
+        "p95": 0.000792,
+        "p99": 0.003917
+      },
+      "rssBeforeMiB": 50.88,
+      "rssAfterMiB": 51.27,
+      "rssDeltaMiB": 0.39,
+      "processCpuMs": 3.441
+    },
+    {
+      "mode": "enabled",
+      "elapsedMs": 7.993,
+      "operationsPerSecond": 250222.85,
+      "latencyMs": {
+        "p50": 0.002834,
+        "p95": 0.006958,
+        "p99": 0.012792
+      },
+      "rssBeforeMiB": 51.33,
+      "rssAfterMiB": 52.24,
+      "rssDeltaMiB": 0.91,
+      "processCpuMs": 11.788
+    },
+    {
+      "mode": "enabled",
+      "elapsedMs": 7.495,
+      "operationsPerSecond": 266856.42,
+      "latencyMs": {
+        "p50": 0.00275,
+        "p95": 0.006084,
+        "p99": 0.012541
+      },
+      "rssBeforeMiB": 52.42,
+      "rssAfterMiB": 52.83,
+      "rssDeltaMiB": 0.41,
+      "processCpuMs": 8.215
+    },
+    {
+      "mode": "disabled",
+      "elapsedMs": 1.156,
+      "operationsPerSecond": 1730789.53,
+      "latencyMs": {
+        "p50": 0.000417,
+        "p95": 0.000625,
+        "p99": 0.001375
+      },
+      "rssBeforeMiB": 52.83,
+      "rssAfterMiB": 52.84,
+      "rssDeltaMiB": 0.02,
+      "processCpuMs": 1.08
+    },
+    {
+      "mode": "disabled",
+      "elapsedMs": 1.119,
+      "operationsPerSecond": 1786578.86,
+      "latencyMs": {
+        "p50": 0.000417,
+        "p95": 0.000667,
+        "p99": 0.001167
+      },
+      "rssBeforeMiB": 52.88,
+      "rssAfterMiB": 53.06,
+      "rssDeltaMiB": 0.19,
+      "processCpuMs": 1.122
+    },
+    {
+      "mode": "enabled",
+      "elapsedMs": 7.239,
+      "operationsPerSecond": 276300.34,
+      "latencyMs": {
+        "p50": 0.00275,
+        "p95": 0.004375,
+        "p99": 0.011334
+      },
+      "rssBeforeMiB": 54.24,
+      "rssAfterMiB": 54.69,
+      "rssDeltaMiB": 0.45,
+      "processCpuMs": 11.771
+    }
+  ]
+}

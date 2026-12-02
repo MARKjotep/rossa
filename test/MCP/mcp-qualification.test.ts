@@ -60,6 +60,26 @@ class QualifiedController extends McpController {
       },
       async ({ value }) => ({ content: [{ type: "text", text: String(value) }] }),
     );
+    server.registerTool(
+      "structured-echo",
+      {
+        description: "Return schema-validated structured content",
+        inputSchema: z.object({ value: z.string() }),
+        outputSchema: z.object({ value: z.string() }),
+      },
+      async ({ value }) => ({
+        content: [{ type: "text", text: String(value) }],
+        structuredContent: { value },
+      }),
+    );
+    server.registerTool(
+      "invalid-structured-output",
+      { outputSchema: z.object({ value: z.string() }) },
+      async () => ({
+        content: [{ type: "text", text: "invalid output" }],
+        structuredContent: { value: 123 },
+      }),
+    );
   }
 }
 
@@ -113,9 +133,19 @@ describe("MCP interoperability qualification", () => {
       params: {},
     });
     expect(listed.status).toBe(200);
-    expect((await readMessage(listed))?.result.tools.map((tool: any) => tool.name)).toEqual([
+    const listedTools = (await readMessage(listed))?.result.tools;
+    expect(listedTools.map((tool: any) => tool.name)).toEqual([
       "echo",
+      "structured-echo",
+      "invalid-structured-output",
     ]);
+    expect(listedTools.find((tool: any) => tool.name === "structured-echo").outputSchema)
+      .toEqual({
+        type: "object",
+        properties: { value: { type: "string" } },
+        required: ["value"],
+        additionalProperties: false,
+      });
 
     const called = await request(app, {
       jsonrpc: "2.0",
@@ -127,6 +157,28 @@ describe("MCP interoperability qualification", () => {
     expect((await readMessage(called))?.result.content).toEqual([
       { type: "text", text: "round-trip" },
     ]);
+
+    const validStructuredCall = await request(app, {
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { name: "structured-echo", arguments: { value: "typed" } },
+    });
+    expect((await readMessage(validStructuredCall))?.result.structuredContent).toEqual({
+      value: "typed",
+    });
+
+    const invalidStructuredCall = await request(app, {
+      jsonrpc: "2.0",
+      id: 9,
+      method: "tools/call",
+      params: { name: "invalid-structured-output", arguments: {} },
+    });
+    const invalidStructuredResult = await readMessage(invalidStructuredCall);
+    expect(invalidStructuredResult?.result.isError).toBe(true);
+    expect(invalidStructuredResult?.result.content[0].text).toContain(
+      "Output validation error",
+    );
 
     const invalidArguments = await request(app, {
       jsonrpc: "2.0",
@@ -155,7 +207,7 @@ describe("MCP interoperability qualification", () => {
     const error = await readMessage(invalidTool);
     expect(error?.id).toBe(4);
     expect(error?.error).toBeDefined();
-    expect(buildCount).toBe(6);
+    expect(buildCount).toBe(8);
   });
 
   it("covers every protocol revision advertised by the installed SDK", async () => {

@@ -84,12 +84,43 @@ export class RouterManager {
 
   // ---  ---------------------------------------------------------------
 
-  private fullRoutePath(path: string): string {
-    return (
-      `${this.globalBasePath}${path}`
-        .replace(/\/+/g, "/")
-        .replace(/\/$/, "") || "/"
-    );
+  private fullRoutePath(
+    path: unknown,
+    routeKind: string,
+    controller: string,
+    methods: string,
+  ): string {
+    const displayPath = typeof path === "string" ? JSON.stringify(path) : String(path);
+    const fail = (reason: string): never => {
+      throw new Error(
+        `[Router Error] Invalid ${routeKind} route for controller ${controller} ` +
+          `(methods: ${methods}; path: ${displayPath}): ${reason}`,
+      );
+    };
+
+    if (typeof path !== "string") return fail("path must be a string");
+    if (path.length === 0) return fail("path must not be empty");
+    if (/[?#\s\\\x00-\x1f\x7f]/.test(path)) {
+      return fail("path cannot contain query/fragment delimiters, whitespace, control characters, or backslashes");
+    }
+
+    const joinedPath = path.startsWith("/")
+      ? `${this.globalBasePath}${path}`
+      : `${this.globalBasePath}/${path}`;
+    const normalized = joinedPath
+      .replace(/\/+/g, "/")
+      .replace(/\/$/, "") || "/";
+    const names = new Set<string>();
+    for (const segment of normalized.split("/")) {
+      if (!segment.includes(":")) continue;
+      if (!/^:[A-Za-z0-9_]+$/.test(segment)) {
+        return fail("parameters must be complete :name path segments using letters, digits, and underscores");
+      }
+      const name = segment.slice(1);
+      if (names.has(name)) return fail(`duplicate parameter name :${name}`);
+      names.add(name);
+    }
+    return normalized;
   }
 
   private compiler(_path: string): { regex: RegExp; paramNames: string[] } {
@@ -108,22 +139,26 @@ export class RouterManager {
     return { regex: new RegExp(`^${regexString}\\/?$`), paramNames };
   }
 
-  private checkSignature(
-    _path: string,
-    className: string,
-    type: string = "http",
+  private assertSignatureAvailable(
+    path: string,
+    controller: string,
+    methods: string,
+    type = "http",
+    pending?: Set<string>,
+    replacing = false,
   ) {
-    const signature = `${type}:${_path}`;
-
-    if (this.registeredSignatures.has(signature)) {
+    const signature = `${type}:${path}`;
+    if ((!replacing && this.registeredSignatures.has(signature)) || pending?.has(signature)) {
       throw new Error(
-        `[Router Error] Duplicate ${type} route collision detected: ${_path} ` +
-          `in controller ${className}`,
+        `[Router Error] Duplicate ${type} route collision detected: ${path} ` +
+          `in controller ${controller} (methods: ${methods}; path: ${path})`,
       );
     }
-    this.registeredSignatures.add(signature);
+    pending?.add(signature);
   }
   registerWSS(...ControllerClass: (typeof Websocket<{}>)[]) {
+    const pending = new Set<string>();
+    const planned: WssRouteConfig[] = [];
     for (const _cs of ControllerClass) {
       const classMeta = Refl.get.class(ROUTE_KEY, _cs);
       const classGuards = Refl.get.class(GUARD_KEY, _cs);
@@ -131,15 +166,16 @@ export class RouterManager {
       if (!classMeta.length) continue;
 
       for (const _rmeta of classMeta) {
-        const controllerPath = _rmeta.basePath ?? "/";
-
-        const fullBasePath = this.fullRoutePath(controllerPath);
-
-        this.checkSignature(fullBasePath, _cs.name, "wss");
+        const methods = ["open", "message", "close"].filter((method) =>
+          typeof (_cs.prototype as any)[method] === "function",
+        ).join(", ") || "none";
+        const controllerPath = _rmeta.basePath === undefined ? "/" : _rmeta.basePath;
+        const fullBasePath = this.fullRoutePath(controllerPath, "WSS", _cs.name || "Anonymous", methods);
+        this.assertSignatureAvailable(fullBasePath, _cs.name || "Anonymous", methods, "wss", pending);
 
         const { regex, paramNames } = this.compiler(fullBasePath);
 
-        this.wssRoutes.push({
+        planned.push({
           path: fullBasePath,
           regex,
           paramNames,
@@ -148,10 +184,13 @@ export class RouterManager {
         });
       }
     }
+    for (const signature of pending) this.registeredSignatures.add(signature);
+    this.wssRoutes.push(...planned);
   }
 
   register(...ControllerClass: (typeof Methods)[]) {
-    // ---  ---------------------------------------------------------------
+    const pending = new Set<string>();
+    const planned: HttpRouteConfig[] = [];
     for (const _cs of ControllerClass) {
       // check if the _cs is type of Websocket handler
 
@@ -167,12 +206,26 @@ export class RouterManager {
         Omit<HttpRouteConfig, "path" | "methods" | "methodKeys">
       > = {};
 
+      const classInstance = new _cs() as Methods;
+      const methodKeys: Set<string> = new Set();
+      const CMGuards: methodGuards = {};
+      const classGuards = Refl.get.class(GUARD_KEY, _cs);
+      for (const methodName of METHODS) {
+        const tfn = classInstance[methodName.toLowerCase()];
+        if (typeof tfn !== "function") continue;
+        CMGuards[methodName] = {
+          guards: mergeGuards(classGuards, tfn),
+          handler: tfn.bind(classInstance),
+        };
+        if (methodName !== "EVENT") methodKeys.add(methodName);
+      }
+      const methods = [...methodKeys].join(", ") || "none";
+
       for (const _rmeta of classMeta) {
-        const controllerPath = _rmeta.basePath ?? "/";
+        const controllerPath = _rmeta.basePath === undefined ? "/" : _rmeta.basePath;
 
-        const fullBasePath = this.fullRoutePath(controllerPath);
-
-        this.checkSignature(fullBasePath, _cs.name);
+        const fullBasePath = this.fullRoutePath(controllerPath, "HTTP", _cs.name || "Anonymous", methods);
+        this.assertSignatureAvailable(fullBasePath, _cs.name || "Anonymous", methods, "http", pending);
 
         const { regex, paramNames } = this.compiler(fullBasePath);
 
@@ -183,31 +236,8 @@ export class RouterManager {
         };
       }
 
-      const classInstance = new _cs() as Methods;
-
-      // once cleard and no invalid signature, proceed in merging the guards
-      const classGuards = Refl.get.class(GUARD_KEY, _cs);
-
-      const methodKeys: Set<string> = new Set();
-      const CMGuards: methodGuards = {};
-
-      for (const methodName of METHODS) {
-        const tfn = classInstance[methodName.toLowerCase()];
-
-        if (typeof tfn !== "function") continue;
-
-        CMGuards[methodName] = {
-          guards: mergeGuards(classGuards, tfn),
-          handler: tfn.bind(classInstance),
-        };
-
-        if (methodName !== "EVENT") methodKeys.add(methodName);
-      }
-
-      // ---  ---------------------------------------------------------------
-
       for (const [ky, cnt] of Object.entries(routes)) {
-        this.httpRoutes.push({
+        planned.push({
           path: ky,
           ...cnt,
           methods: CMGuards,
@@ -215,6 +245,8 @@ export class RouterManager {
         });
       }
     }
+    for (const signature of pending) this.registeredSignatures.add(signature);
+    this.httpRoutes.push(...planned);
   }
 
   /**
@@ -225,6 +257,13 @@ export class RouterManager {
    * @param ControllerClasses - Decorated controller constructors to register.
    */
   registerMCP(...ControllerClasses: (new () => McpController)[]): void {
+    const mcpPlans: Array<{
+      path: string;
+      handler: RouteHandler;
+      guards: GuardReturnType[];
+    }> = [];
+    const virtualProgrammatic = new Set(this.programmaticRoutes);
+    const virtualHttpPaths = new Set(this.httpRoutes.map((route) => route.path));
     for (const ControllerClass of ControllerClasses) {
       const meta = getMcpMeta(ControllerClass);
       if (!meta) {
@@ -234,6 +273,16 @@ export class RouterManager {
         );
       }
 
+      const methods = "POST, GET, DELETE, EVENT";
+      const fullPath = this.fullRoutePath(meta.path, "MCP", ControllerClass.name || "Anonymous", methods);
+      if (virtualHttpPaths.has(fullPath) && !virtualProgrammatic.has(fullPath)) {
+        throw new Error(
+          `[Router Error] MCP route collision detected: ${fullPath} is already registered as an HTTP route ` +
+            `(controller ${ControllerClass.name || "Anonymous"}; methods: ${methods}; path: ${fullPath}).`,
+        );
+      }
+      virtualHttpPaths.add(fullPath);
+      virtualProgrammatic.add(fullPath);
       const classGuards = Refl.get.class(
         GUARD_KEY,
         ControllerClass,
@@ -242,16 +291,19 @@ export class RouterManager {
         createMcpControllerFactory(ControllerClass),
         meta.options ?? {},
       );
+      mcpPlans.push({ path: meta.path, handler, guards: classGuards });
+    }
 
+    for (const { path, handler, guards } of mcpPlans) {
       this.registerHandlerRoute(
-        meta.path,
+        path,
         {
           POST: handler,
           GET: handler,
           DELETE: handler,
           EVENT: handler,
         },
-        { replace: true, guards: classGuards },
+        { replace: true, guards },
       );
     }
   }
@@ -268,7 +320,8 @@ export class RouterManager {
     handlers: Partial<Record<methodsKeys, RouteHandler>>,
     options: { replace?: boolean; guards?: readonly GuardReturnType[] } = {},
   ): void {
-    const fullPath = this.fullRoutePath(path);
+    const methodList = Object.keys(handlers).filter((method) => handlers[method as methodsKeys]).join(", ") || "none";
+    const fullPath = this.fullRoutePath(path, "HTTP", "programmatic route", methodList);
     const existingIndex = this.httpRoutes.findIndex(
       (route) => route.path === fullPath,
     );
@@ -276,16 +329,13 @@ export class RouterManager {
     if (existingIndex !== -1) {
       if (!options.replace || !this.programmaticRoutes.has(fullPath)) {
         throw new Error(
-          `[Router Error] Route collision detected: ${fullPath} is already registered as an HTTP route.`,
+          `[Router Error] HTTP route collision detected: ${fullPath} is already registered as an HTTP route ` +
+            `(controller programmatic route; methods: ${methodList}; path: ${fullPath}).`,
         );
       }
-
-      this.httpRoutes.splice(existingIndex, 1);
-      this.registeredSignatures.delete(`http:${fullPath}`);
-      this.programmaticRoutes.delete(fullPath);
     }
 
-    this.checkSignature(fullPath, "programmatic route");
+    this.assertSignatureAvailable(fullPath, "programmatic route", methodList, "http", undefined, existingIndex !== -1);
 
     const { regex, paramNames } = this.compiler(fullPath);
     const methods: methodGuards = {};
@@ -298,21 +348,33 @@ export class RouterManager {
       };
     }
 
-    this.httpRoutes.push({
+    const config: HttpRouteConfig = {
       path: fullPath,
       regex,
       paramNames,
       controller: ProgrammaticController,
       methods,
       methodKeys: Object.keys(methods),
-    });
+    };
+    if (existingIndex !== -1) {
+      this.httpRoutes.splice(existingIndex, 1);
+      this.registeredSignatures.delete(`http:${fullPath}`);
+      this.programmaticRoutes.delete(fullPath);
+    }
+    this.httpRoutes.push(config);
+    this.registeredSignatures.add(`http:${fullPath}`);
     this.programmaticRoutes.add(fullPath);
+  }
+
+  private stripQuery(path: string): string {
+    const queryIndex = path.indexOf("?");
+    return queryIndex === -1 ? path : path.slice(0, queryIndex);
   }
 
   protected matchWSS(
     url: string,
   ): Partial<WssRouteConfig & { params: HttpRouteMatch["params"] }> {
-    const cleanUrl = url.split("?")[0] ?? url;
+    const cleanUrl = this.stripQuery(url);
 
     for (const route of this.wssRoutes) {
       const match = cleanUrl.match(route.regex);
@@ -340,7 +402,7 @@ export class RouterManager {
     return { params: {} };
   }
   protected match(method: methodsKeys, url: string): HttpRouteMatch {
-    const cleanUrl = url.split("?")[0] ?? url;
+    const cleanUrl = this.stripQuery(url);
 
     for (const route of this.httpRoutes) {
       const match = cleanUrl.match(route.regex);

@@ -14,6 +14,7 @@ import {
 } from "../../src/index";
 import type { JwtRefreshTokenStore } from "../../src/auth/jwt/jwt-service";
 import type { ctx } from "../../src/index";
+import { loginInputSchema, registrationInputSchema } from "./input-schemas";
 
 interface UserRow {
   id: number;
@@ -26,7 +27,7 @@ interface RefreshRow {
 }
 type Claims = { userId: number; email: string };
 
-const db = new SQL(process.env.DATABASE_URL ?? "sqlite://login-jwt.sqlite");
+export const db = new SQL(process.env.DATABASE_URL ?? "sqlite://login-jwt.sqlite");
 const users = new DbRepository(
   db,
   new DbSchema<UserRow>(
@@ -77,16 +78,17 @@ const tokens = new JWTAuthService<Claims>(refreshStore, secret);
 @route("/auth/register")
 class RegisterRoute extends Methods {
   async post({ req, res }: ctx) {
-    const body = await req.json<{ email?: string; password?: string }>();
-    const email = body.email?.trim().toLowerCase();
-    if (!email || !body.password || body.password.length < 12) {
+    const parsed = registrationInputSchema.safeParse(await req.json());
+    if (!parsed.success) {
       return res.error(
         400,
         "Provide an email and a password of at least 12 characters.",
       );
     }
+    const { password } = parsed.data;
+    const email = parsed.data.email.toLowerCase();
     try {
-      const passwordHash = await Bun.password.hash(body.password);
+      const passwordHash = await Bun.password.hash(password);
       const user = await users.insert({ email, passwordHash } as UserRow);
       return res.status(201).json({ user: { id: user?.id, email } });
     } catch {
@@ -98,14 +100,15 @@ class RegisterRoute extends Methods {
 @route("/auth/login")
 class LoginRoute extends Methods {
   async post({ req, res }: ctx) {
-    const body = await req.json<{ email?: string; password?: string }>();
-    const user = body.email
-      ? await users.find({ email: body.email.trim().toLowerCase() })
+    const parsed = loginInputSchema.safeParse(await req.json());
+    if (!parsed.success) return res.error(400, "Provide a valid email and password.");
+    const { email, password } = parsed.data;
+    const user = email
+      ? await users.find({ email: email.toLowerCase() })
       : null;
     if (
       !user ||
-      !body.password ||
-      !(await Bun.password.verify(body.password, user.passwordHash))
+      !(await Bun.password.verify(password, user.passwordHash))
     ) {
       return res.error(401, "Invalid email or password.");
     }
@@ -134,7 +137,9 @@ class RefreshRoute extends Methods {
 }
 
 await Promise.all([users.create(), tokens.init()]);
-const app = new Rossa({ Encoding: "none" });
+export const app = new Rossa({ Encoding: "none" });
 app.register(RegisterRoute, LoginRoute, MeRoute, RefreshRoute);
-const server = app.serve({ hostname: "127.0.0.1", port: 3001 });
-console.log(`JWT login example listening on http://127.0.0.1:${server.port}`);
+if (import.meta.main) {
+  const server = app.serve({ hostname: "127.0.0.1", port: Number(process.env.PORT ?? 3001) });
+  console.log(`JWT login example listening on http://127.0.0.1:${server.port}`);
+}

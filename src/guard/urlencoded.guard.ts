@@ -2,7 +2,6 @@ import { createGuard } from "./@/base.guard";
 import { sendError } from "@/http/res";
 import {
   checkContentLength,
-  payloadTooLarge,
   readBodyWithinLimit,
   resolveMaxSize,
 } from "./shared/body-cap.util";
@@ -66,14 +65,12 @@ export const urlencoded = createGuard<UrlencodedOptions>(
     if (declaredError) return declaredError;
 
     if (options?.strict) {
-      // Strict mode owns body reading so the raw payload can be inspected
-      // before decoding. `ctx.req.text()` caches the text for later readers.
-      const rawText = await ctx.req.text();
-
-      // 2. Re-check the buffered size: Content-Length may be absent or lie.
-      if (new TextEncoder().encode(rawText).byteLength > maxAllowedBytes) {
-        return payloadTooLarge(maxAllowedBytes);
-      }
+      // Strict mode owns body reading so it can inspect raw text without
+      // buffering beyond the cap. Cache the consumed text for later readers.
+      const body = await readBodyWithinLimit(ctx.req.request, maxAllowedBytes);
+      if (body instanceof Response) return body;
+      const rawText = new TextDecoder().decode(body);
+      ctx.req["_txt"] = rawText;
 
       if (MALFORMED_PERCENT.test(rawText) || rawText.includes("\u0000")) {
         return sendError(errorConfig);

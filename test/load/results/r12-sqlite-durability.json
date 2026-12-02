@@ -1,0 +1,186 @@
+{
+  "metadata": {
+    "bun": "1.4.5",
+    "platform": "darwin",
+    "architecture": "arm64",
+    "workload": "Sequential Rossa DbRepository insert/find/update/delete cycles; one connection and fresh isolated temporary file database per run.",
+    "warmupCycles": 100,
+    "measuredCycles": 500,
+    "sampleCountPerMode": 3,
+    "order": "NORMAL then FULL for odd-numbered samples; FULL then NORMAL for even-numbered samples.",
+    "settings": {
+      "journalMode": "WAL",
+      "busyTimeoutMs": 250,
+      "foreignKeys": true,
+      "comparedSynchronousModes": {
+        "NORMAL": 1,
+        "FULL": 2
+      }
+    },
+    "note": "Bounded same-host diagnostic; results are specific to this workload, runtime, filesystem and machine and do not select a production default."
+  },
+  "results": [
+    {
+      "sample": 1,
+      "durability": "NORMAL",
+      "startupMs": 8.783,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.069,
+      "cyclesPerSecond": 7296.36,
+      "latencyMs": {
+        "cycleP50": 0.12,
+        "cycleP95": 0.146,
+        "cycleP99": 0.204
+      }
+    },
+    {
+      "sample": 1,
+      "durability": "FULL",
+      "startupMs": 2.776,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 2,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.119,
+      "cyclesPerSecond": 4184.27,
+      "latencyMs": {
+        "cycleP50": 0.218,
+        "cycleP95": 0.272,
+        "cycleP99": 0.38
+      }
+    },
+    {
+      "sample": 2,
+      "durability": "FULL",
+      "startupMs": 3.921,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 2,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.119,
+      "cyclesPerSecond": 4200.21,
+      "latencyMs": {
+        "cycleP50": 0.214,
+        "cycleP95": 0.262,
+        "cycleP99": 0.562
+      }
+    },
+    {
+      "sample": 2,
+      "durability": "NORMAL",
+      "startupMs": 4.271,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.062,
+      "cyclesPerSecond": 8111.63,
+      "latencyMs": {
+        "cycleP50": 0.108,
+        "cycleP95": 0.131,
+        "cycleP99": 0.189
+      }
+    },
+    {
+      "sample": 3,
+      "durability": "NORMAL",
+      "startupMs": 2.885,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.061,
+      "cyclesPerSecond": 8141.71,
+      "latencyMs": {
+        "cycleP50": 0.107,
+        "cycleP95": 0.133,
+        "cycleP99": 0.223
+      }
+    },
+    {
+      "sample": 3,
+      "durability": "FULL",
+      "startupMs": 2.996,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 2,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "warmupCycles": 100,
+      "cycles": 500,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 2000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.116,
+      "cyclesPerSecond": 4322.5,
+      "latencyMs": {
+        "cycleP50": 0.213,
+        "cycleP95": 0.264,
+        "cycleP99": 0.355
+      }
+    }
+  ]
+}

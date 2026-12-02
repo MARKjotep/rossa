@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest an improvement to Rossa.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not include credentials, personal data, or details of an unpatched
+        security vulnerability here. Use the private reporting path in
+        [SECURITY.md](https://github.com/MARKjotep/rossa/blob/main/SECURITY.md)
+        for security concerns.
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What are you trying to accomplish, and who benefits?
+      placeholder: Describe the problem or workflow this would improve.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-change
+    attributes:
+      label: Proposed change
+      description: Describe the behavior or capability you would like.
+      placeholder: Explain what the feature should do.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints and considerations
+      description: Note compatibility, performance, or other constraints that matter.
+      placeholder: List any important requirements or limits.
+    validations:
+      required: false

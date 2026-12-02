@@ -10,6 +10,8 @@ export class ctx<
   BodyType = unknown,
   QueryType = Record<string, string | string[] | undefined>,
   FormType = Record<string, any>,
+  JwtDataType = Record<string, any>,
+  DataType = Record<string, any>,
 > {
   public params: Args = {} as Args;
 
@@ -18,8 +20,10 @@ export class ctx<
    */
   public headr: Heder;
   public url: URL;
-  public data: Record<string, any> = {};
-  public jwtData: Record<string, any> = {};
+  /** Application-owned request-local data. Its type is supplied explicitly. */
+  public data: DataType = {} as DataType;
+  /** Claims populated by JWT guards. Its type is supplied explicitly. */
+  public jwtData: JwtDataType = {} as JwtDataType;
   public session?: SessionType;
   public body?: BodyType;
   /** Query data after any validation/coercion guard has run. */

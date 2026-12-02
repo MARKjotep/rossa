@@ -1,0 +1,1104 @@
+{
+  "metadata": {
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "bun": "1.4.5",
+    "rossa": "0.1.7",
+    "frameworks": {
+      "elysia": "1.4.32",
+      "hono": "4.13.23"
+    },
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "resourceMeasurement": "Same-process servers plus localhost load generator; process CPU and RSS include both sides. Elysia and Hono use Bun.serve as the common HTTP server wrapper.",
+    "assetQualification": "Cached in-memory 4 KiB response with fixed bytes/content type; this does not qualify disk I/O or framework static-file APIs.",
+    "guardQualification": "Five no-op middleware/guard steps are installed globally and therefore run on every workload path.",
+    "sourceState": "dirty",
+    "sourceManifest": "r06-03-source-manifest.json",
+    "sourceManifestSha256": "758bf9051f4cb17ba01fb29823b0c76a019492ba3bfa0aa8d4a2c9c51a268ee1",
+    "sourceTreeSha256": "757a0d1ff98dd02b30c8dcfe8615c4e1e1e5066259175f5fdf887dd2e8714368",
+    "lockfileSha256": "b36d2a94d197988638bb0c9252cc8865a8f873863d9b4161167141b51d17c77d",
+    "configuration": {
+      "warmupRequests": 1000,
+      "requestsPerSample": 5000,
+      "samples": 3,
+      "concurrency": 8,
+      "serverPerSample": true
+    }
+  },
+  "reports": [
+    {
+      "framework": "raw-bun-serve",
+      "workload": "five-noop-guards",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 2,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 1.11,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.143,
+          "requestsPerSecond": 35001.51,
+          "latencyMs": {
+            "p50": 0.21,
+            "p95": 0.371,
+            "p99": 0.47
+          },
+          "processCpuMs": 252.08,
+          "rssBeforeMiB": 38.38,
+          "rssAfterMiB": 53.05,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.145,
+          "requestsPerSecond": 34592,
+          "latencyMs": {
+            "p50": 0.211,
+            "p95": 0.371,
+            "p99": 0.455
+          },
+          "processCpuMs": 252.19,
+          "rssBeforeMiB": 53.97,
+          "rssAfterMiB": 54.25,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.138,
+          "requestsPerSecond": 36131.91,
+          "latencyMs": {
+            "p50": 0.204,
+            "p95": 0.348,
+            "p99": 0.439
+          },
+          "processCpuMs": 242.3,
+          "rssBeforeMiB": 54.08,
+          "rssAfterMiB": 53.5,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "raw-bun-serve",
+      "workload": "query-payload-validation",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 40,
+        "contentType": "application/json"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.26,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.194,
+          "requestsPerSecond": 25796.21,
+          "latencyMs": {
+            "p50": 0.236,
+            "p95": 0.416,
+            "p99": 1.076
+          },
+          "processCpuMs": 282.94,
+          "rssBeforeMiB": 54.05,
+          "rssAfterMiB": 54.83,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.166,
+          "requestsPerSecond": 30169.67,
+          "latencyMs": {
+            "p50": 0.245,
+            "p95": 0.425,
+            "p99": 0.546
+          },
+          "processCpuMs": 287.79,
+          "rssBeforeMiB": 55.06,
+          "rssAfterMiB": 52.91,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.154,
+          "requestsPerSecond": 32519.08,
+          "latencyMs": {
+            "p50": 0.228,
+            "p95": 0.378,
+            "p99": 0.457
+          },
+          "processCpuMs": 268.13,
+          "rssBeforeMiB": 53.02,
+          "rssAfterMiB": 53.55,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "raw-bun-serve",
+      "workload": "controlled-error-500",
+      "expected": {
+        "status": 500,
+        "bodyBytes": 18,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.27,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.148,
+          "requestsPerSecond": 33829.77,
+          "latencyMs": {
+            "p50": 0.215,
+            "p95": 0.371,
+            "p99": 0.458
+          },
+          "processCpuMs": 257.09,
+          "rssBeforeMiB": 54.27,
+          "rssAfterMiB": 52.16,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.148,
+          "requestsPerSecond": 33815.13,
+          "latencyMs": {
+            "p50": 0.22,
+            "p95": 0.369,
+            "p99": 0.444
+          },
+          "processCpuMs": 255.93,
+          "rssBeforeMiB": 52.92,
+          "rssAfterMiB": 52.28,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.144,
+          "requestsPerSecond": 34804.55,
+          "latencyMs": {
+            "p50": 0.21,
+            "p95": 0.357,
+            "p99": 0.452
+          },
+          "processCpuMs": 248.5,
+          "rssBeforeMiB": 52,
+          "rssAfterMiB": 50.73,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "raw-bun-serve",
+      "workload": "cached-4k-asset",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 4096,
+        "contentType": "application/octet-stream"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.294,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.152,
+          "requestsPerSecond": 32867.61,
+          "latencyMs": {
+            "p50": 0.225,
+            "p95": 0.373,
+            "p99": 0.536
+          },
+          "processCpuMs": 266.42,
+          "rssBeforeMiB": 49.77,
+          "rssAfterMiB": 49.89,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.144,
+          "requestsPerSecond": 34793.3,
+          "latencyMs": {
+            "p50": 0.209,
+            "p95": 0.356,
+            "p99": 0.468
+          },
+          "processCpuMs": 252.92,
+          "rssBeforeMiB": 49.77,
+          "rssAfterMiB": 49.73,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.156,
+          "requestsPerSecond": 32015.74,
+          "latencyMs": {
+            "p50": 0.22,
+            "p95": 0.396,
+            "p99": 0.695
+          },
+          "processCpuMs": 266.67,
+          "rssBeforeMiB": 49.73,
+          "rssAfterMiB": 49.7,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "five-noop-guards",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 2,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.98,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.191,
+          "requestsPerSecond": 26238.69,
+          "latencyMs": {
+            "p50": 0.284,
+            "p95": 0.449,
+            "p99": 0.565
+          },
+          "processCpuMs": 334.83,
+          "rssBeforeMiB": 53.06,
+          "rssAfterMiB": 56.38,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.188,
+          "requestsPerSecond": 26606.71,
+          "latencyMs": {
+            "p50": 0.278,
+            "p95": 0.435,
+            "p99": 0.566
+          },
+          "processCpuMs": 331.32,
+          "rssBeforeMiB": 57.52,
+          "rssAfterMiB": 55.55,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.182,
+          "requestsPerSecond": 27409.28,
+          "latencyMs": {
+            "p50": 0.276,
+            "p95": 0.418,
+            "p99": 0.539
+          },
+          "processCpuMs": 307.68,
+          "rssBeforeMiB": 55.5,
+          "rssAfterMiB": 55.28,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "query-payload-validation",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 40,
+        "contentType": "application/json"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.532,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.197,
+          "requestsPerSecond": 25337.09,
+          "latencyMs": {
+            "p50": 0.299,
+            "p95": 0.451,
+            "p99": 0.559
+          },
+          "processCpuMs": 335.33,
+          "rssBeforeMiB": 54.86,
+          "rssAfterMiB": 56.06,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.198,
+          "requestsPerSecond": 25253.27,
+          "latencyMs": {
+            "p50": 0.296,
+            "p95": 0.459,
+            "p99": 0.609
+          },
+          "processCpuMs": 327.15,
+          "rssBeforeMiB": 55.84,
+          "rssAfterMiB": 55.39,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.196,
+          "requestsPerSecond": 25548.5,
+          "latencyMs": {
+            "p50": 0.292,
+            "p95": 0.454,
+            "p99": 0.568
+          },
+          "processCpuMs": 328.94,
+          "rssBeforeMiB": 55.47,
+          "rssAfterMiB": 56.16,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "controlled-error-500",
+      "expected": {
+        "status": 500,
+        "bodyBytes": 18,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.468,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.199,
+          "requestsPerSecond": 25081.2,
+          "latencyMs": {
+            "p50": 0.298,
+            "p95": 0.459,
+            "p99": 0.636
+          },
+          "processCpuMs": 332.74,
+          "rssBeforeMiB": 56.41,
+          "rssAfterMiB": 56.28,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.206,
+          "requestsPerSecond": 24259.56,
+          "latencyMs": {
+            "p50": 0.303,
+            "p95": 0.504,
+            "p99": 0.753
+          },
+          "processCpuMs": 339.26,
+          "rssBeforeMiB": 51.31,
+          "rssAfterMiB": 51.09,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.198,
+          "requestsPerSecond": 25217.74,
+          "latencyMs": {
+            "p50": 0.297,
+            "p95": 0.459,
+            "p99": 0.579
+          },
+          "processCpuMs": 324.98,
+          "rssBeforeMiB": 50.59,
+          "rssAfterMiB": 50.53,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "cached-4k-asset",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 4096,
+        "contentType": "application/octet-stream"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.456,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.198,
+          "requestsPerSecond": 25261.62,
+          "latencyMs": {
+            "p50": 0.292,
+            "p95": 0.46,
+            "p99": 0.949
+          },
+          "processCpuMs": 334.4,
+          "rssBeforeMiB": 54.02,
+          "rssAfterMiB": 56.08,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.198,
+          "requestsPerSecond": 25234.67,
+          "latencyMs": {
+            "p50": 0.294,
+            "p95": 0.454,
+            "p99": 0.91
+          },
+          "processCpuMs": 332.48,
+          "rssBeforeMiB": 56.41,
+          "rssAfterMiB": 56,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.202,
+          "requestsPerSecond": 24774.54,
+          "latencyMs": {
+            "p50": 0.294,
+            "p95": 0.476,
+            "p99": 0.993
+          },
+          "processCpuMs": 336.59,
+          "rssBeforeMiB": 56.14,
+          "rssAfterMiB": 55.78,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "elysia",
+      "workload": "five-noop-guards",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 2,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 2.181,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.143,
+          "requestsPerSecond": 34865.98,
+          "latencyMs": {
+            "p50": 0.209,
+            "p95": 0.362,
+            "p99": 0.45
+          },
+          "processCpuMs": 251.26,
+          "rssBeforeMiB": 56.14,
+          "rssAfterMiB": 48.53,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.174,
+          "requestsPerSecond": 28798.64,
+          "latencyMs": {
+            "p50": 0.202,
+            "p95": 0.35,
+            "p99": 0.818
+          },
+          "processCpuMs": 247.91,
+          "rssBeforeMiB": 48.55,
+          "rssAfterMiB": 48.36,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.135,
+          "requestsPerSecond": 37010.41,
+          "latencyMs": {
+            "p50": 0.198,
+            "p95": 0.332,
+            "p99": 0.41
+          },
+          "processCpuMs": 237.62,
+          "rssBeforeMiB": 47.94,
+          "rssAfterMiB": 48.09,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "elysia",
+      "workload": "query-payload-validation",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 40,
+        "contentType": "application/json"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 1.49,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.16,
+          "requestsPerSecond": 31165.2,
+          "latencyMs": {
+            "p50": 0.242,
+            "p95": 0.398,
+            "p99": 0.465
+          },
+          "processCpuMs": 276.19,
+          "rssBeforeMiB": 47.91,
+          "rssAfterMiB": 47.42,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.151,
+          "requestsPerSecond": 33177.42,
+          "latencyMs": {
+            "p50": 0.225,
+            "p95": 0.361,
+            "p99": 0.429
+          },
+          "processCpuMs": 262.38,
+          "rssBeforeMiB": 47.58,
+          "rssAfterMiB": 47.77,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.154,
+          "requestsPerSecond": 32449.3,
+          "latencyMs": {
+            "p50": 0.229,
+            "p95": 0.373,
+            "p99": 0.44
+          },
+          "processCpuMs": 267.78,
+          "rssBeforeMiB": 48.11,
+          "rssAfterMiB": 48.02,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "elysia",
+      "workload": "controlled-error-500",
+      "expected": {
+        "status": 500,
+        "bodyBytes": 18,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 1.625,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.157,
+          "requestsPerSecond": 31803.24,
+          "latencyMs": {
+            "p50": 0.231,
+            "p95": 0.391,
+            "p99": 0.497
+          },
+          "processCpuMs": 276.64,
+          "rssBeforeMiB": 48.53,
+          "rssAfterMiB": 51.24,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.152,
+          "requestsPerSecond": 32819.15,
+          "latencyMs": {
+            "p50": 0.226,
+            "p95": 0.368,
+            "p99": 0.446
+          },
+          "processCpuMs": 269.17,
+          "rssBeforeMiB": 51.36,
+          "rssAfterMiB": 50.78,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.155,
+          "requestsPerSecond": 32250.55,
+          "latencyMs": {
+            "p50": 0.227,
+            "p95": 0.388,
+            "p99": 0.489
+          },
+          "processCpuMs": 271.88,
+          "rssBeforeMiB": 50.92,
+          "rssAfterMiB": 49.94,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "elysia",
+      "workload": "cached-4k-asset",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 4096,
+        "contentType": "application/octet-stream"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 1.665,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.151,
+          "requestsPerSecond": 33140.84,
+          "latencyMs": {
+            "p50": 0.222,
+            "p95": 0.37,
+            "p99": 0.5
+          },
+          "processCpuMs": 266.28,
+          "rssBeforeMiB": 58.09,
+          "rssAfterMiB": 60.83,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.15,
+          "requestsPerSecond": 33352.71,
+          "latencyMs": {
+            "p50": 0.219,
+            "p95": 0.365,
+            "p99": 0.504
+          },
+          "processCpuMs": 264.67,
+          "rssBeforeMiB": 57.59,
+          "rssAfterMiB": 56.39,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.197,
+          "requestsPerSecond": 25317.2,
+          "latencyMs": {
+            "p50": 0.235,
+            "p95": 0.65,
+            "p99": 1.287
+          },
+          "processCpuMs": 288.18,
+          "rssBeforeMiB": 56.28,
+          "rssAfterMiB": 55.63,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "hono",
+      "workload": "five-noop-guards",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 2,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 1.071,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.159,
+          "requestsPerSecond": 31388.81,
+          "latencyMs": {
+            "p50": 0.232,
+            "p95": 0.412,
+            "p99": 0.649
+          },
+          "processCpuMs": 275.95,
+          "rssBeforeMiB": 55.47,
+          "rssAfterMiB": 53.58,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.189,
+          "requestsPerSecond": 26439.5,
+          "latencyMs": {
+            "p50": 0.221,
+            "p95": 0.428,
+            "p99": 0.859
+          },
+          "processCpuMs": 274.68,
+          "rssBeforeMiB": 53.36,
+          "rssAfterMiB": 51.88,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.154,
+          "requestsPerSecond": 32524.31,
+          "latencyMs": {
+            "p50": 0.221,
+            "p95": 0.399,
+            "p99": 0.639
+          },
+          "processCpuMs": 269.93,
+          "rssBeforeMiB": 51.78,
+          "rssAfterMiB": 49.05,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "hono",
+      "workload": "query-payload-validation",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 40,
+        "contentType": "application/json"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.508,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.165,
+          "requestsPerSecond": 30270.38,
+          "latencyMs": {
+            "p50": 0.251,
+            "p95": 0.395,
+            "p99": 0.506
+          },
+          "processCpuMs": 284.55,
+          "rssBeforeMiB": 49,
+          "rssAfterMiB": 48.8,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.168,
+          "requestsPerSecond": 29706.57,
+          "latencyMs": {
+            "p50": 0.245,
+            "p95": 0.421,
+            "p99": 0.556
+          },
+          "processCpuMs": 293.64,
+          "rssBeforeMiB": 48.81,
+          "rssAfterMiB": 48.91,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.158,
+          "requestsPerSecond": 31660.92,
+          "latencyMs": {
+            "p50": 0.237,
+            "p95": 0.383,
+            "p99": 0.457
+          },
+          "processCpuMs": 270.68,
+          "rssBeforeMiB": 48.94,
+          "rssAfterMiB": 48.83,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "hono",
+      "workload": "controlled-error-500",
+      "expected": {
+        "status": 500,
+        "bodyBytes": 18,
+        "contentType": "text/plain;charset=utf-8"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.656,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.148,
+          "requestsPerSecond": 33782.71,
+          "latencyMs": {
+            "p50": 0.218,
+            "p95": 0.358,
+            "p99": 0.46
+          },
+          "processCpuMs": 256.91,
+          "rssBeforeMiB": 48.86,
+          "rssAfterMiB": 49,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.146,
+          "requestsPerSecond": 34141.09,
+          "latencyMs": {
+            "p50": 0.221,
+            "p95": 0.358,
+            "p99": 0.437
+          },
+          "processCpuMs": 257.48,
+          "rssBeforeMiB": 49.03,
+          "rssAfterMiB": 48.99,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.148,
+          "requestsPerSecond": 33766.48,
+          "latencyMs": {
+            "p50": 0.217,
+            "p95": 0.361,
+            "p99": 0.45
+          },
+          "processCpuMs": 260.67,
+          "rssBeforeMiB": 48.94,
+          "rssAfterMiB": 48.94,
+          "warmupErrors": 0
+        }
+      ]
+    },
+    {
+      "framework": "hono",
+      "workload": "cached-4k-asset",
+      "expected": {
+        "status": 200,
+        "bodyBytes": 4096,
+        "contentType": "application/octet-stream"
+      },
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8,
+        "serverPerSample": true
+      },
+      "startupMsMean": 0.951,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.15,
+          "requestsPerSecond": 33398.66,
+          "latencyMs": {
+            "p50": 0.223,
+            "p95": 0.358,
+            "p99": 0.5
+          },
+          "processCpuMs": 264.14,
+          "rssBeforeMiB": 48.89,
+          "rssAfterMiB": 48.88,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.166,
+          "requestsPerSecond": 30094.84,
+          "latencyMs": {
+            "p50": 0.24,
+            "p95": 0.425,
+            "p99": 0.679
+          },
+          "processCpuMs": 284.59,
+          "rssBeforeMiB": 48.88,
+          "rssAfterMiB": 48.88,
+          "warmupErrors": 0
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.155,
+          "requestsPerSecond": 32250.68,
+          "latencyMs": {
+            "p50": 0.227,
+            "p95": 0.376,
+            "p99": 0.517
+          },
+          "processCpuMs": 268.1,
+          "rssBeforeMiB": 48.88,
+          "rssAfterMiB": 48.88,
+          "warmupErrors": 0
+        }
+      ]
+    }
+  ]
+}

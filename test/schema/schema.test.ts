@@ -119,8 +119,52 @@ describe("schema", () => {
       expect(error).toBeInstanceOf(SchemaError);
       const schemaError = error as SchemaError;
       expect(schemaError.issues).toEqual([
-        { path: ["name"], message: "'name' must be a string" },
+        { code: "invalid_type", path: ["name"], message: "'name' must be a string" },
       ]);
+    }
+  });
+
+  it("adds stable issue codes without exposing rejected values to Standard Schema", () => {
+    const secret = "sentinel-secret-value";
+    const schema = z.object({ token: z.string().min(24) });
+    const result = schema.safeParse({ token: secret });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toEqual([{
+        code: "too_small",
+        path: ["token"],
+        message: "'token' must have at least 24 characters",
+      }]);
+      expect(JSON.stringify(result.error)).not.toContain(secret);
+    }
+
+    const standard = schema["~standard"].validate({ token: secret });
+    expect(standard).toEqual({
+      issues: [{ message: "'token' must have at least 24 characters", path: ["token"] }],
+    });
+    expect(JSON.stringify(standard)).not.toContain(secret);
+
+    // Legacy callers may still construct an Issue without the additive code.
+    const legacy = new SchemaError([{ path: [], message: "legacy issue" }]);
+    expect(legacy.issues).toEqual([{ code: "custom", path: [], message: "legacy issue" }]);
+  });
+
+  it("assigns stable codes to the full set of built-in failure classes", () => {
+    const failures = [
+      [z.string().max(1), "too long", "too_big"],
+      [z.string().email(), "not-an-email", "invalid_string"],
+      [z.number().int(), 1.5, "invalid_number"],
+      [z.array(z.string()).min(1), [], "too_small"],
+      [z.array(z.string()).max(1), ["a", "b"], "too_big"],
+      [z.object({}), null, "invalid_type"],
+      [z.string(), null, "invalid_type"],
+      [z.string(), undefined, "required"],
+    ] as const;
+
+    for (const [schema, input, expectedCode] of failures) {
+      const result = schema.safeParse(input);
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues[0]?.code).toBe(expectedCode);
     }
   });
 
@@ -270,7 +314,7 @@ describe("schema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues).toEqual([
-        { path: [1, "id"], message: "'[1].id' must be a number" },
+        { code: "invalid_type", path: [1, "id"], message: "'[1].id' must be a number" },
       ]);
     }
   });
@@ -281,7 +325,7 @@ describe("schema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues).toEqual([
-        { path: ["name"], message: "'name' is required" },
+        { code: "required", path: ["name"], message: "'name' is required" },
       ]);
       expect(result.error.message).toBe("'name' is required");
     }

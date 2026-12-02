@@ -1,0 +1,79 @@
+{
+  "metadata": {
+    "commit": "44b2a3cf079ece1ec5607c5694a61c6138c1505c",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "workload": "Rossa eStream SSE endpoint, concurrent localhost clients, interval events then client abort.",
+    "clientCount": 5,
+    "intervalMs": 20,
+    "eventsPerClient": 50,
+    "warmupEvents": 10,
+    "samples": 3,
+    "note": "Same-process localhost server and clients; this is a bounded stream delivery baseline, not a peer implementation comparison."
+  },
+  "results": [
+    {
+      "sample": 1,
+      "startupMs": 3.776,
+      "clients": 5,
+      "intervalMs": 20,
+      "expectedEvents": 250,
+      "receivedEvents": 250,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 50.07,
+      "eventsPerSecond": 4.99,
+      "eventLatencyMs": {
+        "p50": 0.626,
+        "p95": 1.595,
+        "p99": 2.141
+      },
+      "processCpuMs": 133.85,
+      "rssBeforeMiB": 26.95,
+      "rssAfterMiB": 27.73
+    },
+    {
+      "sample": 2,
+      "startupMs": 3.273,
+      "clients": 5,
+      "intervalMs": 20,
+      "expectedEvents": 250,
+      "receivedEvents": 250,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 50.053,
+      "eventsPerSecond": 4.99,
+      "eventLatencyMs": {
+        "p50": 0.578,
+        "p95": 2.748,
+        "p99": 3.217
+      },
+      "processCpuMs": 145.06,
+      "rssBeforeMiB": 27.88,
+      "rssAfterMiB": 26.89
+    },
+    {
+      "sample": 3,
+      "startupMs": 2.224,
+      "clients": 5,
+      "intervalMs": 20,
+      "expectedEvents": 250,
+      "receivedEvents": 250,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 50.054,
+      "eventsPerSecond": 4.99,
+      "eventLatencyMs": {
+        "p50": 0.618,
+        "p95": 1.882,
+        "p99": 3.288
+      },
+      "processCpuMs": 115.23,
+      "rssBeforeMiB": 26.38,
+      "rssAfterMiB": 27.03
+    }
+  ]
+}

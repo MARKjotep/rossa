@@ -3,6 +3,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
+const consumerTypeScriptVersion = process.argv[2] ?? "5.9.3";
+
+if (!/^\d+\.\d+\.\d+$/.test(consumerTypeScriptVersion)) {
+  throw new Error("Pass the consumer TypeScript version as an exact x.y.z version.");
+}
+
 const staging = await mkdtemp(join(tmpdir(), "rossa-package-").replaceAll("\\", "/"));
 
 async function run(args: string[], cwd: string, env?: Record<string, string>): Promise<void> {
@@ -77,19 +83,88 @@ try {
   const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
   await run(["bun", "pm", "pack", "--destination", packDir], staging);
 
+  const packageArchive = join(packDir, tarballName);
+  if (!(await Bun.file(packageArchive).exists())) {
+    throw new Error(`Package pack did not produce the expected archive: ${tarballName}`);
+  }
+  const artifactDir = process.env.ROSSA_PACKAGE_ARTIFACT_DIR;
+  if (artifactDir) {
+    const output = resolve(artifactDir);
+    await mkdir(output, { recursive: true });
+    const archiveOutput = join(output, tarballName);
+    await cp(packageArchive, archiveOutput);
+    const sha256 = new Bun.CryptoHasher("sha256").update(await readFile(archiveOutput)).digest("hex");
+    await writeFile(join(output, `${tarballName}.sha256`), `${sha256}  ${tarballName}\n`);
+    await writeFile(join(output, "build-info.json"), `${JSON.stringify({
+      schemaVersion: 1,
+      package: packageJson.name,
+      version: packageJson.version,
+      archive: tarballName,
+      sha256,
+      source: {
+        repository: process.env.GITHUB_REPOSITORY ?? null,
+        revision: process.env.GITHUB_SHA ?? null,
+      },
+      workflow: {
+        runId: process.env.GITHUB_RUN_ID ?? null,
+        runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      },
+      toolchain: { bun: Bun.version, consumerTypeScript: consumerTypeScriptVersion },
+    }, null, 2)}\n`);
+  }
+
   const consumer = join(staging, "consumer");
   await mkdir(consumer, { recursive: true });
   await writeFile(join(consumer, "package.json"), '{"private":true,"type":"module"}\n');
-  await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods } from "rossa";\nimport type { RossaOptions } from "rossa";\nconst options: RossaOptions = {};\nvoid [Rossa, route, Methods, options];\n`);
+  await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
+import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation } from "rossa";
+type SessionData = { userId?: string };
+const options: RossaOptions = {};
+const config: AuthConfig = { COOKIE_SECURE: true };
+const store: SessionStore<SessionData> = { load: async () => undefined, commit: async (_command: SessionStoreMutation<SessionData>) => "conflict" };
+const auth = new SessionAuthInterface<SessionData>(config, "package-smoke-secret", store);
+
+@route("/package-smoke/:id")
+class PackageSmokeController extends Methods {
+  get({ params, res }: ctx<{ id: string }>): Response {
+    return res.json({ id: params.id });
+  }
+}
+
+const app = new Rossa(options);
+app.register(PackageSmokeController);
+const response = await app.test(new Request("http://localhost/package-smoke/item-7"));
+if (response.status !== 200 || (await response.json() as { id?: string }).id !== "item-7") {
+  throw new Error("Packed decorated route did not extract and return its route parameter.");
+}
+void [route, Methods, session(auth)];
+`);
   await run(
-    ["bun", "add", join(packDir, tarballName), "typescript@5.9.3", `--cache-dir=${isolatedCache}`],
+    ["bun", "add", join(packDir, tarballName), `typescript@${consumerTypeScriptVersion}`, `--cache-dir=${isolatedCache}`],
     consumer,
     { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
   );
   await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
-  await run(["bun", "./node_modules/typescript/bin/tsc", "--strict", "--noEmit", "--moduleResolution", "bundler", "--module", "esnext", "--target", "esnext", "consumer.ts"], consumer);
-  await run(["bun", "-e", 'import { Rossa, route, Methods } from "rossa"; if (!Rossa || !route || !Methods) throw new Error("missing public exports");'], consumer);
-  console.log(`Package smoke passed in isolated staging: ${staging}`);
+  const ignoreStagingConfig = Number(consumerTypeScriptVersion.split(".")[0]) >= 7
+    ? ["--ignoreConfig"]
+    : [];
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "consumer.ts",
+  ], consumer);
+  await run(["bun", "consumer.ts"], consumer);
+  await run(["bun", "-e", 'import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa"; if (!Rossa || !route || !Methods || !SessionAuthInterface || !session) throw new Error("missing public exports");'], consumer);
+  console.log(`Package smoke passed with TypeScript ${consumerTypeScriptVersion} in isolated staging: ${staging}`);
 } finally {
   await rm(staging, { recursive: true, force: true });
 }

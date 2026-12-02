@@ -9,11 +9,17 @@ permissions:
 
 jobs:
   validate:
-    name: Bun 1.4.5 / TypeScript 5.9.3 (${{ matrix.os }})
+    name: Bun 1.4.5 / TypeScript 5.9.3 (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-24.04]
+        include:
+          - os: ubuntu-24.04
+            platform: Ubuntu 24.04 x64
+            architecture: x86_64
+          - os: macos-15
+            platform: macOS 15 arm64
+            architecture: arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -24,6 +30,10 @@ jobs:
           bun-version: 1.4.5
       - name: Verify tool versions
         run: bun --version | grep -Fx '1.4.5'
+      - name: Verify runner architecture
+        run: |
+          uname -sm
+          test "$(uname -m)" = "${{ matrix.architecture }}"
       - name: Frozen install
         run: bun install --frozen-lockfile
       - name: Verify TypeScript version
@@ -37,9 +47,23 @@ jobs:
       - name: Build package
         run: bun run build
       - name: Packed consumer smoke
-        run: bun run scripts/release/smoke-package.ts
+        run: bun run scripts/release/smoke-package.ts 5.9.3
+      - name: Packed consumer smoke with TypeScript 7
+        run: bun run scripts/release/smoke-package.ts 7.0.2
+        env:
+          ROSSA_PACKAGE_ARTIFACT_DIR: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.os == 'ubuntu-24.04' && format('{0}/rossa-candidate', runner.temp) || '' }}
+      - name: Packed notes MCP example with official client
+        run: bun run scripts/release/smoke-mcp-example.ts
       - name: Secret scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: false
+      - name: Retain passing reviewed candidate archive
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.os == 'ubuntu-24.04'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rossa-${{ github.sha }}-ubuntu-24.04-x64
+          path: ${{ runner.temp }}/rossa-candidate/
+          if-no-files-found: error
+          retention-days: 90

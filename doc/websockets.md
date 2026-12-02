@@ -78,10 +78,50 @@ Topics not declared there keep the later `subscribe()` throw and the
 application's own close policy.
 
 The client runtime receives the standard WebSocket events: open, message,
-error, and close. Rossa does not send a mandatory welcome frame or heartbeat;
-those are controller/application choices. Reconnection, replay, offline
-delivery, and message acknowledgements also belong to the application
-protocol.
+error, and close. Rossa does not send a mandatory welcome frame or
+application-level heartbeat; Bun's separate protocol-level ping/pong keepalive
+is described below. Reconnection, replay, offline delivery, and message
+acknowledgements also belong to the application protocol.
+
+## Idle connections and reconnects
+
+The second argument to `app.serve(serverOptions, websocketOptions)` passes
+Bun's WebSocket transport options through to `Bun.serve()`. Bun's
+[WebSocket documentation](https://bun.com/docs/runtime/http/websockets) and
+the pinned Bun 1.4.5 types specify that `idleTimeout` defaults to 120 seconds and
+`sendPings` defaults to `true`. `idleTimeout` is measured in seconds; `0`
+disables both the idle timeout and Bun's automatic pings, while values from 1
+through 7 are rounded up to 8. Configure these options when starting the
+server:
+
+```ts
+app.serve(
+  { port: 3000 },
+  {
+    idleTimeout: 60,
+    sendPings: true,
+  },
+);
+```
+
+With `sendPings` enabled, Bun sends WebSocket protocol ping control frames
+shortly before the idle timeout. A responding client sends a protocol pong,
+which keeps an otherwise idle connection open. Bun also replies to client
+protocol pings with pongs. These control frames are transport keepalive; they
+are not application messages and do not implement an application heartbeat.
+If the application needs a heartbeat visible to controller logic, define
+ordinary text or JSON heartbeat messages and handle them in its
+`message()` protocol. Such messages are subject to the application's own
+validation and message-rate policy.
+
+When Bun closes a socket for idleness, or a connection otherwise closes,
+Rossa invokes the controller's `onClose(code, reason)` hook. Rossa does not
+reconnect clients. The client owns reconnect timing, authentication, and
+restoring application state such as room subscriptions. A reconnect creates a
+new connection; it does not replay missed frames. Neither the transport nor
+Rossa promises exactly-once delivery, durable delivery, or acknowledgements.
+Applications that need recovery should define message IDs, acknowledgements,
+and a persistence/replay policy in their own protocol.
 
 ## Frame encoding
 
@@ -167,24 +207,99 @@ clients do not send manager methods directly. The default maximum topic payload
 is 65,536 bytes and the default client cap is unlimited. A controller can set
 per-topic `maxPayloadSize` and `maxClients` before subscribing members.
 
+The second `app.serve()` argument also accepts process-wide `maxTopics` and
+`maxPendingHistorySaves` limits for Rossa's singleton topic manager. `maxTopics`
+counts configured and active topic state; when a declared `capacityTopics()`
+topic cannot fit, the handshake gets HTTP 503. A late subscription or topic
+configuration fails with a capacity error. `maxPendingHistorySaves` limits
+queued/running saves per topic. When full, live broadcasts continue and only
+the history copy is skipped. Both settings are opt-in and validated as
+positive safe integers. Each `serve()` call replaces the process-wide settings;
+omitted values clear their respective caps. Configure both if the aggregate
+pending history queue must have a finite bound.
+
 A full topic is normally detected when `subscribe()` throws. To reject the
 handshake instead, declare the topic in `capacityTopics(ctx)`: the upgrade then
 answers `503` before any socket opens. The declaration runs after guards, so
 `ctx.data` carries auth and room selection, but `this.ws` and `this.manager` do
 not exist yet.
 
-Broadcast results use `sent` (`> 0`), `dropped` (`0`), `oversize` (pre-publish
-short-circuit), and `backpressured` (Bun `-1`). `backpressured` is Bun-only: it
-needs a peer past Bun's outbound drain threshold, and in-process peers always
-read, so application code cannot force it. Treat it as a pass-through status
-rather than an app branch.
+`broadcast()` and `broadcastToTopics()` return one result for each unique
+topic, in the order each topic first appeared in the input. Duplicate topic
+names are published once. Each result describes that topic's Bun `publish()`
+call:
+
+- `sent`: Bun returned a positive status. This reports transport-side
+  acceptance by Bun; it does not confirm that a client received, read, or
+  processed the frame.
+- `dropped`: Bun returned `0`, which means the message was dropped for a
+  subscriber or the topic had no subscribers. This is not an application
+  acknowledgment; see [Bun's `ServerWebSocket.publish()` result](https://bun.com/reference/bun/ServerWebSocket/publish).
+- `backpressured`: Bun returned `-1`. Bun reports backpressure for the publish;
+  the frame may be buffered while the peer drains. This is a Bun transport
+  status, not evidence that a client consumed the frame. Application code
+  cannot reliably force this status with in-process peers.
+- `oversize`: Rossa rejected the payload before calling `publish()` because
+  its UTF-8 byte size exceeds that topic's configured `maxPayloadSize`.
+
+With `{ includeSelf: true }`, Rossa attempts one direct `send()` to the
+publisher before publishing to the topics, provided at least one unique topic
+accepts the payload size and the socket is open (or has no exposed ready
+state). The direct send's return value is ignored and is not represented in
+the results. If every topic is oversize, the publisher receives no copy. The
+publisher remains excluded from each Bun `publish()` call.
+
+Within one call, Rossa processes unique topics synchronously in first-seen
+order; with `includeSelf`, the direct sender attempt comes first. This defines
+the manager's call and result order only. It does not promise ordering across
+different topics, concurrent broadcasts, or delivery/consumption order at
+clients under transport backpressure. There is no durable delivery or client
+acknowledgment built into this API. Applications that need confirmation,
+replay, or stronger ordering need an application-level protocol.
 
 The second argument to `app.serve(serverOptions, websocketOptions)` accepts
-Bun WebSocket settings such as `maxPayloadLength`. Rossa's optional
-`messageRateLimit: { max, windowMs }` closes a connection that exceeds its
-fixed per-connection window with close code `1008`. It is disabled by default.
-The client should handle that close as a policy/rate-limit outcome, not loop
-reconnecting immediately.
+Bun WebSocket settings, including incoming `maxPayloadLength` and outbound
+`backpressureLimit` / `closeOnBackpressureLimit`. Rossa passes these transport
+options to `Bun.serve()`; its own lifecycle handlers replace matching Bun
+handlers, while the transport limits remain in effect. With the pinned Bun
+1.4.5 types/runtime, `maxPayloadLength` defaults to 16 MiB and applies to each
+received message after decompression. Larger input closes with code `1009`;
+`0` permits only empty messages. This is separate from `maxPayloadSize`, which
+Rossa checks on a broadcast per topic against the UTF-8 byte length before
+calling `publish()`; its default is 65,536 bytes and it does not limit direct
+`this.send()` calls.
+
+For outbound data, Bun's `backpressureLimit` defaults to 16 MiB per connection.
+It limits bytes buffered by Bun for that connection; it is not an aggregate
+process memory limit, and it does not bound work an application has queued
+before calling `send()` or `broadcast()`. Bun checks the limit before enqueueing,
+so a message can take the buffer past the configured threshold. Once the
+buffer is already over the threshold, a direct `send()` can return `0` and
+drop that send. `closeOnBackpressureLimit` defaults to `false`; set it to
+`true` if Bun should close a connection when its limit is reached. Setting
+`backpressureLimit: 0` disables this buffer limit, so configure a positive
+value for a finite per-connection bound.
+
+When Bun reports backpressure and later drains a connection, Rossa forwards
+Bun's `drain` callback to the controller's `drain()` hook. This callback is a
+signal that buffered output has drained enough for Bun to accept more data; it
+does not identify which send drained or acknowledge client receipt. Rossa does
+not keep an outbound application queue, retry dropped sends, or make broadcasts
+durable. If a controller queues work before sending, bound that queue itself
+and choose an explicit overflow policy, such as dropping/coalescing stale
+updates or closing an overloaded connection. A controller may use `drain()` to
+resume bounded queued work while checking the send result, but must keep the
+queue finite.
+
+The contract test can verify that Rossa forwards `drain()`, but it cannot force
+a real slow network peer or establish a real peer's queue growth, drain timing,
+or fairness. Bun's documented limit and statuses define this behavior; they
+are not a measured slow-consumer performance guarantee. Topic publish results
+of `backpressured` likewise describe Bun's publish status, not delivery. Rossa's
+optional `messageRateLimit: { max, windowMs }` separately closes a connection
+that exceeds its fixed incoming-message window with close code `1008`. It is
+disabled by default. The client should handle that close as a policy/rate-limit
+outcome, not loop reconnecting immediately.
 
 Topic membership, connection limits, and rate-limit counters are process-local.
 They do not synchronize across workers or hosts. Multi-instance applications
@@ -199,6 +314,48 @@ each entry exactly as the application's store returned it and adds no `replay`
 marker. Both are off by default, and presence/replayed frames are never
 persisted. Clients should treat any unknown top-level `type` as
 application-defined and ignore it safely.
+
+History adapter failures are contained so a failed save does not reject a live
+broadcast and a failed replay does not become an unhandled rejection. Rossa
+logs a fixed warning marker without the adapter's exception text. A failed save
+omits that history copy. If `recent()` fails, no stored frames are sent for that
+join; an unserializable returned frame is skipped and later frames continue.
+
+### History storage and isolation boundaries
+
+`TopicHistoryStore` is an adapter boundary, not framework-managed storage. Its
+`save(topic, frame)` method receives the topic string and the original frame
+passed to `broadcast()` after that topic's payload-size check and optional
+`persist(frame)` filter. Rossa calls `save()` in broadcast order for each
+eligible topic. The adapter decides whether and where to persist the frame and
+how long to retain it. Rossa does not expire, evict, or otherwise cap records
+inside the adapter.
+
+On a join with history replay enabled, Rossa calls
+`recent(topic, limit)`. The default replay count is 50; `WssHistoryConfig.limit`
+sets another positive safe-integer count (invalid values fall back to 50).
+`recent()` should return at most that many frames in oldest-to-newest order;
+Rossa sends the returned frames in that order and does not sort, trim, or add a
+replay marker. This count limits one replay response, not the adapter's stored
+history. `replay: false` skips reads while leaving saves enabled, and
+`persist(frame)` can omit selected frames.
+
+The adapter must map the supplied topic to the correct history partition. If
+topics represent tenants or authorization scopes, the application must define
+and authorize that mapping; Rossa does not derive tenant identity from topic
+names or add an identity key to the store calls. A `recent()` implementation
+that ignores its topic argument can return another topic's frames. The
+framework's topic argument alone is not a tenant-isolation guarantee.
+
+There is no cursor, offset, or page token in this interface: `recent()` accepts
+only a topic and a count. Applications needing multi-page history must design
+that contract in their adapter/application layer; no cursor pagination or
+cross-request consistency is provided by Rossa. Separately,
+`maxPendingHistorySaves` can cap queued or running save calls per topic when
+configured through the second `app.serve()` argument. That queue cap is
+disabled by default; at capacity, Rossa keeps the live broadcast and skips its
+history copy. It bounds pending adapter work only, not retained records or
+memory used inside an adapter.
 
 ## Minimal browser client shape
 

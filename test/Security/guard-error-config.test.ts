@@ -29,6 +29,25 @@ describe("guard error configuration", () => {
     }
   });
 
+  it("passes the original error and request context to onError", async () => {
+    const failure = new Error("handler detail");
+    const context = makeContext(request());
+    let received: unknown;
+    let receivedContext: unknown;
+    const response = await errorHandler({
+      onError(error, ctx) {
+        received = error;
+        receivedContext = ctx;
+        return new Response("custom failure", { status: 503 });
+      },
+    })(context, async () => { throw failure; });
+
+    expect(received).toBe(failure);
+    expect(receivedContext).toBe(context);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("custom failure");
+  });
+
   it("lets a per-call code win over the factory default", async () => {
     const guard = createGuard(
       async (_ctx, _next, _options, config) => sendError(config),

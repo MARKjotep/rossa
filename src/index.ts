@@ -47,6 +47,7 @@ export * from "./guard/logger.guard";
 export * from "./guard/multipart.guard";
 export * from "./guard/queries.guard";
 export * from "./guard/rate.guard";
+export * from "./guard/response-schema.guard";
 export * from "./guard/sanitize.guard";
 export * from "./guard/security.guard";
 export * from "./guard/session.guard";
@@ -68,6 +69,13 @@ export { JwtEngine } from "./auth/jwt/jwt-engine";
 export type { JwtInspection, JwtPayload } from "./auth/jwt/jwt-engine";
 export { SessionAuthInterface } from "./auth/session/auth-interface";
 export type { AuthConfig } from "./auth/session/auth-interface";
+export type {
+  SessionStore,
+  SessionStoreRecord,
+  SessionStoreRef,
+  SessionStoreWrite,
+  SessionStoreMutation,
+} from "./auth/session/session-store";
 export { ServerSide } from "./auth/session/server-side";
 export type { SessionInstance } from "./auth/session/server-side";
 export type {
@@ -88,7 +96,11 @@ export type { CookieOptions } from "./http/headr/headr.util";
 export { Websocket } from "./wss/websocket.wss";
 export type { WssSocketData } from "./wss/websocket.wss";
 export { WSSMAN } from "./wss/config.wss";
-export { WssManager, subManager } from "./wss/wss-manager";
+export {
+  TopicStateCapacityError,
+  WssManager,
+  subManager,
+} from "./wss/wss-manager";
 export type {
   TopicBroadcastOptions,
   TopicMember,
@@ -103,6 +115,7 @@ export type {
   WssHistoryConfig,
   WssMessageRateLimit,
   WssPresenceOptions,
+  WssResourceLimits,
   wssMessage,
 } from "./wss/config.wss";
 export { DEFAULT_TOPIC_HISTORY_LIMIT } from "./wss/config.wss";

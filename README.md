@@ -23,12 +23,22 @@ typed database tools. This README is the quick start; see
 See the [feature reference](doc/features.md) for the full API, or open a focused
 guide for [guards](doc/guards.md), [schema validation](doc/schema.md),
 [WebSockets](doc/websockets.md), [sessions](doc/session-auth.md), or the
-[database layer](doc/db.md). See the [qualified deployment and support
-matrix](doc/production-support.md) before choosing a production deployment.
+[database layer](doc/db.md). The maintained [security threat model](doc/threat-model.md)
+describes framework controls, application and deployment responsibilities, and
+residual risks; [focused security evidence](doc/security-boundaries.md) links
+selected controls to their repository test evidence. See the [qualified deployment and
+support matrix](doc/production-support.md) before choosing a production deployment.
 
 ## Install
 
-Rossa requires Bun. In an application, install the published package and import
+Rossa 1.0 requires Bun 1.4.5 or newer. TypeScript 5.9.3 or newer is required to
+build Rossa from source or typecheck its declarations. Applications running the
+published JavaScript do not need TypeScript installed. The hosted CI
+qualification targets Bun 1.4.5 and TypeScript 5.9.3 on Ubuntu 24.04 x64 and
+macOS 15 arm64. CI also checks the packed declarations with TypeScript 7.0.2
+as a newer compiler compatibility target. See the
+[support matrix](doc/production-support.md#runtime-and-compiler-support) for
+current evidence. In an application, install the published package and import
 its public API from `rossa`:
 
 ```sh

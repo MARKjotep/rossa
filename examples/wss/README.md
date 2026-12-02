@@ -63,7 +63,7 @@ threads. The adapter should also check that the recipient exists and that the
 sender is allowed to message them.
 
 ```ts
-import { Rossa } from "../../index";
+import { Rossa } from "../../src/index";
 import {
   createDirectMessageController,
   type DirectMessageStore,
@@ -114,7 +114,7 @@ connection.
 adapter for your session and database layer, then register the returned class:
 
 ```ts
-import { Rossa } from "../../index";
+import { Rossa } from "../../src/index";
 import {
   createGroupChatController,
   type GroupChatStore,

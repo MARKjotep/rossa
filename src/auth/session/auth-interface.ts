@@ -1,4 +1,7 @@
 import { ServerSide, type SessionInstance } from "./server-side";
+import { getSessionRequestState, setSessionRequestState } from "./server-side";
+import type { SessionStore } from "./session-store";
+import { isSessionStore } from "./session-store";
 import { SidGenerator } from "./sid-generator";
 
 export interface AuthConfig {
@@ -14,29 +17,31 @@ export interface AuthConfig {
 }
 
 type newSession = {
-  sid?: string | undefined;
   readonly?: boolean | undefined;
-  isFound?: boolean;
 };
 
 const DAY_IN_MILLISECONDS = 86_400_000;
 
 /**
- * Abstract session service: signing, cookie serialization, expiration, and
- * identifier rotation. Subclasses implement the storage hooks.
+ * Session service for signing, cookie serialization, and a versioned store.
  *
  * @typeParam TData - Shape of the data stored on the session. It types the
  * resolved session (see {@link SessionInstance}) without casts.
  */
-export abstract class SessionAuthInterface<
+export class SessionAuthInterface<
   TData extends Record<string, any> = Record<string, any>,
 > extends SidGenerator {
   public config: Required<AuthConfig>;
-  constructor(config: AuthConfig, salt: string) {
+  public readonly store: SessionStore<TData>;
+  constructor(config: AuthConfig, salt: string, store: SessionStore<TData>) {
     if (typeof salt !== "string" || salt.trim().length === 0) {
       throw new Error("Session signing secret must be provided.");
     }
+    if (!isSessionStore(store)) {
+      throw new Error("Session store migration required: provide load() and atomic commit().");
+    }
     super(salt);
+    this.store = store;
     config.COOKIE_NAME = config.COOKIE_NAME ?? "session";
 
     const {
@@ -74,72 +79,49 @@ export abstract class SessionAuthInterface<
     sid?: string,
     readonly: boolean = false,
   ): Promise<SessionInstance<TData>> {
-    // If the SID exists and passes signature validation, fetch it from DB!
+    // Only a verified SID reaches storage.
     if (sid && this.signer.unsign(sid)) {
       return await this.fetchSession(sid, readonly);
     }
     // Signature failed or no SID provided. Issue a brand new session.
-    return this.new({});
+    return this.new({ readonly });
   }
 
-  /** To be implemented by child class: Retrieve from DB */
-  public async fetchSession(
+  /** Loads a verified SID from the versioned store. */
+  private async fetchSession(
     sid: string,
     readonly?: boolean,
   ): Promise<SessionInstance<TData>> {
-    try {
-      const row = await this.fetchData(sid);
-
-      if (row) {
-        const initialData = (row.data ?? {}) as Partial<TData>;
-        if (this.isNotExpired(new Date(row.expiration))) {
-          return this.materialize(
-            new ServerSide<TData>(sid, initialData, readonly, false, true),
-          );
-        }
-        return this.new({ sid, isFound: true, readonly });
+    const row = await this.store.load(sid);
+    if (row) {
+      if (typeof row.version !== "string" || row.version.length === 0 ||
+          !row.data || typeof row.data !== "object" || Array.isArray(row.data) ||
+          !Number.isFinite(row.expiresAtMs)) {
+        throw new Error("Session store returned a malformed record.");
       }
-    } catch {
-      // The signed SID is a bearer credential. Never include it or the store's
-      // exception message in logs, since adapters can include query data.
-      console.error("[AuthEngine] Failed to load a session.");
+      const initialData = { ...row.data } as Partial<TData>;
+      const session = new ServerSide<TData>(sid, initialData, readonly, false, true);
+      setSessionRequestState(session, {
+        original: { sid, version: row.version }, originalData: structuredClone(initialData),
+        targetSid: sid, rotated: false, managed: false,
+      });
+      return this.materialize(session);
     }
-
-    return this.new({ sid, readonly });
+    return this.new({ readonly });
   }
-
-  public abstract fetchData(
-    sid: string,
-    readonly?: boolean,
-  ): Promise<any | undefined>;
-
-  /** To be implemented by child class: Save to DB */
-  public abstract saveSession(
-    session: ServerSide,
-    headers: Headers,
-  ): Promise<void>;
-
-  /** To be implemented by child class: Save to DB */
-  public abstract deleteSession(
-    session: ServerSide,
-    headers: Headers,
-  ): Promise<void>;
 
   /*
   -------------------------
   sid?: string | undefined, isFound: boolean = false
   -------------------------
   */
-  /** Instantiates a fresh, writable session */
+  /** Instantiates a fresh session with a framework-generated SID. */
 
-  public new({
-    sid,
-    isFound = false,
-    readonly = false,
-  }: newSession): SessionInstance<TData> {
-    return this.materialize(
-      new ServerSide<TData>(sid ?? this.generate(), {}, readonly, true, isFound),
-    );
+  public new({ readonly = false }: newSession): SessionInstance<TData> {
+    const sid = this.generate();
+    const session = new ServerSide<TData>(sid, {}, readonly, true, false);
+    setSessionRequestState(session, { targetSid: sid, originalData: {}, rotated: false, managed: false });
+    return this.materialize(session);
   }
 
   /** Instantiates a read-only session */
@@ -152,15 +134,18 @@ export abstract class SessionAuthInterface<
    * framework API with the session data.
    */
   protected materialize(session: ServerSide<TData>): SessionInstance<TData> {
-    session.setRotator(() => this.rotateSession(session));
-    return session.session;
+    const exposed = session.session;
+    const state = getSessionRequestState(session);
+    if (state) {
+      state.stageRotation = () => this.rotateSession(session);
+      setSessionRequestState(exposed, state);
+    }
+    return exposed;
   }
 
   /**
-   * Mints a new signed `sid` for the session and deletes the previous row.
-   *
-   * The guard persists the new row (and sends its cookie) after the handler
-   * returns because the session is marked modified. Used by
+   * Stages a freshly signed `sid`; the guard commits the final data atomically.
+   * Used by
    * {@link ServerSide.rotate}; call that instead of this method directly.
    *
    * @param session - Session to re-key. Must not be readonly.
@@ -171,39 +156,14 @@ export abstract class SessionAuthInterface<
       return;
     }
 
-    const previousSid = session.sid;
-
-    if (previousSid && session.isFound) {
-      await this.removeStoredSession(previousSid);
+    const state = getSessionRequestState(session);
+    if (!state?.managed) {
+      throw new Error("session: rotate() requires a writable session() guard.");
     }
-
-    session.renewSid(this.generate());
-    session.isNew = false;
-    session.isFound = true;
+    state.targetSid = this.generate();
+    session.sid = state.targetSid;
     session.isModified = true;
-  }
-
-  /**
-   * Deletes a stored row without emitting a cookie for the new session.
-   * A store that fails after deleting the row (for example while serializing
-   * the removal cookie) is still treated as successful.
-   */
-  private async removeStoredSession(sid: string): Promise<void> {
-    const stale = new ServerSide<TData>(sid, {}, false, false, true);
-
-    try {
-      await this.deleteSession(stale, new Headers());
-    } catch (error) {
-      let stillStored = true;
-
-      try {
-        stillStored = Boolean(await this.fetchData(sid));
-      } catch {
-        stillStored = true;
-      }
-
-      if (stillStored) throw error;
-    }
+    state.rotated = true;
   }
 
   /**
@@ -245,7 +205,7 @@ export abstract class SessionAuthInterface<
    * Builds the raw standard HTTP Set-Cookie string.
    */
   public buildCookieString(
-    session: ServerSide,
+    session: Pick<ServerSide, "sid">,
     expirationOverride?: Date | number,
     sameSiteOverride?: AuthConfig["COOKIE_SAMESITE"],
   ): string {

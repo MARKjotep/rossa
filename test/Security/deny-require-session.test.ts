@@ -2,8 +2,6 @@ import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
   Methods,
   Rossa,
-  SessionAuthInterface,
-  type AuthConfig,
   type GuardReturnType,
   type ServerSide,
   deny,
@@ -14,63 +12,30 @@ import {
 } from "../../src/index";
 import type { ctx } from "../../src/index";
 import { getFreePort, makeContext, runGuard } from "../helpers";
+import { MemorySessionAuth } from "../Auth/in-memory-session-auth";
 
 type AccountSession = {
   userId?: number;
 };
 
-/** In-memory session store so the lifecycle test needs no database. */
-class MemorySessions extends SessionAuthInterface {
-  readonly rows = new Map<
-    string,
-    { data: Record<string, any>; expiration: string }
-  >();
-
-  constructor(config: AuthConfig) {
-    super(config, "deny-require-session-test-salt");
-  }
-
-  override async fetchData(sid: string) {
-    return this.rows.get(sid);
-  }
-
-  override async saveSession(
-    current: ServerSide,
-    headers: Headers,
-  ): Promise<void> {
-    this.rows.set(current.sid, {
-      data: current.data,
-      expiration: this.getSessionExpirationDate.toISOString(),
-    });
-    this.setCookie(current, headers);
-  }
-
-  override async deleteSession(
-    current: ServerSide,
-    headers: Headers,
-  ): Promise<void> {
-    this.rows.delete(current.sid);
-    this.removeCookie(current, headers);
-  }
-}
-
 function createStore() {
-  return new MemorySessions({
+  return new MemorySessionAuth({
     COOKIE_NAME: "sid",
     COOKIE_PATH: "/",
     COOKIE_SECURE: false,
     COOKIE_SAMESITE: "Lax",
-  });
+  }, "deny-require-session-test-salt");
 }
 
 /** Stores a session row directly and returns the matching signed sid. */
 async function seedSession(
-  store: MemorySessions,
+  store: MemorySessionAuth,
   data: Record<string, any>,
   expiration = store.getSessionExpirationDate,
 ): Promise<string> {
   const sid = store.generate();
-  store.rows.set(sid, { data, expiration: expiration.toISOString() });
+  const expiresAtMs = expiration.getTime();
+  store.rows.set(sid, { id: sid, data, expiration: expiration.toISOString(), expiresAtMs, version: crypto.randomUUID() });
   return sid;
 }
 

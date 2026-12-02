@@ -2,6 +2,7 @@ import {
   Schema,
   type Issue,
   type SchemaState,
+  createIssue,
   formatPath,
 } from "./types";
 import {
@@ -113,10 +114,7 @@ export class StringSchema extends Schema<string> {
     }
 
     if (typeof input !== "string") {
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must be a string`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be a string`));
       return undefined;
     }
 
@@ -126,22 +124,13 @@ export class StringSchema extends Schema<string> {
 
     for (const rule of this._rules) {
       if (rule.kind === "min" && text.length < rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must have at least ${rule.value} characters`,
-        });
+        issues.push(createIssue("too_small", path, `${formatPath(path)} must have at least ${rule.value} characters`));
       }
       if (rule.kind === "max" && text.length > rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must have at most ${rule.value} characters`,
-        });
+        issues.push(createIssue("too_big", path, `${formatPath(path)} must have at most ${rule.value} characters`));
       }
       if (rule.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be a valid email`,
-        });
+        issues.push(createIssue("invalid_string", path, `${formatPath(path)} must be a valid email`));
       }
     }
 
@@ -207,10 +196,7 @@ export class NumberSchema extends Schema<number> {
       const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
 
       if (!Number.isFinite(parsed)) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be a number`,
-        });
+        issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be a number`));
         return undefined;
       }
 
@@ -218,31 +204,19 @@ export class NumberSchema extends Schema<number> {
     }
 
     if (typeof input !== "number" || !Number.isFinite(input)) {
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must be a number`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be a number`));
       return undefined;
     }
 
     for (const rule of this._rules) {
       if (rule.kind === "min" && input < rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be at least ${rule.value}`,
-        });
+        issues.push(createIssue("too_small", path, `${formatPath(path)} must be at least ${rule.value}`));
       }
       if (rule.kind === "max" && input > rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be at most ${rule.value}`,
-        });
+        issues.push(createIssue("too_big", path, `${formatPath(path)} must be at most ${rule.value}`));
       }
       if (rule.kind === "int" && !Number.isInteger(input)) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be an integer`,
-        });
+        issues.push(createIssue("invalid_number", path, `${formatPath(path)} must be an integer`));
       }
     }
 
@@ -286,19 +260,13 @@ export class BooleanSchema extends Schema<boolean> {
       } else if (normalized === "false" || normalized === "0") {
         input = false;
       } else {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must be a boolean`,
-        });
+        issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be a boolean`));
         return undefined;
       }
     }
 
     if (typeof input !== "boolean") {
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must be a boolean`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be a boolean`));
       return undefined;
     }
 

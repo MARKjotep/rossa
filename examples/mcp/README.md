@@ -16,8 +16,9 @@ bun run examples/mcp/server.ts
 PORT=4000 bun run examples/mcp/server.ts
 ```
 
-The MCP endpoint is served at `http://localhost:3000/mcp` (or the configured
-`PORT`). The same application exposes an ordinary `GET /health` endpoint that
+The MCP endpoint is served at `http://localhost:3000/mcp` by default. If you
+start it with a custom `PORT`, use that port in the Inspector and curl URLs
+below. The same application exposes an ordinary `GET /health` endpoint that
 returns `{"status":"ok"}`. Notes are stored in `examples/mcp/data/notes.sqlite`,
 which is created on first run.
 
@@ -44,7 +45,8 @@ module or application scope.
 npx @modelcontextprotocol/inspector
 ```
 
-Choose the Streamable HTTP transport and connect to `http://localhost:3000/mcp`.
+Choose the Streamable HTTP transport and connect to
+`http://localhost:<PORT>/mcp` (`3000` by default).
 
 Run the packed-candidate smoke with `bun run scripts/release/smoke-mcp-example.ts`
 to verify both `/health` and authenticated MCP calls using an isolated package
@@ -55,7 +57,8 @@ session resumption or GET SSE.
 ## One-shot `tools/list` with curl
 
 ```sh
-curl -s http://localhost:3000/mcp \
+PORT=${PORT:-3000}
+curl -s "http://localhost:${PORT}/mcp" \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -H 'MCP-Protocol-Version: 2025-06-18' \

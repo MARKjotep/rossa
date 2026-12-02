@@ -1,8 +1,23 @@
 import { describe, expect, it } from "bun:test";
 import { json } from "../../src/guard/json.guard";
-import { validateQuery } from "../../src/guard/queries.guard";
+import { validateForm, validateQuery } from "../../src/guard/queries.guard";
 import { z } from "../../src/schema";
-import { jsonRequest, runGuard } from "../helpers";
+import type { Req } from "../../src/http/req";
+import { jsonRequest, makeContext, runGuard } from "../helpers";
+
+async function assertRawReadersAreNotValidated(req: Req): Promise<void> {
+  const rawJson = await req.json();
+  // @ts-expect-error parsed raw JSON remains unknown until a guard validates it
+  rawJson.name;
+
+  const autoBody = await req.autoBody();
+  if (autoBody.parsedWith === "json") {
+    // @ts-expect-error parsed raw JSON remains unknown until a guard validates it
+    autoBody.body.name;
+  }
+}
+
+void assertRawReadersAreNotValidated;
 
 describe("schema and validated context contracts", () => {
   it("keeps raw JSON on Req and exposes only parsed output through ctx.body", async () => {
@@ -20,6 +35,13 @@ describe("schema and validated context contracts", () => {
     expect(result.context.body).toEqual({ name: "Ada", age: 36 });
     expect((result.context.req as any)._json).toBe(result.context.body);
     expect(await result.context.req.text()).toBe(JSON.stringify(raw));
+  });
+
+  it("keeps direct req.json parsing separate from schema validation", async () => {
+    const raw = { name: " Ada ", age: "36", ignored: true };
+    const context = makeContext(jsonRequest("http://localhost/users", raw));
+
+    expect(await context.req.json()).toEqual(raw);
   });
 
   it("coerces query strings, strips unknown keys, and retains issue paths", async () => {
@@ -42,6 +64,53 @@ describe("schema and validated context contracts", () => {
         ["page"],
         ["active"],
       ]);
+    }
+  });
+
+  it("keeps validation error bodies by default and redacts opt-in details", async () => {
+    const sentinel = "secret-sentinel-rejected-value";
+    const schema = z.object({ token: z.string().min(80) });
+    const requests = [
+      {
+        guard: json(schema),
+        optedGuard: json(schema, { includeIssues: true }),
+        request: () => jsonRequest("http://localhost/validate", { token: sentinel }),
+        legacyError: "Validation failed: 'token' must have at least 80 characters",
+      },
+      {
+        guard: validateQuery(schema),
+        optedGuard: validateQuery(schema, { includeIssues: true }),
+        request: () => new Request(`http://localhost/validate?token=${sentinel}`),
+        legacyError: "Query Validation Error: 'token' must have at least 80 characters",
+      },
+      {
+        guard: validateForm(schema),
+        optedGuard: validateForm(schema, { includeIssues: true }),
+        request: () => new Request("http://localhost/validate", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: `token=${sentinel}`,
+        }),
+        legacyError: "Form Validation Error: 'token' must have at least 80 characters",
+      },
+    ];
+
+    for (const item of requests) {
+      const legacy = await runGuard(item.guard, item.request());
+      const legacyBody = await legacy.response.text();
+      expect(legacyBody).toBe(JSON.stringify({ success: false, error: item.legacyError }));
+      expect(legacyBody).not.toContain(sentinel);
+
+      const opted = await runGuard(item.optedGuard, item.request());
+      const optedBody = await opted.response.text();
+      expect(optedBody).not.toContain(sentinel);
+      expect(JSON.parse(optedBody).details).toEqual({
+        issues: [{
+          code: "too_small",
+          path: ["token"],
+          message: "'token' must have at least 80 characters",
+        }],
+      });
     }
   });
 

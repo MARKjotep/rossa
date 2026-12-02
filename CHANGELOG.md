@@ -16,6 +16,24 @@ Notable changes to this project are documented here. The format is based on
   qualification gap, and security disclosure process.
 - Corrected README capability statements so exported dialects and MCP SDK
   features are not presented as production-qualified without runtime evidence.
+- Replaced legacy session adapter guidance with the required versioned store
+  migration, clean-namespace reauthentication and rollback procedure, commit
+  timing, failure statuses, cookie behavior, and scoped SQLite evidence.
+
+### Changed
+
+- `SessionAuthInterface(config, secret, store)` now requires a versioned,
+  atomic `SessionStore`; legacy `fetchData`, `saveSession`, and
+  `deleteSession` subclass adapters must migrate. Deployments using the clean
+  `sessions_v2` namespace reauthenticate users; existing rows are not copied.
+- `rotate()` and `reset()` stage SID changes for the session guard to commit
+  once after a successful 2xx/3xx response. Exceptions, 4xx/5xx responses,
+  and pre-commit aborts discard staged writes. Store conflicts return 409;
+  store failures return 503; neither response includes the session cookie.
+- Session cookies are prepared before storage commit. Wrapped responses keep
+  status, status text, body stream, buffering marker and unrelated repeated
+  cookies. WebSocket handshake session mounts are readonly, including mounts
+  configured writable.
 
 ## [0.1.7] - 2026-11-30
 

@@ -3,6 +3,31 @@ export type SessionInstance<
   TData extends Record<string, any> = Record<string, any>,
 > = ServerSide<TData> & TData;
 
+/** Guard-owned state; deliberately kept outside the public session object. */
+export interface SessionRequestState<TData extends Record<string, any>> {
+  original?: { sid: string; version: string };
+  /** Trusted framework-selected SID used for storage and cookie targets. */
+  targetSid: string;
+  originalData: Partial<TData>;
+  rotated: boolean;
+  managed: boolean;
+  stageRotation?: () => Promise<void>;
+}
+
+const requestStates = new WeakMap<ServerSide<any>, SessionRequestState<any>>();
+
+export function setSessionRequestState<TData extends Record<string, any>>(
+  session: ServerSide<TData>, state: SessionRequestState<TData>,
+): void {
+  requestStates.set(session, state);
+}
+
+export function getSessionRequestState<TData extends Record<string, any>>(
+  session: ServerSide<TData>,
+): SessionRequestState<TData> | undefined {
+  return requestStates.get(session);
+}
+
 export class ServerSide<
   TData extends Record<string, any> = Record<string, any>,
 > {
@@ -13,12 +38,6 @@ export class ServerSide<
   public isReadOnly: boolean;
   public isFound: boolean;
   length = 0;
-
-  /**
-   * Rotation hook supplied by the session service.
-   * @internal
-   */
-  private _rotator?: () => Promise<void>;
 
   constructor(
     sid: string = "",
@@ -125,27 +144,11 @@ export class ServerSide<
   }
 
   /**
-   * Registers the service callback used by {@link ServerSide.rotate}.
-   * @internal
-   */
-  public setRotator(rotator: () => Promise<void>): void {
-    this._rotator = rotator;
-  }
-
-  /**
-   * Replaces this session's identifier in place.
-   * @internal
-   */
-  public renewSid(sid: string): void {
-    this.sid = sid;
-  }
-
-  /**
    * Rotates the session identifier (session-fixation defence).
    *
-   * The previous row is deleted and this session receives a freshly signed
-   * `sid`; the guard persists the new row and sends its cookie after the
-   * handler returns. Call it after a successful login:
+   * A fresh `sid` is staged. After the handler returns successfully, the guard
+   * atomically removes the old row, stores the final data, and sends the cookie.
+   * Call it after a successful login:
    *
    * ```ts
    * await ctx.session!.rotate();
@@ -153,7 +156,7 @@ export class ServerSide<
    * ```
    *
    * A readonly mount ignores rotation. Throws when the session was created
-   * without a session service (for example a hand-built `new ServerSide()`).
+   * without a writable session guard (for example a hand-built `new ServerSide()`).
    */
   public async rotate(): Promise<void> {
     if (this.isReadOnly) {
@@ -161,13 +164,16 @@ export class ServerSide<
       return;
     }
 
-    if (!this._rotator) {
+    const requestState = requestStates.get(this);
+    if (!requestState?.stageRotation) {
       throw new Error(
         "session: rotate() requires a session service; use session(auth) first.",
       );
     }
-
-    await this._rotator();
+    if (!requestState?.managed) {
+      throw new Error("session: rotate() requires a writable session() guard.");
+    }
+    await requestState.stageRotation();
   }
 
   /**
@@ -179,10 +185,9 @@ export class ServerSide<
    * await ctx.session!.reset({ userId: user.id, username: user.name });
    * ```
    *
-   * The previous row is deleted and a fresh `sid` is issued, so the old cookie
-   * is no longer usable. The guard persists the new row and sends its cookie
-   * after the handler returns. Pass an empty object to end with no data (the
-   * guard then deletes the new row and expires the cookie).
+   * A fresh `sid` is staged and all prior data is replaced. The guard commits
+   * that rotation after a successful response. Pass an empty object to end with
+   * no data; the guard revokes the original row and expires the cookie.
    *
    * A readonly mount ignores the reset.
    *
@@ -194,12 +199,14 @@ export class ServerSide<
       return;
     }
 
+    if (!requestStates.get(this)?.managed) {
+      throw new Error("session: reset() requires a writable session() guard.");
+    }
+
     await this.rotate();
 
     this.data = { ...data } as TData;
     this.length = Object.keys(this.data).length;
-    this.isNew = false;
-    this.isFound = true;
     this.isModified = true;
   }
 

@@ -1,0 +1,1604 @@
+{
+  "metadata": {
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "config": {
+      "peakRps": 10000,
+      "warmupMs": 1000,
+      "warmupRps": 1000,
+      "rampUpMs": 1000,
+      "plateauMs": 3000,
+      "rampDownMs": 1000,
+      "samples": 3,
+      "maxInFlight": 2000,
+      "maxScheduleLatenessMs": 5,
+      "requestTimeoutMs": 5000,
+      "drainTimeoutMs": 10000,
+      "windowMs": 1000,
+      "maxLatencySamples": 50000,
+      "serverTelemetryMs": 1000,
+      "connectionPolicy": "keep-alive"
+    },
+    "notes": [
+      "The open schedule assigns arrivals from the configured rate curve using monotonic due times; response completion does not create or delay scheduled arrivals.",
+      "Offers exceeding schedule-lateness or in-flight limits are explicitly dropped. Offered, started, completed, dropped, errors, and late arrivals are separate counts; offered rate is not a claim that the target was sustained.",
+      "Each server and generator runs in a separate child process. Generator CPU/RSS and server CPU/RSS telemetry are reported separately.",
+      "The local profile uses GET /plain expecting status 200 and body ok with explicit keep-alive. It does not establish the owner's production route mix or connection policy.",
+      "Latency samples are reservoir-bounded per window and overall. In-flight requests are capped; RSS values are observations, not a proof of a memory bound or absence of leaks.",
+      "Scheduler timing records bounded reservoir percentiles and all-observation maxima for due-arrival and wakeup lateness, plus the largest batch and its synchronous issue duration; it does not change scheduling or drop rules.",
+      "T210 groups already-expired scheduled arrivals at an observation timestamp while retaining the strict 5 ms deadline. This short local rerun tests runtime behavior after that change; it is diagnostic, not production qualification.",
+      "When T210 groups overdue arrivals, the group shares its observation timestamp and is attributed to the reporting window where that group is processed. Counts are conserved, but lateness samples can differ from prior per-arrival timestamps even within one window, and per-window late/drop attribution can differ if processing spans a window boundary; do not treat those diagnostics as semantically identical."
+    ],
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "worktreeState": "dirty",
+    "strictAcceptanceExitCode": 1,
+    "sourceManifestPath": "test/load/results/2026-12-02/r06-06-owner-10000-http-rps-t210-attempt-source-manifest.json",
+    "sourceManifestSha256": "e8742728413c8f528c2b37f9cbfbbc0cb29066c4f7e7577fe42f38ef593b04a4",
+    "sourceTreeSha256": "46cfce29da32f5da05f65b8429a9b15d7f1e3a77c7438ff6762a49514c51d946"
+  },
+  "results": [
+    {
+      "mode": "raw-bun",
+      "sample": 1,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 990,
+          "completed": 990,
+          "dropped": 10,
+          "lateArrivals": 10,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 29,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.636,
+              "p95": 1.574,
+              "p99": 4.76,
+              "max": 11.217
+            },
+            "schedulerWakeups": 812,
+            "schedulerWakeLatenessSampleCount": 812,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.111,
+              "p95": 0.485,
+              "p99": 1.84,
+              "max": 10.924
+            },
+            "maxBatchSize": 12,
+            "maxBatchIssueDurationMs": 2.105
+          },
+          "latencyMs": {
+            "p50": 0.265,
+            "p95": 3.184,
+            "p99": 23.196
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 39561,
+          "completed": 39561,
+          "dropped": 438,
+          "lateArrivals": 438,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 91,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.644,
+              "p95": 1.158,
+              "p99": 5.489,
+              "max": 24.09
+            },
+            "schedulerWakeups": 4305,
+            "schedulerWakeLatenessSampleCount": 4305,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.08,
+              "p95": 0.173,
+              "p99": 1.031,
+              "max": 9.614
+            },
+            "maxBatchSize": 241,
+            "maxBatchIssueDurationMs": 13.704
+          },
+          "latencyMs": {
+            "p50": 0.408,
+            "p95": 1.068,
+            "p99": 3.656
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4990,
+              "started": 4990,
+              "completed": 4990,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 4990,
+              "completedRateRps": 4990,
+              "latencySampleCount": 4990,
+              "latencyMs": {
+                "p50": 0.374,
+                "p95": 1.091,
+                "p99": 2.445
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9987,
+              "started": 9987,
+              "completed": 9987,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9987,
+              "completedRateRps": 9987,
+              "latencySampleCount": 9987,
+              "latencyMs": {
+                "p50": 0.428,
+                "p95": 0.825,
+                "p99": 4.244
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10008,
+              "started": 9666,
+              "completed": 9666,
+              "dropped": 342,
+              "lateArrivals": 342,
+              "errors": 0,
+              "offeredRateRps": 10008,
+              "completedRateRps": 9666,
+              "latencySampleCount": 9666,
+              "latencyMs": {
+                "p50": 0.425,
+                "p95": 1.373,
+                "p99": 4.834
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9966,
+              "started": 9966,
+              "completed": 9966,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9966,
+              "completedRateRps": 9966,
+              "latencySampleCount": 9966,
+              "latencyMs": {
+                "p50": 0.395,
+                "p95": 1.052,
+                "p99": 2.686
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5048,
+              "started": 4952,
+              "completed": 4952,
+              "dropped": 96,
+              "lateArrivals": 96,
+              "errors": 0,
+              "offeredRateRps": 5048,
+              "completedRateRps": 4952,
+              "latencySampleCount": 4952,
+              "latencyMs": {
+                "p50": 0.354,
+                "p95": 1.18,
+                "p99": 4.935
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 2969.45,
+          "rssBeforeMiB": 4.42,
+          "rssAfterMiB": 68.64
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147800675,
+          "elapsedMs": 0,
+          "cpuUserMs": 6.48,
+          "cpuSystemMs": 4.83,
+          "rssMiB": 4.94
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147801676,
+          "elapsedMs": 1001,
+          "cpuUserMs": 26.23,
+          "cpuSystemMs": 65.66,
+          "rssMiB": 6.59
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147802676,
+          "elapsedMs": 2001,
+          "cpuUserMs": 68.87,
+          "cpuSystemMs": 240.85,
+          "rssMiB": 8.08
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147803676,
+          "elapsedMs": 3001,
+          "cpuUserMs": 134.82,
+          "cpuSystemMs": 536.24,
+          "rssMiB": 7.19
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147804679,
+          "elapsedMs": 4004,
+          "cpuUserMs": 193.84,
+          "cpuSystemMs": 818.38,
+          "rssMiB": 6.83
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147805679,
+          "elapsedMs": 5004,
+          "cpuUserMs": 255.99,
+          "cpuSystemMs": 1091.16,
+          "rssMiB": 6.81
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147806679,
+          "elapsedMs": 6004,
+          "cpuUserMs": 298.84,
+          "cpuSystemMs": 1258.2,
+          "rssMiB": 6.48
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147806770,
+          "elapsedMs": 6095,
+          "cpuUserMs": 299.33,
+          "cpuSystemMs": 1258.78,
+          "rssMiB": 6.48
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 1,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 998,
+          "completed": 998,
+          "dropped": 2,
+          "lateArrivals": 2,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 38,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.625,
+              "p95": 1.352,
+              "p99": 3.27,
+              "max": 5.616
+            },
+            "schedulerWakeups": 824,
+            "schedulerWakeLatenessSampleCount": 824,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.106,
+              "p95": 0.39,
+              "p99": 1.952,
+              "max": 4.865
+            },
+            "maxBatchSize": 6,
+            "maxBatchIssueDurationMs": 2.825
+          },
+          "latencyMs": {
+            "p50": 0.333,
+            "p95": 2.861,
+            "p99": 29.074
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 39931,
+          "completed": 39931,
+          "dropped": 68,
+          "lateArrivals": 68,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 66,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.612,
+              "p95": 1.095,
+              "p99": 1.677,
+              "max": 23.631
+            },
+            "schedulerWakeups": 4313,
+            "schedulerWakeLatenessSampleCount": 4313,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.063,
+              "p95": 0.152,
+              "p99": 0.91,
+              "max": 22.799
+            },
+            "maxBatchSize": 48,
+            "maxBatchIssueDurationMs": 2.523
+          },
+          "latencyMs": {
+            "p50": 0.428,
+            "p95": 0.765,
+            "p99": 1.758
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4994,
+              "started": 4994,
+              "completed": 4994,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 4994,
+              "completedRateRps": 4994,
+              "latencySampleCount": 4994,
+              "latencyMs": {
+                "p50": 0.423,
+                "p95": 1.013,
+                "p99": 2.495
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9996,
+              "started": 9996,
+              "completed": 9996,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9996,
+              "completedRateRps": 9996,
+              "latencySampleCount": 9996,
+              "latencyMs": {
+                "p50": 0.414,
+                "p95": 0.66,
+                "p99": 1.105
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10005,
+              "started": 10005,
+              "completed": 10005,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 10005,
+              "completedRateRps": 10005,
+              "latencySampleCount": 10005,
+              "latencyMs": {
+                "p50": 0.429,
+                "p95": 0.75,
+                "p99": 1.434
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9980,
+              "started": 9980,
+              "completed": 9980,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9980,
+              "completedRateRps": 9980,
+              "latencySampleCount": 9980,
+              "latencyMs": {
+                "p50": 0.456,
+                "p95": 0.778,
+                "p99": 2.024
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5024,
+              "started": 4956,
+              "completed": 4956,
+              "dropped": 68,
+              "lateArrivals": 68,
+              "errors": 0,
+              "offeredRateRps": 5024,
+              "completedRateRps": 4956,
+              "latencySampleCount": 4956,
+              "latencyMs": {
+                "p50": 0.402,
+                "p95": 0.974,
+                "p99": 2.671
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 3001.53,
+          "rssBeforeMiB": 4.41,
+          "rssAfterMiB": 76.92
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147806843,
+          "elapsedMs": 0,
+          "cpuUserMs": 76.56,
+          "cpuSystemMs": 35.03,
+          "rssMiB": 31.14
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147807844,
+          "elapsedMs": 1001,
+          "cpuUserMs": 180.94,
+          "cpuSystemMs": 109.21,
+          "rssMiB": 35.06
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147808843,
+          "elapsedMs": 2000,
+          "cpuUserMs": 350.71,
+          "cpuSystemMs": 301.04,
+          "rssMiB": 31.42
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147809843,
+          "elapsedMs": 3000,
+          "cpuUserMs": 585.86,
+          "cpuSystemMs": 575.07,
+          "rssMiB": 33.38
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147810844,
+          "elapsedMs": 4001,
+          "cpuUserMs": 776.32,
+          "cpuSystemMs": 851.83,
+          "rssMiB": 33.41
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147811844,
+          "elapsedMs": 5001,
+          "cpuUserMs": 989.92,
+          "cpuSystemMs": 1156.77,
+          "rssMiB": 33.56
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147812844,
+          "elapsedMs": 6001,
+          "cpuUserMs": 1117.55,
+          "cpuSystemMs": 1333.58,
+          "rssMiB": 30.45
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147812951,
+          "elapsedMs": 6108,
+          "cpuUserMs": 1118.24,
+          "cpuSystemMs": 1334.19,
+          "rssMiB": 30.22
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 2,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 1000,
+          "completed": 1000,
+          "dropped": 0,
+          "lateArrivals": 0,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 30,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.588,
+              "p95": 1.186,
+              "p99": 2.2,
+              "max": 4.584
+            },
+            "schedulerWakeups": 841,
+            "schedulerWakeLatenessSampleCount": 841,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.106,
+              "p95": 0.264,
+              "p99": 1.465,
+              "max": 3.622
+            },
+            "maxBatchSize": 5,
+            "maxBatchIssueDurationMs": 1.399
+          },
+          "latencyMs": {
+            "p50": 0.276,
+            "p95": 2.26,
+            "p99": 23.151
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 39923,
+          "completed": 39923,
+          "dropped": 76,
+          "lateArrivals": 76,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 59,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.611,
+              "p95": 1.095,
+              "p99": 1.805,
+              "max": 21.86
+            },
+            "schedulerWakeups": 4558,
+            "schedulerWakeLatenessSampleCount": 4558,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.061,
+              "p95": 0.129,
+              "p99": 0.716,
+              "max": 21.116
+            },
+            "maxBatchSize": 45,
+            "maxBatchIssueDurationMs": 2.984
+          },
+          "latencyMs": {
+            "p50": 0.436,
+            "p95": 0.767,
+            "p99": 1.721
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4989,
+              "started": 4989,
+              "completed": 4989,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 4989,
+              "completedRateRps": 4989,
+              "latencySampleCount": 4989,
+              "latencyMs": {
+                "p50": 0.411,
+                "p95": 0.744,
+                "p99": 1.615
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10007,
+              "started": 10007,
+              "completed": 10007,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 10007,
+              "completedRateRps": 10007,
+              "latencySampleCount": 10007,
+              "latencyMs": {
+                "p50": 0.439,
+                "p95": 0.667,
+                "p99": 0.918
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9983,
+              "started": 9983,
+              "completed": 9983,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9983,
+              "completedRateRps": 9983,
+              "latencySampleCount": 9983,
+              "latencyMs": {
+                "p50": 0.458,
+                "p95": 0.777,
+                "p99": 1.591
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10015,
+              "started": 10015,
+              "completed": 10015,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 10015,
+              "completedRateRps": 10015,
+              "latencySampleCount": 10015,
+              "latencyMs": {
+                "p50": 0.446,
+                "p95": 0.918,
+                "p99": 2.257
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5005,
+              "started": 4929,
+              "completed": 4929,
+              "dropped": 76,
+              "lateArrivals": 76,
+              "errors": 0,
+              "offeredRateRps": 5005,
+              "completedRateRps": 4929,
+              "latencySampleCount": 4929,
+              "latencyMs": {
+                "p50": 0.403,
+                "p95": 0.796,
+                "p99": 3.537
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 3032.81,
+          "rssBeforeMiB": 4.41,
+          "rssAfterMiB": 76.44
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147813020,
+          "elapsedMs": 0,
+          "cpuUserMs": 77.05,
+          "cpuSystemMs": 31.71,
+          "rssMiB": 30.63
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147814020,
+          "elapsedMs": 1000,
+          "cpuUserMs": 172.27,
+          "cpuSystemMs": 99.22,
+          "rssMiB": 30.13
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147815020,
+          "elapsedMs": 2000,
+          "cpuUserMs": 328.26,
+          "cpuSystemMs": 274.09,
+          "rssMiB": 33.66
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147816020,
+          "elapsedMs": 3000,
+          "cpuUserMs": 575.71,
+          "cpuSystemMs": 560.81,
+          "rssMiB": 33.5
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147817020,
+          "elapsedMs": 4000,
+          "cpuUserMs": 778.18,
+          "cpuSystemMs": 862.43,
+          "rssMiB": 33.33
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147818021,
+          "elapsedMs": 5001,
+          "cpuUserMs": 981.41,
+          "cpuSystemMs": 1151.74,
+          "rssMiB": 32.36
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147819021,
+          "elapsedMs": 6001,
+          "cpuUserMs": 1111.3,
+          "cpuSystemMs": 1326.73,
+          "rssMiB": 30.74
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147819127,
+          "elapsedMs": 6107,
+          "cpuUserMs": 1112.88,
+          "cpuSystemMs": 1327.56,
+          "rssMiB": 30.05
+        }
+      ]
+    },
+    {
+      "mode": "raw-bun",
+      "sample": 2,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 1000,
+          "completed": 1000,
+          "dropped": 0,
+          "lateArrivals": 0,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 25,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.633,
+              "p95": 1.379,
+              "p99": 2.563,
+              "max": 4.619
+            },
+            "schedulerWakeups": 895,
+            "schedulerWakeLatenessSampleCount": 895,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.11,
+              "p95": 0.555,
+              "p99": 1.543,
+              "max": 4.021
+            },
+            "maxBatchSize": 5,
+            "maxBatchIssueDurationMs": 3.547
+          },
+          "latencyMs": {
+            "p50": 0.303,
+            "p95": 1.917,
+            "p99": 19.454
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 39908,
+          "completed": 39908,
+          "dropped": 91,
+          "lateArrivals": 91,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 92,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.641,
+              "p95": 1.147,
+              "p99": 2.217,
+              "max": 10.19
+            },
+            "schedulerWakeups": 4154,
+            "schedulerWakeLatenessSampleCount": 4154,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.078,
+              "p95": 0.261,
+              "p99": 1.077,
+              "max": 9.175
+            },
+            "maxBatchSize": 70,
+            "maxBatchIssueDurationMs": 3.488
+          },
+          "latencyMs": {
+            "p50": 0.423,
+            "p95": 1.175,
+            "p99": 2.85
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4990,
+              "started": 4990,
+              "completed": 4990,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 4990,
+              "completedRateRps": 4990,
+              "latencySampleCount": 4990,
+              "latencyMs": {
+                "p50": 0.416,
+                "p95": 1.444,
+                "p99": 2.452
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9998,
+              "started": 9998,
+              "completed": 9998,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9998,
+              "completedRateRps": 9998,
+              "latencySampleCount": 9998,
+              "latencyMs": {
+                "p50": 0.427,
+                "p95": 1.009,
+                "p99": 3.199
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9990,
+              "started": 9990,
+              "completed": 9990,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9990,
+              "completedRateRps": 9990,
+              "latencySampleCount": 9990,
+              "latencyMs": {
+                "p50": 0.427,
+                "p95": 1.325,
+                "p99": 3.256
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9963,
+              "started": 9963,
+              "completed": 9963,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9963,
+              "completedRateRps": 9963,
+              "latencySampleCount": 9963,
+              "latencyMs": {
+                "p50": 0.434,
+                "p95": 0.962,
+                "p99": 2.355
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5058,
+              "started": 4967,
+              "completed": 4967,
+              "dropped": 91,
+              "lateArrivals": 91,
+              "errors": 0,
+              "offeredRateRps": 5058,
+              "completedRateRps": 4967,
+              "latencySampleCount": 4967,
+              "latencyMs": {
+                "p50": 0.368,
+                "p95": 1.339,
+                "p99": 4.046
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 3209.08,
+          "rssBeforeMiB": 4.39,
+          "rssAfterMiB": 69.56
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147819141,
+          "elapsedMs": 0,
+          "cpuUserMs": 6.65,
+          "cpuSystemMs": 4.86,
+          "rssMiB": 4.94
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147820142,
+          "elapsedMs": 1001,
+          "cpuUserMs": 29.6,
+          "cpuSystemMs": 73.58,
+          "rssMiB": 6.63
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147821142,
+          "elapsedMs": 2001,
+          "cpuUserMs": 80.76,
+          "cpuSystemMs": 271.4,
+          "rssMiB": 7.59
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147822142,
+          "elapsedMs": 3001,
+          "cpuUserMs": 150.34,
+          "cpuSystemMs": 572.35,
+          "rssMiB": 8.23
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147823142,
+          "elapsedMs": 4001,
+          "cpuUserMs": 216.13,
+          "cpuSystemMs": 872.61,
+          "rssMiB": 7.83
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147824142,
+          "elapsedMs": 5001,
+          "cpuUserMs": 283.6,
+          "cpuSystemMs": 1181.16,
+          "rssMiB": 8.02
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147825146,
+          "elapsedMs": 6005,
+          "cpuUserMs": 328.24,
+          "cpuSystemMs": 1358.68,
+          "rssMiB": 6.81
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147825249,
+          "elapsedMs": 6108,
+          "cpuUserMs": 330.6,
+          "cpuSystemMs": 1360.45,
+          "rssMiB": 6.83
+        }
+      ]
+    },
+    {
+      "mode": "raw-bun",
+      "sample": 3,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 997,
+          "completed": 997,
+          "dropped": 3,
+          "lateArrivals": 3,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 25,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.599,
+              "p95": 1.12,
+              "p99": 2.644,
+              "max": 6.202
+            },
+            "schedulerWakeups": 847,
+            "schedulerWakeLatenessSampleCount": 847,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.111,
+              "p95": 0.153,
+              "p99": 1.619,
+              "max": 3.151
+            },
+            "maxBatchSize": 7,
+            "maxBatchIssueDurationMs": 5.478
+          },
+          "latencyMs": {
+            "p50": 0.237,
+            "p95": 1.277,
+            "p99": 19.516
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 38241,
+          "completed": 38241,
+          "dropped": 1758,
+          "lateArrivals": 1758,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 491,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.686,
+              "p95": 4.087,
+              "p99": 28.955,
+              "max": 69.827
+            },
+            "schedulerWakeups": 4089,
+            "schedulerWakeLatenessSampleCount": 4089,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.086,
+              "p95": 0.288,
+              "p99": 1.824,
+              "max": 68.74
+            },
+            "maxBatchSize": 665,
+            "maxBatchIssueDurationMs": 26.831
+          },
+          "latencyMs": {
+            "p50": 0.381,
+            "p95": 9.935,
+            "p99": 50.562
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4831,
+              "started": 4037,
+              "completed": 4037,
+              "dropped": 794,
+              "lateArrivals": 794,
+              "errors": 0,
+              "offeredRateRps": 4831,
+              "completedRateRps": 4037,
+              "latencySampleCount": 4037,
+              "latencyMs": {
+                "p50": 0.339,
+                "p95": 38.47,
+                "p99": 115.8
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10162,
+              "started": 9519,
+              "completed": 9519,
+              "dropped": 643,
+              "lateArrivals": 643,
+              "errors": 0,
+              "offeredRateRps": 10162,
+              "completedRateRps": 9519,
+              "latencySampleCount": 9519,
+              "latencyMs": {
+                "p50": 0.408,
+                "p95": 4.915,
+                "p99": 43.658
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9999,
+              "started": 9734,
+              "completed": 9734,
+              "dropped": 265,
+              "lateArrivals": 265,
+              "errors": 0,
+              "offeredRateRps": 9999,
+              "completedRateRps": 9734,
+              "latencySampleCount": 9734,
+              "latencyMs": {
+                "p50": 0.411,
+                "p95": 32.188,
+                "p99": 74.299
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10004,
+              "started": 9949,
+              "completed": 9949,
+              "dropped": 55,
+              "lateArrivals": 55,
+              "errors": 0,
+              "offeredRateRps": 10004,
+              "completedRateRps": 9949,
+              "latencySampleCount": 9949,
+              "latencyMs": {
+                "p50": 0.361,
+                "p95": 0.631,
+                "p99": 1.41
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5003,
+              "started": 5002,
+              "completed": 5002,
+              "dropped": 1,
+              "lateArrivals": 1,
+              "errors": 0,
+              "offeredRateRps": 5003,
+              "completedRateRps": 5002,
+              "latencySampleCount": 5002,
+              "latencyMs": {
+                "p50": 0.367,
+                "p95": 1.102,
+                "p99": 2.633
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 2665.26,
+          "rssBeforeMiB": 4.48,
+          "rssAfterMiB": 64.7
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147825262,
+          "elapsedMs": 1,
+          "cpuUserMs": 6.51,
+          "cpuSystemMs": 4.77,
+          "rssMiB": 5.02
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147826262,
+          "elapsedMs": 1001,
+          "cpuUserMs": 22.38,
+          "cpuSystemMs": 53.14,
+          "rssMiB": 6.64
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147827328,
+          "elapsedMs": 2067,
+          "cpuUserMs": 58.8,
+          "cpuSystemMs": 191.81,
+          "rssMiB": 7.16
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147828328,
+          "elapsedMs": 3067,
+          "cpuUserMs": 115.45,
+          "cpuSystemMs": 441.72,
+          "rssMiB": 8.36
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147829328,
+          "elapsedMs": 4067,
+          "cpuUserMs": 173.05,
+          "cpuSystemMs": 694.82,
+          "rssMiB": 11.14
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147830328,
+          "elapsedMs": 5067,
+          "cpuUserMs": 225.9,
+          "cpuSystemMs": 930.92,
+          "rssMiB": 7.22
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147831328,
+          "elapsedMs": 6067,
+          "cpuUserMs": 270.17,
+          "cpuSystemMs": 1095.46,
+          "rssMiB": 6.3
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147831396,
+          "elapsedMs": 6135,
+          "cpuUserMs": 270.95,
+          "cpuSystemMs": 1096.51,
+          "rssMiB": 6.3
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 3,
+      "load": {
+        "warmup": {
+          "phase": "warmup",
+          "durationMs": 1000,
+          "offered": 1000,
+          "started": 967,
+          "completed": 967,
+          "dropped": 33,
+          "lateArrivals": 33,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 24,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 1000,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 1000,
+            "scheduleLatenessMs": {
+              "p50": 0.638,
+              "p95": 2.329,
+              "p99": 11.734,
+              "max": 16.734
+            },
+            "schedulerWakeups": 802,
+            "schedulerWakeLatenessSampleCount": 802,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.107,
+              "p95": 0.417,
+              "p99": 1.709,
+              "max": 15.749
+            },
+            "maxBatchSize": 17,
+            "maxBatchIssueDurationMs": 7.231
+          },
+          "latencyMs": {
+            "p50": 0.294,
+            "p95": 3.227,
+            "p99": 20.305
+          }
+        },
+        "measured": {
+          "phase": "measured",
+          "durationMs": 5000,
+          "offered": 39999,
+          "started": 39935,
+          "completed": 39935,
+          "dropped": 64,
+          "lateArrivals": 64,
+          "errors": 0,
+          "timedOutOrUnfinished": 0,
+          "maxObservedInFlight": 76,
+          "schedulerTiming": {
+            "attemptedDueArrivals": 39999,
+            "deadlineToleranceMs": 5,
+            "scheduleLatenessSampleCount": 39999,
+            "scheduleLatenessMs": {
+              "p50": 0.611,
+              "p95": 1.096,
+              "p99": 1.676,
+              "max": 10.577
+            },
+            "schedulerWakeups": 4376,
+            "schedulerWakeLatenessSampleCount": 4376,
+            "schedulerWakeLatenessMs": {
+              "p50": 0.064,
+              "p95": 0.151,
+              "p99": 0.975,
+              "max": 12.301
+            },
+            "maxBatchSize": 44,
+            "maxBatchIssueDurationMs": 3.587
+          },
+          "latencyMs": {
+            "p50": 0.425,
+            "p95": 0.747,
+            "p99": 1.892
+          },
+          "windows": [
+            {
+              "index": 1,
+              "startOffsetMs": 0,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 0,
+              "targetRateAtEndRps": 10000,
+              "offered": 4996,
+              "started": 4972,
+              "completed": 4972,
+              "dropped": 24,
+              "lateArrivals": 24,
+              "errors": 0,
+              "offeredRateRps": 4996,
+              "completedRateRps": 4972,
+              "latencySampleCount": 4972,
+              "latencyMs": {
+                "p50": 0.425,
+                "p95": 1.551,
+                "p99": 6.712
+              }
+            },
+            {
+              "index": 2,
+              "startOffsetMs": 1000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9992,
+              "started": 9992,
+              "completed": 9992,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9992,
+              "completedRateRps": 9992,
+              "latencySampleCount": 9992,
+              "latencyMs": {
+                "p50": 0.385,
+                "p95": 0.607,
+                "p99": 0.9
+              }
+            },
+            {
+              "index": 3,
+              "startOffsetMs": 2000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 9998,
+              "started": 9998,
+              "completed": 9998,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 9998,
+              "completedRateRps": 9998,
+              "latencySampleCount": 9998,
+              "latencyMs": {
+                "p50": 0.432,
+                "p95": 0.673,
+                "p99": 1.133
+              }
+            },
+            {
+              "index": 4,
+              "startOffsetMs": 3000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 10000,
+              "offered": 10009,
+              "started": 10009,
+              "completed": 10009,
+              "dropped": 0,
+              "lateArrivals": 0,
+              "errors": 0,
+              "offeredRateRps": 10009,
+              "completedRateRps": 10009,
+              "latencySampleCount": 10009,
+              "latencyMs": {
+                "p50": 0.467,
+                "p95": 0.769,
+                "p99": 1.714
+              }
+            },
+            {
+              "index": 5,
+              "startOffsetMs": 4000,
+              "durationMs": 1000,
+              "targetRateAtStartRps": 10000,
+              "targetRateAtEndRps": 0,
+              "offered": 5004,
+              "started": 4964,
+              "completed": 4964,
+              "dropped": 40,
+              "lateArrivals": 40,
+              "errors": 0,
+              "offeredRateRps": 5004,
+              "completedRateRps": 4964,
+              "latencySampleCount": 4964,
+              "latencyMs": {
+                "p50": 0.401,
+                "p95": 0.952,
+                "p99": 2.098
+              }
+            }
+          ]
+        },
+        "generatorResources": {
+          "cpuMs": 2975.32,
+          "rssBeforeMiB": 4.42,
+          "rssAfterMiB": 80.78
+        }
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147831471,
+          "elapsedMs": 0,
+          "cpuUserMs": 76.35,
+          "cpuSystemMs": 37.81,
+          "rssMiB": 30.92
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147832471,
+          "elapsedMs": 1000,
+          "cpuUserMs": 174.3,
+          "cpuSystemMs": 97.69,
+          "rssMiB": 29.09
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147833471,
+          "elapsedMs": 2000,
+          "cpuUserMs": 342.99,
+          "cpuSystemMs": 282.96,
+          "rssMiB": 32.42
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147834471,
+          "elapsedMs": 3000,
+          "cpuUserMs": 560.01,
+          "cpuSystemMs": 528.04,
+          "rssMiB": 34.89
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147835471,
+          "elapsedMs": 4000,
+          "cpuUserMs": 753.13,
+          "cpuSystemMs": 810.73,
+          "rssMiB": 33.44
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147836471,
+          "elapsedMs": 5000,
+          "cpuUserMs": 961.05,
+          "cpuSystemMs": 1109.62,
+          "rssMiB": 33.48
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147837476,
+          "elapsedMs": 6005,
+          "cpuUserMs": 1092.94,
+          "cpuSystemMs": 1287.95,
+          "rssMiB": 30.48
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796147837574,
+          "elapsedMs": 6103,
+          "cpuUserMs": 1094.01,
+          "cpuSystemMs": 1288.65,
+          "rssMiB": 30.02
+        }
+      ]
+    }
+  ]
+}

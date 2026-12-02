@@ -1,0 +1,853 @@
+{
+  "metadata": {
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "config": {
+      "warmupMs": 5000,
+      "durationMs": 30000,
+      "concurrency": 8,
+      "samples": 3,
+      "windowMs": 10000,
+      "serverTelemetryMs": 5000,
+      "requestTimeoutMs": 10000,
+      "maxLatencySamplesPerWindow": 50000,
+      "connectionPolicy": "Connection: close"
+    },
+    "notes": [
+      "Each server and load generator runs in its own child process; process CPU/RSS telemetry is server-only.",
+      "Requests are identical GET /plain calls expecting status 200 and body ok. Short-lived fetch requests send Connection: close to disable connection reuse; this reproducibility profile is not production-representative.",
+      "Latency percentiles use a bounded reservoir per time window; latencySampleCount reports the number of observations before reservoir sampling.",
+      "RSS values are sampled points, not a proof of a memory bound or absence of leaks."
+    ],
+    "sourceManifestPath": "r06-05-no-reuse-source-manifest.json",
+    "sourceManifestSha256": "50cc539a5f291d2cbc6c5d6e0e818596101ec8318606f9c1d20887a0042a8b20",
+    "sourceTreeSha256": "577a31570229b7561b4860a131fef316417eef7e4e5adfcd1081a6f3c457766f"
+  },
+  "results": [
+    {
+      "mode": "raw-bun",
+      "sample": 1,
+      "startupMs": 0.389,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 15428,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135167404,
+        "measuredEndEpochMs": 1796135197408,
+        "measuredDurationMs": 30004,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 31239,
+            "completed": 31239,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3123.9,
+            "latencySampleCount": 31239,
+            "latencyMs": {
+              "p50": 2.301,
+              "p95": 4.411,
+              "p99": 6.779
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 32414,
+            "completed": 32414,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3241.4,
+            "latencySampleCount": 32414,
+            "latencyMs": {
+              "p50": 2.255,
+              "p95": 4.232,
+              "p99": 5.498
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 30688,
+            "completed": 30688,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3068.8,
+            "latencySampleCount": 30688,
+            "latencyMs": {
+              "p50": 2.34,
+              "p95": 4.712,
+              "p99": 6.628
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135162392,
+          "elapsedMs": 1,
+          "cpuUserMs": 5.71,
+          "cpuSystemMs": 4.37,
+          "rssMiB": 4.97
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135167392,
+          "elapsedMs": 5001,
+          "cpuUserMs": 213.52,
+          "cpuSystemMs": 733.57,
+          "rssMiB": 6.28
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135172392,
+          "elapsedMs": 10001,
+          "cpuUserMs": 432.45,
+          "cpuSystemMs": 1455.42,
+          "rssMiB": 6.55
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135177392,
+          "elapsedMs": 15001,
+          "cpuUserMs": 647.34,
+          "cpuSystemMs": 2218.81,
+          "rssMiB": 6.14
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135182392,
+          "elapsedMs": 20001,
+          "cpuUserMs": 850.88,
+          "cpuSystemMs": 2938.42,
+          "rssMiB": 6.02
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135187392,
+          "elapsedMs": 25001,
+          "cpuUserMs": 1071.02,
+          "cpuSystemMs": 3714.22,
+          "rssMiB": 6.03
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135192392,
+          "elapsedMs": 30001,
+          "cpuUserMs": 1264.77,
+          "cpuSystemMs": 4382.84,
+          "rssMiB": 6.22
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135197392,
+          "elapsedMs": 35001,
+          "cpuUserMs": 1475.15,
+          "cpuSystemMs": 5121.76,
+          "rssMiB": 5.88
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135197460,
+          "elapsedMs": 35069,
+          "cpuUserMs": 1476.2,
+          "cpuSystemMs": 5123.98,
+          "rssMiB": 5.88
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 1,
+      "startupMs": 52.725,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 17730,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135202540,
+        "measuredEndEpochMs": 1796135232543,
+        "measuredDurationMs": 30003,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 29527,
+            "completed": 29527,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 2952.7,
+            "latencySampleCount": 29527,
+            "latencyMs": {
+              "p50": 2.471,
+              "p95": 4.779,
+              "p99": 7.299
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 32686,
+            "completed": 32686,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3268.6,
+            "latencySampleCount": 32686,
+            "latencyMs": {
+              "p50": 2.22,
+              "p95": 4.118,
+              "p99": 6.793
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 29743,
+            "completed": 29743,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 2974.3,
+            "latencySampleCount": 29743,
+            "latencyMs": {
+              "p50": 2.457,
+              "p95": 4.657,
+              "p99": 6.234
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135197526,
+          "elapsedMs": 0,
+          "cpuUserMs": 65.32,
+          "cpuSystemMs": 37.48,
+          "rssMiB": 31.02
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135202526,
+          "elapsedMs": 5000,
+          "cpuUserMs": 644.02,
+          "cpuSystemMs": 869.43,
+          "rssMiB": 30.94
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135207526,
+          "elapsedMs": 10000,
+          "cpuUserMs": 1116.31,
+          "cpuSystemMs": 1642.01,
+          "rssMiB": 31.3
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135212526,
+          "elapsedMs": 15000,
+          "cpuUserMs": 1567.85,
+          "cpuSystemMs": 2308.8,
+          "rssMiB": 31.78
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135217526,
+          "elapsedMs": 20000,
+          "cpuUserMs": 2067.71,
+          "cpuSystemMs": 3065.51,
+          "rssMiB": 30.08
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135222526,
+          "elapsedMs": 25000,
+          "cpuUserMs": 2568.9,
+          "cpuSystemMs": 3878.53,
+          "rssMiB": 29.86
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135227526,
+          "elapsedMs": 30000,
+          "cpuUserMs": 3019.19,
+          "cpuSystemMs": 4596.06,
+          "rssMiB": 29.58
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135232527,
+          "elapsedMs": 35001,
+          "cpuUserMs": 3546.72,
+          "cpuSystemMs": 5370.52,
+          "rssMiB": 29.47
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135232599,
+          "elapsedMs": 35073,
+          "cpuUserMs": 3549.72,
+          "cpuSystemMs": 5374.28,
+          "rssMiB": 29.47
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 2,
+      "startupMs": 66.589,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 15554,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135237699,
+        "measuredEndEpochMs": 1796135267703,
+        "measuredDurationMs": 30004,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 33845,
+            "completed": 33845,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3384.5,
+            "latencySampleCount": 33845,
+            "latencyMs": {
+              "p50": 2.197,
+              "p95": 3.839,
+              "p99": 4.625
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 34515,
+            "completed": 34515,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3451.5,
+            "latencySampleCount": 34515,
+            "latencyMs": {
+              "p50": 2.179,
+              "p95": 3.707,
+              "p99": 4.391
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 32175,
+            "completed": 32175,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3217.5,
+            "latencySampleCount": 32175,
+            "latencyMs": {
+              "p50": 2.237,
+              "p95": 4.121,
+              "p99": 5.866
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135232685,
+          "elapsedMs": 0,
+          "cpuUserMs": 72.44,
+          "cpuSystemMs": 48.88,
+          "rssMiB": 30.39
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135237685,
+          "elapsedMs": 5000,
+          "cpuUserMs": 638.23,
+          "cpuSystemMs": 812.63,
+          "rssMiB": 30.27
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135242685,
+          "elapsedMs": 10000,
+          "cpuUserMs": 1113.19,
+          "cpuSystemMs": 1589.48,
+          "rssMiB": 30.67
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135247685,
+          "elapsedMs": 15000,
+          "cpuUserMs": 1610.94,
+          "cpuSystemMs": 2396.15,
+          "rssMiB": 29.38
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135252685,
+          "elapsedMs": 20000,
+          "cpuUserMs": 2101.32,
+          "cpuSystemMs": 3190.93,
+          "rssMiB": 28.89
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135257685,
+          "elapsedMs": 25000,
+          "cpuUserMs": 2595.14,
+          "cpuSystemMs": 3990.69,
+          "rssMiB": 28.91
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135262685,
+          "elapsedMs": 30000,
+          "cpuUserMs": 3078.69,
+          "cpuSystemMs": 4770.06,
+          "rssMiB": 28.91
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135267685,
+          "elapsedMs": 35000,
+          "cpuUserMs": 3546.43,
+          "cpuSystemMs": 5512.61,
+          "rssMiB": 28.77
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135267768,
+          "elapsedMs": 35083,
+          "cpuUserMs": 3548.14,
+          "cpuSystemMs": 5514.79,
+          "rssMiB": 28.77
+        }
+      ]
+    },
+    {
+      "mode": "raw-bun",
+      "sample": 2,
+      "startupMs": 0.49,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 16572,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135272797,
+        "measuredEndEpochMs": 1796135302797,
+        "measuredDurationMs": 30000,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 31180,
+            "completed": 31180,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3118,
+            "latencySampleCount": 31180,
+            "latencyMs": {
+              "p50": 2.278,
+              "p95": 4.594,
+              "p99": 6.355
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 33879,
+            "completed": 33879,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3387.9,
+            "latencySampleCount": 33879,
+            "latencyMs": {
+              "p50": 2.215,
+              "p95": 3.872,
+              "p99": 4.528
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 31859,
+            "completed": 31859,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3185.9,
+            "latencySampleCount": 31859,
+            "latencyMs": {
+              "p50": 2.302,
+              "p95": 4.174,
+              "p99": 5.628
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135267784,
+          "elapsedMs": 0,
+          "cpuUserMs": 5.75,
+          "cpuSystemMs": 5.82,
+          "rssMiB": 5.02
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135272785,
+          "elapsedMs": 5001,
+          "cpuUserMs": 211.68,
+          "cpuSystemMs": 750.66,
+          "rssMiB": 6.22
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135277785,
+          "elapsedMs": 10001,
+          "cpuUserMs": 406.91,
+          "cpuSystemMs": 1448.44,
+          "rssMiB": 6.08
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135282785,
+          "elapsedMs": 15001,
+          "cpuUserMs": 604.03,
+          "cpuSystemMs": 2159.68,
+          "rssMiB": 5.88
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135287785,
+          "elapsedMs": 20001,
+          "cpuUserMs": 813.89,
+          "cpuSystemMs": 2909.35,
+          "rssMiB": 5.81
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135292785,
+          "elapsedMs": 25001,
+          "cpuUserMs": 1024.32,
+          "cpuSystemMs": 3657.9,
+          "rssMiB": 5.81
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135297785,
+          "elapsedMs": 30001,
+          "cpuUserMs": 1234.85,
+          "cpuSystemMs": 4406.5,
+          "rssMiB": 5.84
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135302785,
+          "elapsedMs": 35001,
+          "cpuUserMs": 1429.87,
+          "cpuSystemMs": 5093.54,
+          "rssMiB": 6.13
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135302850,
+          "elapsedMs": 35066,
+          "cpuUserMs": 1431.36,
+          "cpuSystemMs": 5097.91,
+          "rssMiB": 6.03
+        }
+      ]
+    },
+    {
+      "mode": "raw-bun",
+      "sample": 3,
+      "startupMs": 0.529,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 15053,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135307876,
+        "measuredEndEpochMs": 1796135337878,
+        "measuredDurationMs": 30002,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 31433,
+            "completed": 31433,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3143.3,
+            "latencySampleCount": 31433,
+            "latencyMs": {
+              "p50": 2.221,
+              "p95": 4.348,
+              "p99": 6.641
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 34310,
+            "completed": 34310,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3431,
+            "latencySampleCount": 34310,
+            "latencyMs": {
+              "p50": 2.174,
+              "p95": 3.739,
+              "p99": 4.931
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 31837,
+            "completed": 31837,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3183.7,
+            "latencySampleCount": 31837,
+            "latencyMs": {
+              "p50": 2.213,
+              "p95": 4.197,
+              "p99": 5.888
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135302866,
+          "elapsedMs": 1,
+          "cpuUserMs": 5.76,
+          "cpuSystemMs": 6.1,
+          "rssMiB": 5.03
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135307866,
+          "elapsedMs": 5001,
+          "cpuUserMs": 201.73,
+          "cpuSystemMs": 697.38,
+          "rssMiB": 6.34
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135312866,
+          "elapsedMs": 10001,
+          "cpuUserMs": 411.28,
+          "cpuSystemMs": 1452.81,
+          "rssMiB": 6.56
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135317866,
+          "elapsedMs": 15001,
+          "cpuUserMs": 606.72,
+          "cpuSystemMs": 2135.3,
+          "rssMiB": 7.83
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135322866,
+          "elapsedMs": 20001,
+          "cpuUserMs": 820.41,
+          "cpuSystemMs": 2900.41,
+          "rssMiB": 6.36
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135327866,
+          "elapsedMs": 25001,
+          "cpuUserMs": 1028.1,
+          "cpuSystemMs": 3657.33,
+          "rssMiB": 6.14
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135332867,
+          "elapsedMs": 30002,
+          "cpuUserMs": 1222.43,
+          "cpuSystemMs": 4347.41,
+          "rssMiB": 7.42
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135337867,
+          "elapsedMs": 35002,
+          "cpuUserMs": 1430.57,
+          "cpuSystemMs": 5092.32,
+          "rssMiB": 6.11
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135337930,
+          "elapsedMs": 35065,
+          "cpuUserMs": 1431.21,
+          "cpuSystemMs": 5094.2,
+          "rssMiB": 6.11
+        }
+      ]
+    },
+    {
+      "mode": "rossa",
+      "sample": 3,
+      "startupMs": 54.836,
+      "load": {
+        "type": "load-result",
+        "warmupMs": 5000,
+        "warmup": {
+          "attempts": 17048,
+          "errors": 0
+        },
+        "measuredStartEpochMs": 1796135343010,
+        "measuredEndEpochMs": 1796135373014,
+        "measuredDurationMs": 30004,
+        "windows": [
+          {
+            "index": 1,
+            "durationMs": 10000,
+            "attempts": 32485,
+            "completed": 32485,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3248.5,
+            "latencySampleCount": 32485,
+            "latencyMs": {
+              "p50": 2.218,
+              "p95": 4.046,
+              "p99": 5.579
+            }
+          },
+          {
+            "index": 2,
+            "durationMs": 10000,
+            "attempts": 30764,
+            "completed": 30764,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3076.4,
+            "latencySampleCount": 30764,
+            "latencyMs": {
+              "p50": 2.336,
+              "p95": 4.275,
+              "p99": 6.82
+            }
+          },
+          {
+            "index": 3,
+            "durationMs": 10000,
+            "attempts": 31274,
+            "completed": 31274,
+            "errors": 0,
+            "errorRate": 0,
+            "requestsPerSecond": 3127.4,
+            "latencySampleCount": 31274,
+            "latencyMs": {
+              "p50": 2.207,
+              "p95": 4.458,
+              "p99": 7.323
+            }
+          }
+        ]
+      },
+      "serverTelemetry": [
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135337999,
+          "elapsedMs": 0,
+          "cpuUserMs": 64.64,
+          "cpuSystemMs": 35.73,
+          "rssMiB": 32.31
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135342999,
+          "elapsedMs": 5000,
+          "cpuUserMs": 646.37,
+          "cpuSystemMs": 862.99,
+          "rssMiB": 32.61
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135347999,
+          "elapsedMs": 10000,
+          "cpuUserMs": 1134.92,
+          "cpuSystemMs": 1648.21,
+          "rssMiB": 33.7
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135352999,
+          "elapsedMs": 15000,
+          "cpuUserMs": 1624.21,
+          "cpuSystemMs": 2422.13,
+          "rssMiB": 30.25
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135357999,
+          "elapsedMs": 20000,
+          "cpuUserMs": 2116.91,
+          "cpuSystemMs": 3212.52,
+          "rssMiB": 30.11
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135362999,
+          "elapsedMs": 25000,
+          "cpuUserMs": 2571.27,
+          "cpuSystemMs": 3898.59,
+          "rssMiB": 29.39
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135367999,
+          "elapsedMs": 30000,
+          "cpuUserMs": 3051.54,
+          "cpuSystemMs": 4665.17,
+          "rssMiB": 30.69
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135372999,
+          "elapsedMs": 35000,
+          "cpuUserMs": 3518.32,
+          "cpuSystemMs": 5416.12,
+          "rssMiB": 29
+        },
+        {
+          "type": "telemetry",
+          "timestampMs": 1796135373064,
+          "elapsedMs": 35065,
+          "cpuUserMs": 3520.24,
+          "cpuSystemMs": 5418.17,
+          "rssMiB": 28.98
+        }
+      ]
+    }
+  ]
+}

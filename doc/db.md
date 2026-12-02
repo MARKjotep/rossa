@@ -6,8 +6,11 @@ SQL client. SQLite works without an additional driver dependency.
 ## SQLite setup
 
 `createSqliteDatabase()` opens Bun SQL on a SQLite file, creates missing parent
-directories, and applies safe defaults (WAL journal, `NORMAL` durability,
-foreign keys on, 5 s busy timeout):
+directories, and applies these defaults: WAL journal for file-backed databases,
+`NORMAL` synchronous mode, foreign keys on, a 5 s busy timeout, and a per-
+connection page cache budget of about 31.25 MiB (`cache_size = -32000`). It
+leaves SQLite's temporary-store setting unchanged. In-memory databases remain
+in SQLite's `memory` journal mode.
 
 ```ts
 import { createSqliteDatabase } from "rossa";
@@ -19,20 +22,44 @@ await close();
 ```
 
 For a connection you already own, `configureSqlite(db)` applies the same
-PRAGMAs and returns the effective settings. `NORMAL` synchronous is safe from
-corruption with WAL but can lose recent commits on power loss; choose
-`{ synchronous: "FULL" }` when that tradeoff is unacceptable. SQLite's `EXTRA`
-mode is also supported and is equivalent to `FULL` in WAL mode.
+PRAGMAs and returns the effective settings. With WAL, `NORMAL` synchronous is
+safe from corruption but can lose recent commits on power loss. Choose
+`{ synchronous: "FULL" }` for stronger commit durability; `EXTRA` is also
+supported and is equivalent to `FULL` in WAL mode. `OFF` is supported by the
+configuration API but is unsafe for production data. A local comparison used
+three 500-cycle sequential CRUD samples per mode, with 100 warm-up cycles, one
+Bun 1.4.5 connection and a fresh WAL file per sample. All six samples had zero
+errors. Median throughput was 8,111.63 cycles/s for NORMAL and 4,200.21
+cycles/s for FULL; median cycle p95 was 0.133 ms and 0.264 ms respectively.
+This short same-machine profile supports the documented throughput/durability
+trade-off for that workload. It does not measure crash recovery, concurrent
+production load or another filesystem, and does not make NORMAL universally
+appropriate. Keep FULL when the application's power-loss durability
+requirement outweighs this local throughput result.
 `sqliteWalCheckpoint(db)` flushes the WAL back into the main file and returns
 `busy`, `log`, and `checkpointed` page counts. Its default `PASSIVE` mode makes
-best-effort progress; a long-running reader can prevent a `FULL`, `RESTART`, or
-`TRUNCATE` checkpoint from completing. `sqliteIntegrityCheck(db)` reports
-corruption details.
+best-effort progress without waiting for readers or writers. A long-running
+reader can prevent a `FULL`, `RESTART`, or `TRUNCATE` checkpoint from
+completing; inspect the returned counts because a requested checkpoint may be
+partial or busy. The focused test observes a blocked `TRUNCATE` checkpoint
+while a reader holds a snapshot, then a completed checkpoint after that
+reader commits. `sqliteIntegrityCheck(db)` reports corruption details.
 
 WAL allows readers to continue while a writer commits, but SQLite still permits
 only one writer at a time. Set `busyTimeoutMs` to control how long a connection
 waits on a lock. Keep WAL databases on a filesystem local to one host; WAL does
 not support access over a network filesystem.
+
+The library does not provide a database backup or restore helper. While WAL
+connections are active, committed pages may still be in the `-wal` sidecar, so
+do not make a backup by copying only the main `.db` file. For online backups,
+use SQLite's [Online Backup API](https://www.sqlite.org/backup.html) or a
+completed [`VACUUM INTO`](https://www.sqlite.org/lang_vacuum.html) snapshot. The
+focused test opens one `VACUUM INTO` output and checks its integrity and rows;
+it is not a tested operational recovery plan. An interrupted snapshot may leave
+an incomplete output. Applications own the restore procedure and must run a
+restore drill in their deployment environment, including any required schema
+or migration compatibility checks.
 
 `DbRepository<T>` contains shared CRUD and transaction behavior. A
 `DbDialectAdapter` supplies database-specific column types, DDL, upsert,
@@ -107,6 +134,56 @@ schema column and the direction is `"asc"` (default) or `"desc"`; both are
 validated against the schema, and `limit` must be a positive safe integer. The
 `FindManyOptions<T>` type is exported.
 
+## Result types and runtime mapping
+
+`DbRepository<T>` gives TypeScript callers a compile-time row shape; it does not
+validate or coerce rows returned by the database. Values follow Bun SQL and the
+selected backend's runtime representation. For SQLite, the focused
+`test/DB/sqlite-operations.test.ts` assertions observe booleans as numeric
+`0`/`1`, JSON columns as text, and timestamps as strings. Those values are not
+automatically converted to JavaScript booleans, objects, or `Date` instances.
+
+Choose a TypeScript row type that reflects the raw driver values, or map and
+validate rows in application code before treating them as domain objects. A
+generic type argument alone is not runtime validation. PostgreSQL, MySQL, and
+MariaDB row-value mappings have not been qualified here; schema-rendering tests
+do not establish their runtime representations.
+
+## Transactions
+
+`DbRepository.transaction()` uses Bun SQL's `begin()` and passes the callback a
+repository scoped to that transaction, along with the Bun SQL transaction
+object. When the callback resolves, the transaction commits. If it throws or
+rejects, Bun rolls the transaction back and the error propagates through the
+repository's database error handling.
+
+Do not nest `transaction()` on the scoped repository: that calls `begin()`
+inside an active transaction and Bun rejects it. The repository does not wrap
+nested transactions in savepoints. For an explicit nested rollback scope, use
+Bun SQL's `tx.savepoint(async (savepoint) => ...)` and create a scoped
+repository with `repo.withContext(savepoint)`. The SQLite qualification test
+verifies that a failed savepoint rolls back its writes while the outer
+transaction can still commit.
+
+SQLite permits only one writer at a time. A competing write can wait up to the
+connection's configured `busyTimeoutMs` (5 seconds by default) and then fail
+with a database error; the enclosing failed transaction rolls back. No
+automatic retry is performed. A transaction callback may perform external
+side effects, so retrying it generically could duplicate work. Only application
+code that knows an operation is idempotent should apply a bounded retry policy.
+
+`createSqliteDatabase()` returns the Bun SQL client and an explicit `close()`
+handle; the application owns its lifetime and should close it during shutdown.
+`DbRepository` borrows that client and does not create or own a separate
+connection pool. Pooling behavior beyond the SQLite helper is delegated to the
+selected Bun SQL client and has not been separately qualified here. These
+transaction, savepoint, and contention claims are runtime-qualified for Bun's
+SQLite backend by
+`test/DB/sqlite-qualification.test.ts` and
+`test/DB/sqlite-transaction-concurrency.test.ts`. Other adapters have no
+database-server transaction integration evidence, so their runtime behavior
+is not established here.
+
 ## Indexes and auto-increment
 
 `DbSchema` takes an optional fourth `{ indices }` argument. Indexes are emitted
@@ -163,6 +240,32 @@ await users.syncColumns();
 // await users.syncColumns(true); // Also drop columns missing from the schema.
 ```
 
+This is a limited column synchronizer, not a migration runner: it does not keep
+schema versions, compare existing column types or constraints for compatibility,
+or provide rollback. SQLite tests cover adding a nullable column while
+preserving rows, opt-in column drops, and rejection of adding primary-key or
+unique columns through this path.
+
+For application-owned migrations, keep ordered, versioned migration steps and
+record the applied schema version. Before applying them, compare the database
+version and required tables/columns/indexes with the version expected by the
+application; stop startup on a newer or incompatible schema. Apply one reviewed
+step at a time, use a transaction where the engine supports the required DDL,
+and verify the resulting schema before marking the version complete. Keep
+destructive changes explicit and separate; never enable `syncColumns(true)` as
+a silent deployment default.
+
+Before destructive SQLite changes, create a separate snapshot with SQLite's
+[Online Backup API](https://www.sqlite.org/backup.html) or a completed
+[`VACUUM INTO`](https://www.sqlite.org/lang_vacuum.html) operation. Do not copy
+only the main `.db` file while WAL connections are active. Open the snapshot and
+check its integrity before relying on it. A restore drill should stop all
+application connections, restore into a separate target location, verify the
+schema and data, and only then point the application at it. Rossa does not
+provide a migration or backup helper. Its focused test verifies one
+`VACUUM INTO` snapshot and reopen path, not an operational migration or restore
+drill.
+
 Create an equivalent schema with `postgresDialect`, `mysqlDialect`, or
 `mariadbDialect` for PostgreSQL, MySQL, or MariaDB. `getDialect("mysql")` and
 `getDialect("mariadb")` are also available. Bun's `mysql2://` URL is compatible
@@ -170,3 +273,23 @@ with `mysqlDialect`. The schema uses logical types (`t.int()`, `t.json()`,
 `t.timestamp()`, and others); the selected adapter maps them to the database's
 native column types. See the [dialect guide](../src/db/dialects/README.md) for MySQL
 write behavior and current limitations.
+
+## Engine support and evidence
+
+The database API uses Bun's `SQL` client. Rossa exports adapters for the four
+backends Bun SQL supports, but adapter availability and generated-SQL checks do
+not qualify an engine for production use. Current repository evidence is:
+
+| Backend | Rossa adapter and Bun SQL integration | Evidence and support limit |
+| --- | --- | --- |
+| SQLite | `sqliteDialect`; `createSqliteDatabase()` configures Bun SQL for a SQLite file. | Runtime-tested, including file-backed persistence, WAL settings, CRUD, transactions, contention, and reopen behavior. See `bun test test/DB` and `test/DB/sqlite-qualification.test.ts`. Qualification is limited to the Bun/runtime environments recorded in the [deployment support matrix](production-support.md). |
+| PostgreSQL | `postgresDialect`; pass a Bun `SQL` client connected to PostgreSQL. | Registered in `src/db/dialects/registry.ts`; schema/index SQL rendering is asserted in `test/DB/schema-indexes.test.ts`. No PostgreSQL server integration run is recorded. Runtime and production support are unverified. |
+| MySQL | `mysqlDialect`; Bun SQL's `mysql2://` connection URL uses this adapter. | Registered in `src/db/dialects/registry.ts`; schema/index SQL rendering is asserted in `test/DB/schema-indexes.test.ts`. No MySQL server integration run is recorded. Runtime and production support are unverified. |
+| MariaDB | `mariadbDialect`; shares the MySQL-family implementation. | Registered in `src/db/dialects/registry.ts`; there is no MariaDB server run, and the MySQL renderer assertions in `test/DB/schema-indexes.test.ts` do not qualify MariaDB. Runtime and production support are unverified. |
+
+The PostgreSQL/MySQL assertions above test SQL generation only. They do not
+exercise Bun connections, server execution, CRUD semantics, migrations,
+transactions, or engine-specific behavior. Do not treat those backends as
+production-qualified until tests run against their actual engines. The
+`test/DB/sqlite-dialect.test.ts` and other SQLite suites execute against Bun's
+SQLite backend; schema-rendering checks for alternate adapters remain separate.

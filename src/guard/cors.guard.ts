@@ -74,8 +74,11 @@ export const cors = createGuard<CorsOptions, ClassDecoratorContext>(
 
     if (typeof origin === "function") {
       const result = origin(requestOrigin, ctx);
-      resolvedOrigin =
-        typeof result === "string" ? result : result ? requestOrigin : null;
+      if (typeof result === "string") {
+        resolvedOrigin = result;
+      } else {
+        resolvedOrigin = result ? requestOrigin : null;
+      }
     } else if (Array.isArray(origin)) {
       if (requestOrigin && origin.some((item) => item === requestOrigin)) {
         resolvedOrigin = requestOrigin;
@@ -88,6 +91,12 @@ export const cors = createGuard<CorsOptions, ClassDecoratorContext>(
       resolvedOrigin = credentials ? null : "*";
     } else {
       if (requestOrigin === origin) resolvedOrigin = requestOrigin;
+    }
+
+    // Enforce the credentialed wildcard rule after every resolution path,
+    // including callbacks that reflect an Origin and arrays containing "*".
+    if (credentials && resolvedOrigin === "*") {
+      resolvedOrigin = null;
     }
 
     // Reject invalid origin requests if an Origin header was sent

@@ -3,6 +3,7 @@ import {
   WSSMAN,
   type WssConfig,
   type WssHistoryConfig,
+  type WssResourceLimits,
 } from "./config.wss";
 import type { ServerWebSocket } from "bun";
 import { resolveSocketIdentity } from "./websocket.wss";
@@ -69,6 +70,14 @@ export class TopicCapacityError extends Error {
   constructor(public readonly topic: string) {
     super("Topic capacity reached");
     this.name = "TopicCapacityError";
+  }
+}
+
+/** Thrown before adding state for a new topic when the manager topic cap is full. */
+export class TopicStateCapacityError extends Error {
+  constructor(public readonly topic: string) {
+    super("WSS topic state capacity reached");
+    this.name = "TopicStateCapacityError";
   }
 }
 
@@ -142,12 +151,61 @@ export class WssManager {
   private roomAdmins = new Map<string, Set<string>>(); // Map<Topic, Set<ConnectionId>>
   /** Last queued history write per topic; replay awaits it before reading. */
   private historySaves = new Map<string, Promise<void>>();
+  /** Number of running or queued history writes per topic. */
+  private pendingHistorySaves = new Map<string, number>();
+  private maxTopics: number | undefined;
+  private maxPendingHistorySaves: number | undefined;
 
   // This is the "Blueprint" for all random/temp rooms
   private defaultTopicConfig: WssConfig = {
     maxClients: Infinity,
     maxPayloadSize: 65536,
   };
+
+  /** Replaces process-wide limits; omitted values restore unlimited behavior. */
+  configureResourceLimits(limits: WssResourceLimits): void {
+    for (const [name, value] of Object.entries(limits)) {
+      if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
+        throw new RangeError(`${name} must be a positive safe integer`);
+      }
+    }
+    this.maxTopics = limits.maxTopics;
+    this.maxPendingHistorySaves = limits.maxPendingHistorySaves;
+  }
+
+  private hasTopicState(topic: string): boolean {
+    return (
+      this.topicConfigs.has(topic) ||
+      this.topicRegistry.has(topic) ||
+      this.roomAdmins.has(topic)
+    );
+  }
+
+  private assertTopicCapacity(topic: string): void {
+    if (this.hasTopicState(topic) || this.maxTopics === undefined) return;
+    const topicNames = new Set([
+      ...this.topicConfigs.keys(),
+      ...this.topicRegistry.keys(),
+      ...this.roomAdmins.keys(),
+    ]);
+    if (topicNames.size >= this.maxTopics) throw new TopicStateCapacityError(topic);
+  }
+
+  /** Returns the first new candidate topic that cannot fit within the topic-state cap. */
+  findTopicStateCapacity(topics: Iterable<string>): string | null {
+    if (this.maxTopics === undefined) return null;
+    const topicNames = new Set([
+      ...this.topicConfigs.keys(),
+      ...this.topicRegistry.keys(),
+      ...this.roomAdmins.keys(),
+    ]);
+    for (const topic of new Set(topics)) {
+      if (topicNames.has(topic)) continue;
+      if (topicNames.size >= this.maxTopics) return topic;
+      topicNames.add(topic);
+    }
+    return null;
+  }
 
   /** 1. Lifecycle: Register/Unregister Connections */
   register(ws: ServerWebSocket<any>, nickname?: string): string {
@@ -221,6 +279,8 @@ export class WssManager {
     const config = this.getConfigForTopic(topic);
     const members = this.topicRegistry.get(topic) ?? new Set<string>();
 
+    this.assertTopicCapacity(topic);
+
     if (members.size >= (config.maxClients ?? Infinity)) {
       throw new TopicCapacityError(topic);
     }
@@ -280,6 +340,7 @@ export class WssManager {
 
   /** 3. Admin & Role Management */
   setAdmin(id: string, topic: string) {
+    this.assertTopicCapacity(topic);
     if (!this.roomAdmins.has(topic)) this.roomAdmins.set(topic, new Set());
     this.roomAdmins.get(topic)!.add(id);
   }
@@ -323,6 +384,7 @@ export class WssManager {
 
   setTopicConfig(topic: string, config: WssConfig = {}) {
     // if (this.topicConfigs.has(topic)) return;
+    this.assertTopicCapacity(topic);
     this.topicConfigs.set(topic, config);
   }
 
@@ -408,13 +470,21 @@ export class WssManager {
         topic,
         normalizeHistoryLimit(history.limit),
       );
-    } catch (error) {
-      console.warn("[rossa] topic history replay failed", error);
+    } catch {
+      console.warn("[rossa] Topic history replay failed.");
       return;
     }
 
     for (const frame of frames) {
-      const payload = typeof frame === "string" ? frame : JSON.stringify(frame);
+      let payload: string | undefined;
+      try {
+        payload = typeof frame === "string" ? frame : JSON.stringify(frame);
+      } catch {
+        // A misbehaving adapter can return circular or BigInt-containing
+        // frames. Skip that entry without rejecting the fire-and-forget replay.
+        console.warn("[rossa] Topic history replay frame failed.");
+        continue;
+      }
       if (payload === undefined) continue;
       try {
         ws.send(payload);
@@ -438,13 +508,23 @@ export class WssManager {
       if (!shouldPersist) return;
     }
 
+    const pendingCount = this.pendingHistorySaves.get(topic) ?? 0;
+    // Live publication already happened. Under queue pressure, deterministically
+    // omit this frame from persistence instead of delaying broadcast or growing
+    // the in-memory queue past its configured bound.
+    if (
+      this.maxPendingHistorySaves !== undefined &&
+      pendingCount >= this.maxPendingHistorySaves
+    ) return;
+    this.pendingHistorySaves.set(topic, pendingCount + 1);
+
     const previous = this.historySaves.get(topic) ?? Promise.resolve();
     const next = previous.then(
       () => {
         try {
           return Promise.resolve(history.store.save(topic, frame));
-        } catch (error) {
-          console.warn("[rossa] topic history save failed", error);
+        } catch {
+          console.warn("[rossa] Topic history save failed.");
           return undefined;
         }
       },
@@ -452,13 +532,16 @@ export class WssManager {
     );
     const settled = next.then(
       () => undefined,
-      (error) => {
-        console.warn("[rossa] topic history save failed", error);
+      () => {
+        console.warn("[rossa] Topic history save failed.");
       },
     );
 
     this.historySaves.set(topic, settled);
     void settled.then(() => {
+      const remaining = (this.pendingHistorySaves.get(topic) ?? 1) - 1;
+      if (remaining > 0) this.pendingHistorySaves.set(topic, remaining);
+      else this.pendingHistorySaves.delete(topic);
       if (this.historySaves.get(topic) === settled)
         this.historySaves.delete(topic);
     });

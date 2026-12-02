@@ -5,6 +5,7 @@ import type {
   WssHistoryConfig,
 } from "../../src/wss/config.wss";
 import type { wssMessage } from "../../src/wss/config.wss";
+import { WssManager } from "../../src/wss/wss-manager";
 import { getFreePort } from "../helpers";
 
 interface Inbox {
@@ -177,6 +178,48 @@ async function waitFor(check: () => boolean) {
 }
 
 describe("pluggable topic history", () => {
+  it("passes the subscribed topic to a topic-keyed adapter read", async () => {
+    const manager = new WssManager();
+    const framesByTopic = new Map<string, unknown[]>([
+      ["tenant:a:room", [{ tenant: "a" }]],
+      ["tenant:b:room", [{ tenant: "b" }]],
+    ]);
+    const reads: string[] = [];
+    const store: TopicHistoryStore = {
+      async save() {},
+      async recent(topic, limit) {
+        reads.push(topic);
+        return (framesByTopic.get(topic) ?? []).slice(-limit);
+      },
+    };
+    const sentBySocket = new Map<object, string[]>();
+    const addSocket = (topic: string) => {
+      const sent: string[] = [];
+      const socket = {
+        data: {},
+        subscribe: () => true,
+        unsubscribe: () => {},
+        publish: () => 1,
+        send: (payload: string) => { sent.push(payload); return 1; },
+      } as any;
+      sentBySocket.set(socket, sent);
+      manager.setTopicConfig(topic, { history: { store } });
+      const id = manager.register(socket);
+      manager.subscribe(id, topic);
+      return { id, socket };
+    };
+
+    const tenantA = addSocket("tenant:a:room");
+    const tenantB = addSocket("tenant:b:room");
+    await waitFor(() => reads.length === 2);
+
+    expect(reads).toEqual(["tenant:a:room", "tenant:b:room"]);
+    expect(sentBySocket.get(tenantA.socket)).toEqual(['{"tenant":"a"}']);
+    expect(sentBySocket.get(tenantB.socket)).toEqual(['{"tenant":"b"}']);
+    manager.cleanup(tenantA.id);
+    manager.cleanup(tenantB.id);
+  });
+
   it("persists accepted frames and replays the last `limit` oldest → newest", async () => {
     const topic = `test:history:${crypto.randomUUID()}`;
     const store = new MemoryHistory();

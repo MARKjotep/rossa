@@ -115,6 +115,28 @@ app.serve({
 `app.test()` is useful for assertions and examples. It has no live server, so
 it cannot fully exercise SSE streams or WebSocket upgrades.
 
+### Development watch and startup errors
+
+Bun 1.4.5 provides a process-restart watcher for local development. For
+example:
+
+```sh
+bun --watch run examples/guards/server.ts
+```
+
+The watcher restarts the whole process after a watched file changes. Process-
+local caches, counters, WebSocket connections, and other in-memory state reset
+with that process; this is a development convenience, not state-preserving
+reload behavior. Rossa does not install a second file watcher. See the
+[starter examples index](https://github.com/MARKjotep/rossa/tree/main/examples)
+for other entrypoints.
+
+`app.serve()` passes server options to `Bun.serve()`. If binding or startup
+fails, Rossa resets its managed lifecycle state and rethrows the original
+error so the application or process manager can report its cause. The optional
+`fn(port, server)` callback runs only after Bun has bound the server; if it
+throws, Rossa stops the bound server and rethrows that callback error too.
+
 ## Routing
 
 Declare a controller with `@route(path)` and extend `Methods`. Implement any of
@@ -213,15 +235,15 @@ after the global pipeline.
 | `authorize(check)`          | Runs a sync or async policy callback with `ctx`. Returns `403` when it denies access. Use after authentication.       |
 | `cookies(name)`             | Requires the named cookie to exist; returns `401` when missing. Read the value with `ctx.req.cookies.get(name)`.      |
 | `json(schema)`              | Checks content type and a 1 MiB default limit on POST/PUT/PATCH, parses JSON, validates it, and stores it in both `ctx.body` and `ctx.req._json`. |
-| `keys(names)`               | Parses JSON, checks required top-level keys, then stores the body in `ctx.body`. Does not validate field types.       |
-| `multipart()`               | Parses `multipart/form-data` into `ctx.form`. Uploads stay `File` objects with their declared MIME type; repeated names become arrays. Bodies default to a 1 MiB cap (`{ maxSize }`). |
+| `keys(names)`               | Parses JSON, checks required top-level keys, then stores the body in `ctx.body`. Does not validate field types. Optional second-argument `{ maxSize }` caps the body; omission preserves unbounded behavior. |
+| `multipart()`               | Parses `multipart/form-data` into `ctx.form`. Uploads stay `File` objects with their declared MIME type; repeated names become arrays. Bodies default to a 1 MiB cap (`{ maxSize }`); optional `{ maxParts }` counts entries after FormData parsing. |
 | `urlencoded()`              | Parses `application/x-www-form-urlencoded` into `ctx.form`; repeated names become arrays. `{ strict: true }` rejects malformed percent escapes and NUL bytes. Bodies default to a 1 MiB cap (`{ maxSize }`). |
 | `validateQuery(schema)`     | Coerces and validates query values into `ctx.query`. Duplicate names keep the last value.                             |
-| `validateForm(schema)`      | Parses and validates form values into `ctx.form`. Duplicate names keep the last value.                                |
+| `validateForm(schema)`      | Parses and validates form values into `ctx.form`. Duplicate names keep the last value. Optional second-argument `{ maxSize }` caps the body; omission preserves unbounded behavior. |
 | `validateUrl(options?)`     | Checks URL and query length, duplicate or disallowed keys, value patterns, malformed escapes, null bytes, and traversal in the pathname and decoded query string. |
 | `contentType(rule)`         | Accepts a MIME type, a list, or a sync predicate. Parameters such as `charset` are ignored.                            |
 | `cors(options)`             | Applies CORS headers and validates origins. Supports `origin`, `allowHeaders`, `exposeHeaders`, `credentials`, and `maxAge`. |
-| `csrf(options?)`            | Compares a request token with the `csrf_token` cookie on POST, PUT, PATCH, and DELETE. Header mode (default) reads `x-csrf-token`; `{ mode: "double-submit" }` reads a JSON/form body field (default `csrf_token`). `csrf.issue(ctx, options?)` / `csrf.token(ctx)` mint the token. |
+| `csrf(options?)`            | Compares a request token with the `csrf_token` cookie on POST, PUT, PATCH, and DELETE. Header mode (default) reads `x-csrf-token`; `{ mode: "double-submit" }` reads a JSON/form body field (default `csrf_token`). Pass `{ maxSize }` in the second error-config argument to cap that read. `csrf.issue(ctx, options?)` / `csrf.token(ctx)` mint the token. |
 | `header(rules)`             | Requires header names or validates them with a map of synchronous checks.                                             |
 | `ipFilter(options)`         | Applies `whitelist` and `blacklist` rules for IPv4 addresses, wildcard patterns, and CIDR ranges.                     |
 | `rateLimit(options?)`       | In-memory fixed-window request limit keyed by IP, method, and path. Defaults: 100 requests per 60 seconds.            |
@@ -231,12 +253,21 @@ after the global pipeline.
 | `jwtRefresh(service)`       | Reads `x-refresh-token`, claims it once, issues a replacement pair in `ctx.data.jwtTokens`, and stores refresh claims in `ctx.data.jwtRefreshData`. Mount after `jwtAuth`. |
 | `jwtRotate(service)`        | Verifies an access token when present, then claims the refresh token and issues a replacement pair. Use alone for a rotation endpoint. |
 | `session(service)`          | Loads `ctx.session`, runs downstream work, then persists or deletes changes. Accepts `{ auth, readonly }` and a typed data parameter; creates an anonymous session when none exists. |
-| `smartCache({ ttlMs })`     | In-memory GET response cache keyed by full URL. Requests with cookies, authorization, or range headers bypass it. Use only for public responses. |
+| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET response cache keyed by full URL. Requests with cookies, authorization, or range headers bypass it. Optional `maxEntryBytes` skips caching larger encoded responses; use only for public responses. |
 | `staticFiles()`             | Serves GET and HEAD requests for recognized file paths through the static file server.                               |
 | `logger(label?)`            | Logs method, path, and timestamp before downstream work.                                                             |
 | `loggerFN(formatter)`       | Calls a formatter after downstream work and logs a truthy result.                                                     |
 | `timeout(milliseconds)`     | Stops waiting after the limit and returns `408`. It cannot cancel work already running.                               |
 | `errorHandler(options?)`    | Catches thrown errors from downstream guards and handlers; returns a plain-text `500` `Internal Server Error` unless `message` or `onError` is supplied. |
+
+The JSON guard also accepts opt-in `maxDepth` and `maxNodes` positive-safe-
+integer limits through its error configuration. The root object/array has depth
+1; nested containers increase depth, and nodes count the root plus every
+property value or array entry. Exceeding either returns `413` before schema
+validation. Multipart's optional `maxParts` counts all fields and files after
+bounded FormData parsing; it limits accepted entries but does not prevent parser
+allocation. These structural limits have no finite defaults. See the
+[request resource bounds](resource-bounds.md) guide.
 
 `schema` values are built with the zod-style `z` API: `z.object({ ... })`,
 `z.string()`, `z.number()`, `z.boolean()`, and `z.array(item)`, with `min`,
@@ -330,10 +361,10 @@ so multiple helpers can read the same request safely.
 | -------------------------- | -------------------------------------------------------------------------------------------- |
 | `request`                  | Native `Request`.                                                                            |
 | `server`                   | Bun server when the request came from `app.serve()`.                                          |
-| `text()`                   | Cached raw body text. Returns `""` on failure.                                               |
-| `json<T>()`                | Cached parsed JSON. Returns an empty object when parsing fails; use validation guards for trust. |
+| `text(options?)`           | Cached raw body text. Optional `{ maxSize }` caps a stream read; omission preserves the legacy unbounded read. Returns `""` on uncapped read failure. |
+| `json<T>(options?)`        | Cached parsed JSON, `unknown` by default. Optional `{ maxSize }` caps a stream read; omission preserves the legacy unbounded read. Returns an empty object when parsing fails; it does not validate shape. An explicit `T` is an unchecked caller assertion. |
 | `autoBody<T>(options?)`    | Content-type-aware body: JSON for `application/json` (and `+json`), `FormData` for form content types, raw text otherwise, `null` for an empty body. Cached, capped at 1 MiB by default (`{ maxSize }`), and malformed JSON falls back to `"text"`. |
-| `form()`                   | Parsed `FormData` for form content types; returns an empty `FormData` otherwise.             |
+| `form(options?)`           | Parsed `FormData` for form content types; returns an empty `FormData` otherwise. Optional `{ maxSize }` caps a stream read; omission preserves the legacy unbounded read. |
 | `url`                      | Cached `URL`.                                                                                |
 | `query`                    | Query parameters as a plain record. Duplicate names keep the last value.                     |
 | `cookies`                  | `Map<string, string>` parsed from the `Cookie` header.                                       |
@@ -360,6 +391,18 @@ const { body, parsedWith } = await req.autoBody();
 // parsedWith === "form" → body is FormData
 // parsedWith === "empty" → body is null
 ```
+
+The JSON value from `req.autoBody()` is `unknown` by default, as is the parsed
+value from `req.json()`. An explicit type argument such as
+`req.autoBody<MyShape>()` or `req.json<MyShape>()` is an unchecked caller
+assertion; neither helper validates the payload. Use a schema guard when the
+handler needs validated or coerced data.
+
+`req.text({ maxSize })`, `req.json({ maxSize })`, and `req.form({ maxSize })`
+accept optional positive-safe-integer byte caps. If omitted, each keeps its
+legacy unbounded behavior. A capped read that owns the stream cancels it after
+the first over-limit chunk. Previously parsed FormData is reused because its
+original wire size is unavailable.
 
 There is no separate `files` helper. Use `req.form()` or the `multipart()` guard
 to read uploads; uploaded entries remain `File` objects.
@@ -754,7 +797,10 @@ Contract and defaults:
 - Frames are handed to `save()` exactly as passed to `broadcast()` — an object
   or a string, with no marker injected. The frame shape stays application-owned.
 - Saves run in broadcast order per topic, and a joining socket's replay first
-  awaits pending saves, so it never misses a just-accepted frame.
+  awaits pending saves. If `maxPendingHistorySaves` is configured and the
+  per-topic queue is full, the live broadcast still proceeds but that frame is
+  omitted from history; replay cannot include skipped or not-yet-persisted
+  frames.
 - `recent(topic, limit)` must return oldest → newest; Rossa sends each entry as
   its own frame, in that order, when a socket joins.
 - `limit` defaults to `DEFAULT_TOPIC_HISTORY_LIMIT` (`50`); non-positive or
@@ -785,6 +831,11 @@ app.serve(
 per-connection, fixed-window, and closes a socket that exceeds the limit with
 close code `1008`. No per-socket message limit is applied by default.
 `maxPayloadSize` on a topic applies to manager broadcasts, not inbound frames.
+
+The second `app.serve()` argument also accepts process-wide `maxTopics` and
+`maxPendingHistorySaves` limits for Rossa's singleton topic manager. See the
+[resource bounds](resource-bounds.md#websocket-topic-and-history-queue-state)
+guide for capacity errors, history overflow behavior and reset semantics.
 
 A WebSocket route and an HTTP route may share the same path; duplicate paths
 within the same transport are rejected during registration.
@@ -926,6 +977,32 @@ can close over that request-scoped state for authorization and tenant-aware
 access. Leave JSON-RPC body parsing to the MCP SDK. Keep intentionally shared
 services such as database adapters outside the controller instance.
 
+Authentication and authorization policy belongs to the application. Class
+guards can reject an exchange before the controller is built; for finer
+per-tool or tenant policy, register only the tools the authorized request may
+use and enforce any resource-level checks inside each callback. Declare bounded
+input schemas for tool arguments: the SDK validates calls against those schemas
+before invoking the callback. A schema does not replace authorization for the
+underlying data or operation.
+
+The request's `AbortSignal` is available at `ctx.req.request.signal` inside
+`build` and can be captured by tool callbacks. Request abort is cooperative:
+callbacks that need to stop database or other long-running work must observe
+that signal and cancel their own operation. Disconnecting an MCP exchange does
+not by itself cancel arbitrary user tool code. The focused cancellation test
+qualifies signal delivery and app-owned cancellation behavior for the tested
+POST path; it does not establish cancellation behavior for every transport or
+SDK mode.
+
+Rossa does not currently emit MCP-specific tool-call logs. The MCP handler does
+not log tool inputs or outputs, and it does not record tool identity, call
+duration, result status, or a correlation ID. Existing framework error
+redaction tests cover fixed error markers, not MCP protocol observability. The
+generic `logger` guard logs method, pathname, timestamp, and its optional label;
+`loggerFN` logs the application formatter's returned value. Custom formatter
+output and logging in tool callbacks remain application-owned and can expose
+data if the application includes it.
+
 ### SDK authoring reference
 
 Tools, resources, prompts, schemas, and result shapes are defined by the
@@ -961,25 +1038,35 @@ policy, and topic authorization.
 
 ### Sessions
 
-Subclass `SessionAuthInterface`, implement `fetchData`, `saveSession`, and
-`deleteSession`, then register the service with `session(service)`:
+Pass a versioned, atomic `SessionStore<TData>` to
+`SessionAuthInterface(config, secret, store)`, then register it with
+`session(service)`. See the [session migration guide](session-auth.md) for the
+store contract, a SQLite reference adapter, and deployment cutover:
 
 ```ts
-import { session } from "rossa";
-import { AppSessionAuthService } from "./session-auth-service";
+import { SessionAuthInterface, session } from "rossa";
+import type { SessionStore } from "rossa";
+import { createSessionStore } from "./session-store";
 
-const sessions = new AppSessionAuthService(
-  db,
+interface AccountSession extends Record<string, any> {
+  userID?: string;
+}
+
+const secret = process.env.SESSION_SECRET;
+if (!secret) throw new Error("SESSION_SECRET is required");
+const store: SessionStore<AccountSession> = createSessionStore(db);
+const sessions = new SessionAuthInterface<AccountSession>(
   { COOKIE_SECURE: true, COOKIE_HTTPONLY: true, COOKIE_SAMESITE: "Lax" },
-  process.env.SESSION_SECRET!,
+  secret,
+  store,
 );
 
 await sessions.init();
 app.use(session(sessions));
 ```
 
-The guard loads `ctx.session` before the handler and persists changes after the
-handler returns if the session was modified. Assign fields directly:
+The guard loads `ctx.session` before the handler and commits changes after a
+successful 2xx or 3xx response. Assign fields directly:
 
 ```ts
 @route("/login")
@@ -1031,11 +1118,12 @@ class Profile extends Methods {
 }
 ```
 
-Call `await ctx.session!.rotate()` after a successful login to re-key the
-session. The previous row is deleted and a new signed `sid` is minted
-immediately; the guard persists the new row and cookie after the handler
-returns, so rotate on the success path only. A readonly mount ignores rotation
-with a warning.
+Call `await ctx.session!.rotate()` after a successful login to stage a new
+session ID. Rotation and reset commit the final session state together after
+the handler returns successfully. Exceptions, 4xx/5xx responses, and observed
+pre-commit aborts discard staged changes. Store conflicts return 409 and store
+errors return 503; neither response includes the session cookie. A readonly
+mount ignores rotation with a warning. WebSocket handshake mounts are readonly.
 
 For login and logout, `reset()` and `clear()` combine rotation with data
 replacement:
@@ -1045,10 +1133,9 @@ await ctx.session!.reset({ userId: user.id }); // login
 await ctx.session!.clear(); // logout
 ```
 
-`reset(data)` rotates first (the old `sid` is unusable), replaces the stored
-data with `data`, updates `length`, and marks the session modified so the guard
-persists it. `clear()` empties every key and marks the session modified, so the
-guard deletes the row and expires the cookie — the request continues
+`reset(data)` stages a new ID and replaces session data before the guard commits
+the final state. `clear()` empties every key, so after a successful response the
+guard revokes the row and expires the cookie — the request continues
 anonymously, which makes `requireSession()` deny the next request. Both are
 no-ops with a warning on a readonly mount.
 
@@ -1387,6 +1474,8 @@ The cache is process-local and per-worker.
 
 ## Production notes
 
+- For symptom-oriented deployment checks and safe rollback guidance, see the
+  [production troubleshooting runbook](operations-runbook.md).
 - **In-process state.** `WSSMAN`, room membership, HTTP and WebSocket rate
   counters, and the small-file cache live in memory and do not synchronize
   across processes or hosts. Multi-instance deployments need shared pub/sub,
