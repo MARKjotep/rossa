@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { makeContext } from "../helpers";
 import { session } from "../../src/guard/session.guard";
 import { MemorySessionAuth } from "./in-memory-session-auth";
+import { isBufferedResponse, markBufferedResponse } from "../../src/core/lifecycle";
 
 describe("session cookie serialization", () => {
   it("rejects a MAX_COOKIE_SIZE overflow before persisting an orphan row", async () => {
@@ -40,6 +41,19 @@ describe("session cookie serialization", () => {
     expect(response.status).toBe(200);
     expect(auth.rows.size).toBe(1);
     expect(auth.saveCalls).toBe(1);
+    expect(response.headers.get("set-cookie")).toContain("session=");
+  });
+
+  it("preserves the framework buffering marker when adding a session cookie", async () => {
+    const auth = new MemorySessionAuth();
+    const guard = session(auth);
+    const context = makeContext(new Request("http://localhost/login"));
+    const response = await guard(context, async () => {
+      (context.session as any).userId = "user-1";
+      return markBufferedResponse(new Response("logged in"));
+    });
+
+    expect(isBufferedResponse(response)).toBe(true);
     expect(response.headers.get("set-cookie")).toContain("session=");
   });
 });

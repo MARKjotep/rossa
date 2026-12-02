@@ -36,7 +36,10 @@ describe("typed session mounts", () => {
     const seed = auth.new({});
     seed.email = "user@example.com";
     seed.role = "member";
-    await auth.saveSession(seed, new Headers());
+    await auth.store.commit({
+      kind: "create",
+      next: { sid: seed.sid, data: { ...seed.data }, ttlMs: 60_000 },
+    });
 
     const context = makeContext(
       new Request("http://localhost/", {

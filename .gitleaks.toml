@@ -1,0 +1,15 @@
+title = "Rossa secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "The checked-in TLS key is a localhost-only integration-test fixture."
+paths = ['''(^|/)test/fixtures/localhost-key\.pem$''']
+
+[[allowlists]]
+description = "These fixed API-key strings are documented local-demo values, not credentials."
+condition = "AND"
+paths = ['''(^|/)examples/guard-layers/README\.md$''']
+regexTarget = "secret"
+regexes = ['''^partner-(gold|silver)-key$''']

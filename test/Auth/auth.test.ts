@@ -1,4 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SQL } from "bun";
 import {
   auth,
   authBearer,
@@ -7,12 +11,72 @@ import {
 } from "../../src/guard/auth.guard";
 import { jwtAuth, jwtRefresh } from "../../src/guard/jwt.guard";
 import { session } from "../../src/guard/session.guard";
-import type { SessionAuthInterface } from "../../src/auth/session/auth-interface";
-import { ServerSide } from "../../src/auth/session/server-side";
+import {
+  SessionAuthInterface,
+  type AuthConfig,
+} from "../../src/auth/session/auth-interface";
 import type { JWTAuthService } from "../../src/auth/jwt/jwt-service";
+import { MemorySessionAuth } from "./in-memory-session-auth";
+import { SqliteSessionStore } from "../../examples/login/sqlite-session-store";
 import { jsonRequest, makeContext, runGuard } from "../helpers";
 
+class SecretValidationSessionAuth extends SessionAuthInterface {
+  constructor(secret?: string) {
+    const store = { load: async () => undefined, commit: async () => "applied" as const };
+    // Simulates an untyped JavaScript caller that omits the signing secret.
+    super({} as AuthConfig, secret as string, store);
+  }
+}
+
 describe("authentication and authorization guards", () => {
+  it("shares SQLite session version fences across separate on-disk connections", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "rossa-sessions-v2-"));
+    const filename = join(directory, "sessions.sqlite");
+    const firstDb = new SQL(`sqlite://${filename}`, { max: 1 });
+    const secondDb = new SQL(`sqlite://${filename}`, { max: 1 });
+    try {
+      const first = new SqliteSessionStore<Record<string, any>>(firstDb);
+      const second = new SqliteSessionStore<Record<string, any>>(secondDb);
+      await first.init();
+      const sid = "signed.sid";
+      expect(await first.commit({ kind: "create", next: { sid, data: { count: 1 }, ttlMs: 60_000 } })).toBe("applied");
+      const observed = await second.load(sid);
+      expect(observed?.data).toEqual({ count: 1 });
+      expect(observed?.version).toBeTruthy();
+      expect(await first.commit({ kind: "update", expected: { sid, version: observed!.version }, data: { count: 2 }, ttlMs: 60_000 })).toBe("applied");
+      expect(await second.commit({ kind: "update", expected: { sid, version: observed!.version }, data: { count: 3 }, ttlMs: 60_000 })).toBe("conflict");
+      expect((await second.load(sid))?.data).toEqual({ count: 2 });
+    } finally {
+      await Promise.all([firstDb.close(), secondDb.close()]);
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("requires an explicit non-empty session signing secret", () => {
+    expect(() => new SecretValidationSessionAuth()).toThrow(
+      "Session signing secret must be provided.",
+    );
+    expect(() => new SecretValidationSessionAuth("  ")).toThrow(
+      "Session signing secret must be provided.",
+    );
+    expect(() => new SecretValidationSessionAuth("test-only-secret")).not.toThrow();
+  });
+
+  it("does not write a bearer session id or adapter error details to logs", async () => {
+    const auth = new MemorySessionAuth({}, "session-log-test-secret");
+    (auth.store as any).load = async () => { throw new Error("database failure with private-marker"); };
+    const sid = auth.generate();
+    const errorLog = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(auth.openSession(sid)).rejects.toThrow();
+      const output = errorLog.mock.calls.flat().join(" ");
+      expect(output).not.toContain(sid);
+      expect(output).not.toContain("private-marker");
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   // ---  ---------------------------------------------------------------
 
   it("accepts a bearer token and rejects malformed or invalid tokens", async () => {
@@ -96,31 +160,15 @@ describe("authentication and authorization guards", () => {
 
   it("stores assigned session properties and emits a cookie", async () => {
     const nativeRequest = new Request("http://localhost/");
-    let receivedRequest: unknown;
-    const state = new ServerSide().session;
-    let savedSession: any;
-    const service = {
-      loadHeader: async (request: Request) => {
-        receivedRequest = request;
-        return [undefined, state];
-      },
-      saveSession: async (currentSession: unknown, headers: Headers) => {
-        savedSession = currentSession;
-        headers.append("set-cookie", "session=test-session");
-      },
-      deleteSession: async () => {},
-    } as unknown as SessionAuthInterface;
-
+    const service = new MemorySessionAuth();
     const context = makeContext(nativeRequest);
     const result = await session(service)(context, async () => {
       (context.session as any).email = "user@example.com";
       return new Response("saved", { status: 200 });
     });
-    expect(receivedRequest).toBeInstanceOf(Request);
     expect(result.status).toBe(200);
     expect((context.session as any).email).toBe("user@example.com");
-    expect(savedSession).toBe(state);
-    expect(result.headers.get("set-cookie")).toContain("session=test-session");
+    expect(result.headers.get("set-cookie")).toContain(`session=${context.session!.sid}`);
   });
 
   it("verifies access tokens and atomically refreshes token pairs", async () => {

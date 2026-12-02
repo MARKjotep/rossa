@@ -1,0 +1,489 @@
+{
+  "gitBase": "3a1cbb037d894096a19624f034a5bf38589ed285",
+  "worktreeState": "dirty",
+  "fingerprintScope": "all src/ files; R06-02/R06-03/R06-04 benchmark harnesses; test/helpers.ts; root and isolated benchmark package manifests/locks",
+  "sourceTreeSha256": "8d758ccfb64228737a535cc31525206bb201eeead760357f292c751598d8426e",
+  "files": [
+    {
+      "path": "bun.lock",
+      "sha256": "4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb"
+    },
+    {
+      "path": "package.json",
+      "sha256": "eb57893c7c6c34c08e684bd8d826ef7f1141dd1a33597b92bdd35f113956df13"
+    },
+    {
+      "path": "src/.DS_Store",
+      "sha256": "0099836c448d0bdf4cf65ec9ddda9b59d6a327de4c8200ebaa1d0f40e7a74741"
+    },
+    {
+      "path": "src/auth/.DS_Store",
+      "sha256": "afba384489984aa8ccedfef5f1e40d6ba5435ee7e2dcfbb29389e50cd844425e"
+    },
+    {
+      "path": "src/auth/jwt/jwt-engine.ts",
+      "sha256": "8bff1d80fc9572d486f584c17444a84366ab3b2edcf8bd8ca8634587c49c007f"
+    },
+    {
+      "path": "src/auth/jwt/jwt-service.ts",
+      "sha256": "eaa411b949007d563a1f6fd3bce5bcde01ff53739d976e99eede3896e4402e2e"
+    },
+    {
+      "path": "src/auth/jwt/README.md",
+      "sha256": "ad01813e863edb43ec57d69a32ac45bd39c21115bbbe44f9e95eb5f10c8b61fe"
+    },
+    {
+      "path": "src/auth/session/auth-interface.ts",
+      "sha256": "03b6ca2ee3978312ed5564ed9e77285dee54ef76fd6f1374514b612f41edc83e"
+    },
+    {
+      "path": "src/auth/session/server-side.ts",
+      "sha256": "54b2112cab66bce02266d521baf7c82e1e39b706f9d2997c76e240dca70b5ba4"
+    },
+    {
+      "path": "src/auth/session/session-store.ts",
+      "sha256": "de09df3396b4baff670a8709326582aa80085d10ca1a59ccfc05884f728c26a7"
+    },
+    {
+      "path": "src/auth/session/sid-generator.ts",
+      "sha256": "2d55798e5e0a2f3849164192108ceeabda6d2b3a4d163925d009d1732f444d72"
+    },
+    {
+      "path": "src/auth/session/signator.ts",
+      "sha256": "8a0fc61d379631385ecf7a51758a5a25ae2a1b5fc7107932a0ce7494d3be7ee0"
+    },
+    {
+      "path": "src/core/lifecycle.ts",
+      "sha256": "c18e180d73f07bb7c51e3f63de6c5b543b6375ef55e99ff280efcb61fca90046"
+    },
+    {
+      "path": "src/core/rossa.core.ts",
+      "sha256": "a0c0e8965e4d228939eb0455c134001bd3739d5a0a4f5d3cdc4000d3c333db68"
+    },
+    {
+      "path": "src/core/static-server.ts",
+      "sha256": "7de019e1688c03fb4b50f00c77c7225d9368d119b4e02d024630d77fce8fb03a"
+    },
+    {
+      "path": "src/db/.DS_Store",
+      "sha256": "c13b17247b9f7051a1bfaead2c72eb4454929b2e46403fd65ce95e0cf69c1b93"
+    },
+    {
+      "path": "src/db/column.ts",
+      "sha256": "4b0d1fe8705d4f230336a635d72dae7083ef211324a6943c1c8ef9e8c60a33a5"
+    },
+    {
+      "path": "src/db/dialects/dialect.ts",
+      "sha256": "946b1894bc05d91262f903328e3c89a1b23c789f46f8b90277fe7aece328cd10"
+    },
+    {
+      "path": "src/db/dialects/mysql.ts",
+      "sha256": "3fb509197ea0bb5af48faddc678b94d42021e76802505cc93b4791968813604f"
+    },
+    {
+      "path": "src/db/dialects/postgres.ts",
+      "sha256": "f2db6f4e10a06b76e4542c94192fcc81e6a5deab95a1d329305caecf03285361"
+    },
+    {
+      "path": "src/db/dialects/README.md",
+      "sha256": "84f8cbe5054389a770ffd36bb5722dd6f82ea6436ed6a8b1cbc0d34062869891"
+    },
+    {
+      "path": "src/db/dialects/registry.ts",
+      "sha256": "dd0d7b70418ad5eca0228f3e6705acf9f1a985cb5c86e513206ef960a0e81509"
+    },
+    {
+      "path": "src/db/dialects/sqlite-config.ts",
+      "sha256": "3c48884bf916284ae074b33eceabed4eb0bc9665f6348a29274bb400a7caa0b3"
+    },
+    {
+      "path": "src/db/dialects/sqlite.ts",
+      "sha256": "689dbd3864cc2b0b16834ea7c3900034e62208d82310f546c7df8edd4968f1fb"
+    },
+    {
+      "path": "src/db/errors.ts",
+      "sha256": "e0f1bfe97e3e1ca41fccc3347c5fb1d5d6ac3a7c9438436c736e3915f252726c"
+    },
+    {
+      "path": "src/db/identifier.ts",
+      "sha256": "eab30cdd8a9a40c996a9e4337be14b27ee94856b064238c63ab20dfe8ce942eb"
+    },
+    {
+      "path": "src/db/index.ts",
+      "sha256": "c575fcf320a90e0e3fa0215f72b0fb35753ca0e468bca40745391480aeed7455"
+    },
+    {
+      "path": "src/db/inspector.ts",
+      "sha256": "9b8f83bc6344ad06286b61b495ab9a6a0cfcfeeb1144812e73ff3f4bf08b07d2"
+    },
+    {
+      "path": "src/db/repository.ts",
+      "sha256": "9b2c18783dc387867a27a6652accf573932088da02f0ffb405ad4cb6407b6fab"
+    },
+    {
+      "path": "src/db/schema.ts",
+      "sha256": "2c7cdd55805edd8bc09381d9976535759d3be4328ecf738e1687e4137a56e32c"
+    },
+    {
+      "path": "src/guard/.DS_Store",
+      "sha256": "a3af4c08e9cdbd9d09f5fa5173ed8bfff9cc8b017cb57edfec08e4f6a87a0966"
+    },
+    {
+      "path": "src/guard/@/@.guard.ts",
+      "sha256": "cde123da44c5d7876a7e5f1fc42c3de98f40fc87085baeade8cce7b38f313174"
+    },
+    {
+      "path": "src/guard/@/base.guard.ts",
+      "sha256": "568ea3fc1de7d7510d1a3222b6aab4cf3f48354000e27590db54d37751f30cbd"
+    },
+    {
+      "path": "src/guard/@/merge.guard.ts",
+      "sha256": "b5af391bbeb671c7ec9d8b3d549c26ee71d0273d3b8fcbfc26802274503e8b1b"
+    },
+    {
+      "path": "src/guard/auth.guard.ts",
+      "sha256": "6920b90e0b0cd9fc54f110b7d40892b8720708bb2afe8f333e41b83828dd18bf"
+    },
+    {
+      "path": "src/guard/cache.guard.ts",
+      "sha256": "a3f00432f3bff2caa51c01450ad54d660167223ee245c7e22d87d02ff7372e74"
+    },
+    {
+      "path": "src/guard/content.guard.ts",
+      "sha256": "a9a4ceec75c97fde2625a6073bcb708f97704c735b6f3a544bd66e5f0e53f07c"
+    },
+    {
+      "path": "src/guard/cookie.guard.ts",
+      "sha256": "20ded04f21edf66981d104168e6b3ed141b33a1f92137b3ef5813cc87b1ebc2a"
+    },
+    {
+      "path": "src/guard/cors.guard.ts",
+      "sha256": "2e1a97cacabaf3d1e2e37ddae314679a168c6e133c6557bbc68e5e0c5951e98e"
+    },
+    {
+      "path": "src/guard/csrf.guard.ts",
+      "sha256": "25aac207751403b86f947f85a88b07057842fb3e36e1fe30f859f865b27b4b4e"
+    },
+    {
+      "path": "src/guard/deny.guard.ts",
+      "sha256": "46329b273d30d3fa07428dbfd3162a470030aaa4e547cdc1218aeb616cb106d2"
+    },
+    {
+      "path": "src/guard/error.guard.ts",
+      "sha256": "da75da8bb601e2dda4f12c181911d558ad9a7880c5523ec6b0cd5ad19f844888"
+    },
+    {
+      "path": "src/guard/header.guard.ts",
+      "sha256": "9dfe51fae5e91ecaa465adcbdd2f6d383b229c5f51d50b879dc43aeee44c501b"
+    },
+    {
+      "path": "src/guard/ip.guard.ts",
+      "sha256": "2c364076d8231713ca398ac5d05b5337d1e5513680383ab013b6a8cc08a8520b"
+    },
+    {
+      "path": "src/guard/json.guard.ts",
+      "sha256": "dd6731bae621cd34d5b136dbab105be94e325235a874dfa94ef7a2885dbc8500"
+    },
+    {
+      "path": "src/guard/jwt.guard.ts",
+      "sha256": "44c0d1d260531eb9922f4a9bcc8b1fd376d04982b69379553a99f36506680bf0"
+    },
+    {
+      "path": "src/guard/logger.guard.ts",
+      "sha256": "70045dcc57720aee302586f58f410bb017e163dd5ea53755e6db802e61d53779"
+    },
+    {
+      "path": "src/guard/multipart.guard.ts",
+      "sha256": "ad6f43b2f74932082845aa99376f1707eee8bca3fa116c2bf53cf5d86d7439e1"
+    },
+    {
+      "path": "src/guard/queries.guard.ts",
+      "sha256": "c0d6073169e819125dd182bbaea3ecdec330ac2865630b4e52ed6a4a5b569fbc"
+    },
+    {
+      "path": "src/guard/rate.guard.ts",
+      "sha256": "f2fa599188efe2a19a40d5b6b0024b82f9a29c7ddff9c9a6f25b2aedf3319080"
+    },
+    {
+      "path": "src/guard/response-schema.guard.ts",
+      "sha256": "5a1815f8c5d41c1fc359b39b5a9e6b842bcf4a27bc1bdfda05a0edd6643bd3cf"
+    },
+    {
+      "path": "src/guard/sanitize.guard.ts",
+      "sha256": "029ee287ac801be8c62cbb97d147a89493c2a93f3f3a0c821852f097165d8c86"
+    },
+    {
+      "path": "src/guard/security.guard.ts",
+      "sha256": "95310389f9fd5894477081cc106b1eb974bf6ca4cac493b44c49df1011b5a571"
+    },
+    {
+      "path": "src/guard/session.guard.ts",
+      "sha256": "678a8cb5f1553a7a43d42c20e62d8c06039ca0d2e3270f2c545e8d8d60573a55"
+    },
+    {
+      "path": "src/guard/shared/body-cap.util.ts",
+      "sha256": "34624e372f309a7846df4421673784230c266d0559248659a48572fc9c349c8a"
+    },
+    {
+      "path": "src/guard/shared/form-data.util.ts",
+      "sha256": "140f4c4be6a4a1a5954ed361e974a46bac21ce92490c16669707d7c747d4bf43"
+    },
+    {
+      "path": "src/guard/shared/get-ip.ts",
+      "sha256": "945c51d4f2b7ae63098307aec8f5bd45db7506569f0fad2a423c1a1cfddb87f7"
+    },
+    {
+      "path": "src/guard/shared/ip-matcher.ts",
+      "sha256": "09b5903627e505598af30de01ea3fcdae4f585d6619ccf4fb5b8d1d5f7ba4880"
+    },
+    {
+      "path": "src/guard/shared/rate-store.ts",
+      "sha256": "13b31f195d68f9b72532a66418d0dfd3bdb62e551f4e97d1750bb2df375b8175"
+    },
+    {
+      "path": "src/guard/static.guard.ts",
+      "sha256": "57a9414db83d2a6de1c40cfef9d1edea21ca21d6bda491110d862dec7ef081e1"
+    },
+    {
+      "path": "src/guard/timeout.guard.ts",
+      "sha256": "db3274e4a104e7203b5b2a16eafd0c97577b550f23a46a35a572731b09852968"
+    },
+    {
+      "path": "src/guard/types.guard.ts",
+      "sha256": "7669a87f1692656a5f8588989c271b3b048e904c0f59b37716f89fa4cd3cbf3e"
+    },
+    {
+      "path": "src/guard/url.guard.ts",
+      "sha256": "865e96ffb8e58beb792ad4b8eb7bbf3ffaebc811ccdef1f4ee1507b1dd70d70c"
+    },
+    {
+      "path": "src/guard/urlencoded.guard.ts",
+      "sha256": "0022e72c30acd9796afbac0268baf1482eb5ab7ad866348e992049389d7c95e7"
+    },
+    {
+      "path": "src/http/.DS_Store",
+      "sha256": "4abfedb5b405fb535a68e440216dd9ca7745eb9d599165c0a46775aad531ce09"
+    },
+    {
+      "path": "src/http/ctx/ctx.http.ts",
+      "sha256": "df86e5cad90599934305cc98e27620c15ee5043f2006ea7c7c26d195796d17ec"
+    },
+    {
+      "path": "src/http/ctx/index.ts",
+      "sha256": "bb6687bbf06e15f9b1a50b9c9e97ca29d731cfdb00f6ffca0f2b03333408e6e6"
+    },
+    {
+      "path": "src/http/headr/headr.@.ts",
+      "sha256": "d5ab0fc0172a2e3d0af59a927e1edb7bdc3723412066f76b5b8f7032a998747d"
+    },
+    {
+      "path": "src/http/headr/headr.auth.ts",
+      "sha256": "fa1f4a984b039c0918bbdf9de2355c2f7b9d87c0163e4fbe9db6800627c376b4"
+    },
+    {
+      "path": "src/http/headr/headr.base.ts",
+      "sha256": "deee5ed54536d10f7b0dad68fca794ec78543841ca95759d29d04df598d53696"
+    },
+    {
+      "path": "src/http/headr/headr.content.ts",
+      "sha256": "dfda1ad4d4cea5218fcdb9514ec262c4811ede13044603e6cf72d67e9001e20d"
+    },
+    {
+      "path": "src/http/headr/headr.security.ts",
+      "sha256": "5e7e80fb12b16b920c201bf11e6657a8e873a0fe1053df7ceb4c3c012250cb3b"
+    },
+    {
+      "path": "src/http/headr/headr.traffic.ts",
+      "sha256": "b2ba0d5feecbbe9fde820c76828eec6e31ac5d7e873a965b049d305f42910543"
+    },
+    {
+      "path": "src/http/headr/headr.type.ts",
+      "sha256": "38ba77248530280827b3ffecdbc7ce97e280a1025fd6edcb64f7e0ca0e326a82"
+    },
+    {
+      "path": "src/http/headr/headr.util.ts",
+      "sha256": "1a758042c2e12f05aa28c767af84466f226faf989ea1e40b1925616a93b97e52"
+    },
+    {
+      "path": "src/http/headr/index.ts",
+      "sha256": "a75716b1b12fcbc7e1605b4eaf63488e7acd030b5bf3a749b15670b5c12add40"
+    },
+    {
+      "path": "src/http/req/index.ts",
+      "sha256": "949f5499381ccc87a570fdd9331789723f950f97434b17151212339e7bbb0d34"
+    },
+    {
+      "path": "src/http/req/req.http.ts",
+      "sha256": "6e3f2cd313ed2fd5d5793d10610b4766d9c6c88b0efa50a3d7ee46b77ebb9419"
+    },
+    {
+      "path": "src/http/res/error.res.ts",
+      "sha256": "69e88d1a90c3273692d15fd1256c5dad46033120e75f6e046809d1ea8cdadb50"
+    },
+    {
+      "path": "src/http/res/index.ts",
+      "sha256": "185fdaf44b24625db5626c3ed5dfe186acdb1363d657d01f453510761730b231"
+    },
+    {
+      "path": "src/http/res/res.compressor.ts",
+      "sha256": "b6076549c024452a5367ad1fb5fda4cd6d59f644ac96c9ebc682a90c361252ea"
+    },
+    {
+      "path": "src/http/res/res.http.ts",
+      "sha256": "4b99fcf287b22a689659e409c81d9e636f4b50318611442880939f3168c7da3e"
+    },
+    {
+      "path": "src/http/res/stream.res.ts",
+      "sha256": "0ddc38e0fa6f44c704960ec0cc69ccd8e61f7382982f977888d5a3bce11f6ba9"
+    },
+    {
+      "path": "src/index.ts",
+      "sha256": "36cbe6782b89e5680706530bc5950688d01d3d24a86c70decfbe6647c81ceb41"
+    },
+    {
+      "path": "src/mcp/@.mcp.ts",
+      "sha256": "e625c18b54ba235f1b1d7e0406161adeeae97378f13a01e2dc9c115720688404"
+    },
+    {
+      "path": "src/mcp/index.ts",
+      "sha256": "b447f81ffa2cd40496a5e52695cbea94ce78d03efbed6b3fd7b4b0ca37b61c54"
+    },
+    {
+      "path": "src/mcp/mcp.controller.ts",
+      "sha256": "13e31571054954085d887bfef5d02a8cfb1724122aea3636a6e9d016780d6f91"
+    },
+    {
+      "path": "src/mcp/mcp.http.ts",
+      "sha256": "4e06cb71d5faa4a3223e26b52c9b39b4ccf49aa0c30d17658b17190815ca00f5"
+    },
+    {
+      "path": "src/router/@/@.router.ts",
+      "sha256": "cd15cac3f1f16eb3a28d5cfdab071f2e8376cc07f6677369aa143a970340b710"
+    },
+    {
+      "path": "src/router/@/index.ts",
+      "sha256": "95c7f693a1708bb059eb3a528e731684f27fc6e0dfa14ef5551c80178a47b1c0"
+    },
+    {
+      "path": "src/router/index.ts",
+      "sha256": "b4d41eac43012a6f52529ae1c5feb6345e7c0384865b0463bcca91e25c2b281f"
+    },
+    {
+      "path": "src/router/methods.router.ts",
+      "sha256": "d6b1e0094ab1e5af77c2feb3cc82541ec7094fcb87808964448308337aa2ffa6"
+    },
+    {
+      "path": "src/router/route-path.ts",
+      "sha256": "3d1be89a7649d7088568c33ba060e970934c44ada423c0d3e7973f88fea18acc"
+    },
+    {
+      "path": "src/router/router.main.ts",
+      "sha256": "2b7739ed60532dc4fabc5264b1f8474ac230c7ce335a603bbbd0305bad3267e7"
+    },
+    {
+      "path": "src/schema/index.ts",
+      "sha256": "c45c5987a9ae4daebb5d6cecd5bf05a06062109f1295f22d6d1d8ab76a8f4fc0"
+    },
+    {
+      "path": "src/schema/json-schema.ts",
+      "sha256": "011089c64ae91417c17e5d794ebdeaeae72c853b1d83567bf7deb250aabe6fc4"
+    },
+    {
+      "path": "src/schema/object.ts",
+      "sha256": "793beda601807baac954a8f9d4f74e745224f080a41bfb1ba94d036bbad56d69"
+    },
+    {
+      "path": "src/schema/primitives.ts",
+      "sha256": "b23211568c974a35998917d981a7ba56e4648417cf79302ed31e4968c9ef72e0"
+    },
+    {
+      "path": "src/schema/standard.ts",
+      "sha256": "26a8260bd72a3d9692c3761bafecb3aa2aa519201e6c361bb6df538418a6fd9f"
+    },
+    {
+      "path": "src/schema/types.ts",
+      "sha256": "371550c647269717b090cb7efc6191da1ec61780f4eb96b9a59177f27d15272e"
+    },
+    {
+      "path": "src/schema/union.ts",
+      "sha256": "3d1190548c0b7cb6a9c055adaa19a5c1fceac002b87c450e88c483d7be720863"
+    },
+    {
+      "path": "src/schema/z.ts",
+      "sha256": "8acf1846e6a30eb694e1f29e35976f23e456e1eb50ca553409d244bdba928907"
+    },
+    {
+      "path": "src/services/field.service.ts",
+      "sha256": "68bc24baff911afca5ea14429fba781112a032263d9386c9b6f83b96b7bc3f05"
+    },
+    {
+      "path": "src/services/scope.service.ts",
+      "sha256": "4777b26370ce82a2673bd646498d9cf1f4abdfc1f8c12eaebca897f9a9b6cbf1"
+    },
+    {
+      "path": "src/wss/config.wss.ts",
+      "sha256": "a5e132c7fa47362c1c27ff78c57a5e31f771c97585880627c4b425a3fcf9d9e4"
+    },
+    {
+      "path": "src/wss/websocket.wss.ts",
+      "sha256": "b59aa06df4683eaa8718dab8ca6a6808d3158019417089257a7b66f4616885b0"
+    },
+    {
+      "path": "src/wss/wss-manager.ts",
+      "sha256": "f3dfb5e724fad22c2a173812507ea468b16e35aa779fbdab0cef0b0588869c90"
+    },
+    {
+      "path": "test/helpers.ts",
+      "sha256": "d3355df0330f3b7995a3db7e318553638534000b7d80f6c3fbbd2e8120ee8db0"
+    },
+    {
+      "path": "test/load/bench-deps/bun/bun.lock",
+      "sha256": "b36d2a94d197988638bb0c9252cc8865a8f873863d9b4161167141b51d17c77d"
+    },
+    {
+      "path": "test/load/bench-deps/bun/package.json",
+      "sha256": "727492021576441f91dac755442e1b6f3b8d1447eb422ea0185b94e85e762b12"
+    },
+    {
+      "path": "test/load/bench-deps/node/bun.lock",
+      "sha256": "fb85609045f441f7c067cd323b715f7ac74ebab3137bc94e193e319532887370"
+    },
+    {
+      "path": "test/load/bench-deps/node/package.json",
+      "sha256": "1ffad7378bd23ac6e396dc858b45d030822f9c71fea233fb005028ed244a5bc2"
+    },
+    {
+      "path": "test/load/bun-framework-benchmark.ts",
+      "sha256": "229bf3ac89d7869bb733389acd7cdf9d76a7f3cb28f6a4eef5cab038b16694b5"
+    },
+    {
+      "path": "test/load/bun-http-policy-benchmark.ts",
+      "sha256": "bdc604bb7e320f1956521280f34a1dc7ac554a89dec88f0c0117a1b22438c696"
+    },
+    {
+      "path": "test/load/http-benchmark.ts",
+      "sha256": "ceee8ed7d336ddc70065a398d7ed881428502a244bea299398d0374cb69b6acc"
+    },
+    {
+      "path": "test/load/mcp-equivalence-benchmark.ts",
+      "sha256": "3c64025e0745024bb39443bee7c5d0ff5ef708ba9961e5608ba94f7abf841c03"
+    },
+    {
+      "path": "test/load/node-framework-benchmark.mjs",
+      "sha256": "0dc90a30dfd525b4289afcdbc31157b643823a1509e226a0c16525398c127853"
+    },
+    {
+      "path": "test/load/node-http-policy-benchmark.mjs",
+      "sha256": "17fafa816a4a453caacf657cfd4d21497e86d23c90de9f8c7b83548de23251b2"
+    },
+    {
+      "path": "test/load/realtime-equivalence-benchmark.ts",
+      "sha256": "c5e20c1a503c9438464f5e9c5d8fb8169f9c611c48fa6755970852b7699beaed"
+    },
+    {
+      "path": "test/load/sql-equivalence-benchmark.ts",
+      "sha256": "6cb6d608bceca398f9d41dd1429c2fbdf813f1d4dfcdfec0629b658a77fb5818"
+    }
+  ],
+  "fingerprintAlgorithm": "SHA-256 of JSON.stringify(files), sorted by repository-relative path"
+}

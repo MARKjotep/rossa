@@ -1,0 +1,34 @@
+{
+  "workload": {
+    "target": "local",
+    "clients": 5,
+    "durationSeconds": 2,
+    "targetMessagesPerSecond": 20,
+    "sentMessages": 40,
+    "expectedDeliveries": 160
+  },
+  "results": {
+    "deliveryStatus": "complete",
+    "receivedDeliveries": 160,
+    "deliveryRatio": 1,
+    "uniqueMessagesReceived": 40,
+    "elapsedSeconds": 2.09,
+    "observedDeliveriesPerSecond": 76.56,
+    "latencyMs": {
+      "p50": 0.6895409999999629,
+      "p95": 7.1681670000000395,
+      "p99": 8.585417000000007,
+      "max": 8.585417000000007
+    },
+    "publishStatuses": {
+      "sent": 40,
+      "backpressured": 0,
+      "dropped": 0,
+      "oversize": 0
+    },
+    "rssBeforeMiB": 30.72,
+    "rssAfterMiB": 27.69,
+    "rssDeltaMiB": -3.03,
+    "processCpuMs": 42.82
+  }
+}

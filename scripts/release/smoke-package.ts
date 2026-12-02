@@ -1,0 +1,314 @@
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+
+const root = resolve(import.meta.dir, "../..");
+const consumerTypeScriptVersion = process.argv[2] ?? "5.9.3";
+const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-1.0.json"), "utf8")) as {
+  schemaVersion: number;
+  runtime: string[];
+  types: string[];
+};
+
+if (publicApi.schemaVersion !== 1) throw new Error("Unsupported public API manifest schema.");
+
+if (!/^\d+\.\d+\.\d+$/.test(consumerTypeScriptVersion)) {
+  throw new Error("Pass the consumer TypeScript version as an exact x.y.z version.");
+}
+
+const staging = await mkdtemp(join(tmpdir(), "rossa-package-").replaceAll("\\", "/"));
+
+async function run(args: string[], cwd: string, env?: Record<string, string>): Promise<void> {
+  const child = Bun.spawn(args, { cwd, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" });
+  const code = await child.exited;
+  if (code !== 0) throw new Error(`${args.join(" ")} failed in ${cwd} (exit ${code})`);
+}
+
+async function markdownFiles(directory: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await markdownFiles(path));
+    else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) files.push(path);
+  }
+  return files;
+}
+
+async function verifyMarkdownTargets(packageRoot: string): Promise<void> {
+  const docsDir = join(packageRoot, "doc");
+  const files = [
+    join(packageRoot, "README.md"),
+    join(packageRoot, "CHANGELOG.md"),
+    join(packageRoot, "SECURITY.md"),
+    ...await markdownFiles(docsDir),
+    join(packageRoot, "src/db/dialects/README.md"),
+  ];
+  const packagePrefix = `${packageRoot}${sep}`;
+
+  for (const file of files) {
+    if (!(await Bun.file(file).exists())) throw new Error(`Packed documentation is missing ${relative(packageRoot, file)}`);
+    const markdown = await readFile(file, "utf8");
+    const links = markdown.matchAll(/\[[^\]]*\]\(([^)]+)\)/g);
+    for (const match of links) {
+      const raw = match[1]!.trim().replace(/^<|>$/g, "");
+      if (!raw || raw.startsWith("#") || /^[a-z][a-z\d+.-]*:/i.test(raw)) continue;
+      const path = decodeURIComponent(raw.split(/[?#]/, 1)[0]!);
+      if (!path) continue;
+      const target = resolve(dirname(file), path);
+      if (target !== packageRoot && !target.startsWith(packagePrefix)) {
+        throw new Error(`Documentation link escapes the package: ${relative(packageRoot, file)} → ${raw}`);
+      }
+      if (!(await Bun.file(target).exists())) {
+        throw new Error(`Documentation link target is missing: ${relative(packageRoot, file)} → ${raw}`);
+      }
+    }
+  }
+}
+
+try {
+  await mkdir(join(staging, "scripts"), { recursive: true });
+  for (const path of ["src", "doc", "scripts/release", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]) {
+    await cp(join(root, path), join(staging, path), { recursive: true });
+  }
+
+  const isolatedCache = join(staging, ".bun-cache");
+  await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${isolatedCache}`], staging);
+  await run(["bun", "run", "build"], staging);
+
+  const jsPath = join(staging, "dist/index.js");
+  const dtsPath = join(staging, "dist/index.d.ts");
+  if (!(await Bun.file(jsPath).exists()) || !(await Bun.file(dtsPath).exists())) {
+    throw new Error("Staged build is missing the manifest's JavaScript or declaration target.");
+  }
+
+  const packageJson = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
+  if (packageJson.main !== "dist/index.js" || packageJson.types !== "dist/index.d.ts") {
+    throw new Error("Package manifest targets differ from the checked staged build outputs.");
+  }
+
+  const packDir = join(staging, "pack");
+  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
+  await run(["bun", "pm", "pack", "--destination", packDir], staging);
+
+  const packageArchive = join(packDir, tarballName);
+  if (!(await Bun.file(packageArchive).exists())) {
+    throw new Error(`Package pack did not produce the expected archive: ${tarballName}`);
+  }
+  const artifactDir = process.env.ROSSA_PACKAGE_ARTIFACT_DIR;
+  if (artifactDir) {
+    const output = resolve(artifactDir);
+    await mkdir(output, { recursive: true });
+    const archiveOutput = join(output, tarballName);
+    await cp(packageArchive, archiveOutput);
+    const sha256 = new Bun.CryptoHasher("sha256").update(await readFile(archiveOutput)).digest("hex");
+    await writeFile(join(output, `${tarballName}.sha256`), `${sha256}  ${tarballName}\n`);
+    await writeFile(join(output, "build-info.json"), `${JSON.stringify({
+      schemaVersion: 1,
+      package: packageJson.name,
+      version: packageJson.version,
+      archive: tarballName,
+      sha256,
+      source: {
+        repository: process.env.GITHUB_REPOSITORY ?? null,
+        revision: process.env.GITHUB_SHA ?? null,
+      },
+      workflow: {
+        runId: process.env.GITHUB_RUN_ID ?? null,
+        runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      },
+      toolchain: { bun: Bun.version, consumerTypeScript: consumerTypeScriptVersion },
+    }, null, 2)}\n`);
+  }
+
+  const consumer = join(staging, "consumer");
+  await mkdir(consumer, { recursive: true });
+  await writeFile(join(consumer, "package.json"), '{"private":true,"type":"module"}\n');
+  const publicApiFixture = `import * as api from "rossa";
+import type { ${publicApi.types.map(name => `${name} as PublicType_${name}`).join(", ")} } from "rossa";
+
+const expectedRuntimeExports = ${JSON.stringify(publicApi.runtime)} as const;
+const missingRuntimeExports = expectedRuntimeExports.filter(name => !(name in api));
+if (missingRuntimeExports.length > 0) {
+  throw new Error("The package is missing Rossa 1.0 API exports: " + missingRuntimeExports.join(", "));
+}
+const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
+void runtimeExportTypes;
+`;
+  await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
+  await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
+import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation } from "rossa";
+type SessionData = { userId?: string };
+const options: RossaOptions = {};
+const config: AuthConfig = { COOKIE_SECURE: true };
+const store: SessionStore<SessionData> = { load: async () => undefined, commit: async (_command: SessionStoreMutation<SessionData>) => "conflict" };
+const auth = new SessionAuthInterface<SessionData>(config, "package-smoke-secret", store);
+
+@route("/package-smoke/:id")
+class PackageSmokeController extends Methods {
+  get({ params, res }: ctx<{ id: string }>): Response {
+    return res.json({ id: params.id });
+  }
+}
+
+const app = new Rossa(options);
+app.register(PackageSmokeController);
+const response = await app.test(new Request("http://localhost/package-smoke/item-7"));
+if (response.status !== 200 || (await response.json() as { id?: string }).id !== "item-7") {
+  throw new Error("Packed decorated route did not extract and return its route parameter.");
+}
+void [route, Methods, session(auth)];
+`);
+  await writeFile(join(consumer, "mcp-observability.ts"), `import { Rossa, observeMcpTool } from "rossa";
+import type { ctx, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, RossaOptions } from "rossa";
+
+const sink: ObservabilitySink = (event: ObservabilityEvent) => {
+  const outcomeEvent: McpToolOutcomeEvent = event;
+  const eventType: "mcp.tool.outcome" = outcomeEvent.type;
+  void eventType;
+};
+const observability: ObservabilityOptions = { sink, trustIncomingCorrelationId: true };
+const options: RossaOptions = { observability };
+const app = new Rossa(options);
+declare const context: ctx;
+const callback = () => ({ content: [{ type: "text" as const, text: "packed-mcp-observability" }] });
+const result: Promise<ReturnType<typeof callback>> = observeMcpTool(
+  context,
+  "packed-tool",
+  callback,
+  new AbortController().signal,
+);
+const outcome: McpToolOutcomeEvent["outcome"] = "input_required";
+void [app, result, outcome];
+`);
+  await writeFile(join(consumer, "contract-client-smoke.ts"), `import { Methods, Rossa, generateFetchClient, generateOpenAPIDocument, operation, route, z } from "rossa";
+import type { ctx } from "rossa";
+
+const packedItem = z.object({ id: z.string(), name: z.string() });
+@route("/contract-items/:id")
+class ContractItemController extends Methods {
+  @operation({
+    operationId: "readPackedItem",
+    params: { schema: z.object({ id: z.string() }) },
+    responses: {
+      "200": { description: "Packed item", content: { "application/json": { schema: packedItem } } },
+      "404": { description: "Not found" },
+    },
+    security: [],
+    summary: "Read an item from the packed smoke application",
+  })
+  get({ params, res }: ctx<{ id: string }>): Response {
+    return res.json({ id: params.id, name: "packed-contract-smoke" });
+  }
+}
+
+const app = new Rossa();
+app.register(ContractItemController);
+const snapshot = app.getOpenAPISnapshot();
+const document = generateOpenAPIDocument(snapshot, {
+  title: "Packed contract smoke",
+  version: "1.0.0",
+  servers: [{ url: "https://api.example.test" }],
+});
+if (document.openapi !== "3.1.0" || !("/contract-items/{id}" in (document.paths as Record<string, unknown>))) {
+  throw new Error("Packed OpenAPI generation did not include the registered HTTP operation.");
+}
+await Bun.write(import.meta.dir + "/generated-openapi.json", JSON.stringify(document, null, 2) + "\\n");
+const generatedSource = generateFetchClient(snapshot);
+await Bun.write(import.meta.dir + "/generated-client.ts", generatedSource);
+
+const server = app.serve({ hostname: "127.0.0.1", port: 0 });
+try {
+  const generated = await import(new URL("./generated-client.ts", import.meta.url).href) as {
+    createClient(options: { baseUrl: string }): unknown;
+    readPackedItem(client: unknown, input: { params: { id: string } }): Promise<{ kind: string; status?: number; data?: { id?: string; name?: string } }>;
+  };
+  const client = generated.createClient({ baseUrl: server.url.origin });
+  const result = await generated.readPackedItem(client, { params: { id: "packed-item" } });
+  if (result.kind !== "response" || result.status !== 200 || result.data?.id !== "packed-item" || result.data.name !== "packed-contract-smoke") {
+    throw new Error("Generated packed Fetch client did not round-trip the live decorated route.");
+  }
+  console.log("Packed OpenAPI/client smoke passed generation, declared types and a live HTTP round trip.");
+} finally {
+  server.stop(true);
+}
+`);
+  await run(
+    ["bun", "add", join(packDir, tarballName), `typescript@${consumerTypeScriptVersion}`, `--cache-dir=${isolatedCache}`],
+    consumer,
+    { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
+  );
+  await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
+  await run(["bun", "contract-client-smoke.ts"], consumer);
+  await run([
+    join(staging, "node_modules", ".bin", "redocly"),
+    "lint",
+    join(consumer, "generated-openapi.json"),
+  ], staging);
+  const ignoreStagingConfig = Number(consumerTypeScriptVersion.split(".")[0]) >= 7
+    ? ["--ignoreConfig"]
+    : [];
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "consumer.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "mcp-observability.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "public-api.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--exactOptionalPropertyTypes",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "--lib",
+    "ES2022,DOM",
+    "generated-client.ts",
+  ], consumer);
+  await run(["bun", "consumer.ts"], consumer);
+  await run(["bun", "public-api.ts"], consumer);
+  console.log(`Package smoke passed with TypeScript ${consumerTypeScriptVersion} in isolated staging: ${staging}`);
+} finally {
+  await rm(staging, { recursive: true, force: true });
+}

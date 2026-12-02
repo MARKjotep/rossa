@@ -2,6 +2,7 @@ import { createGuard } from "./@/base.guard";
 import { sendError } from "@/http/res";
 import type { AnySchema } from "@/schema";
 import { formDataToObject } from "./shared/form-data.util";
+import { RequestBodyTooLargeError } from "@/http/req/req.http";
 
 /** Options accepted by {@link validateQuery}. */
 export interface QueryValidationOptions {
@@ -63,7 +64,13 @@ export const validateQuery = createGuard<AnySchema>(
         message: `Query Validation Error: ${result.error.issues
           .map((issue) => issue.message)
           .join("; ")}`,
-      });
+      }, errorConfig.includeIssues ? {
+        issues: result.error.issues.map((issue) => ({
+          code: issue.code ?? "custom",
+          path: issue.path,
+          message: issue.message,
+        })),
+      } : undefined);
     }
 
     // 5. Attach Validated & Coerced Data to Context
@@ -97,12 +104,26 @@ export const validateForm = createGuard<AnySchema>(
       });
     }
 
+    if (
+      errorConfig.maxSize !== undefined &&
+      (!Number.isSafeInteger(errorConfig.maxSize) || errorConfig.maxSize <= 0)
+    ) {
+      throw new RangeError("maxSize must be a positive safe integer");
+    }
+
     // 2. Safely Parse Form Payload
     let rawForm: Record<string, unknown>;
     try {
-      const formData = await ctx.req.form();
+      const bodyOptions =
+        errorConfig.maxSize === undefined
+          ? undefined
+          : { maxSize: errorConfig.maxSize };
+      const formData = await ctx.req.form(bodyOptions);
       rawForm = formDataToObject(formData);
-    } catch {
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) {
+        return sendError({ code: 413, message: error.message });
+      }
       return sendError({
         code: errorConfig.code ?? 400,
         message: "Invalid or malformed form payload.",
@@ -118,7 +139,13 @@ export const validateForm = createGuard<AnySchema>(
         message: `Form Validation Error: ${result.error.issues
           .map((issue) => issue.message)
           .join("; ")}`,
-      });
+      }, errorConfig.includeIssues ? {
+        issues: result.error.issues.map((issue) => ({
+          code: issue.code ?? "custom",
+          path: issue.path,
+          message: issue.message,
+        })),
+      } : undefined);
     }
 
     // 4. Attach Validated & Coerced Data to Context

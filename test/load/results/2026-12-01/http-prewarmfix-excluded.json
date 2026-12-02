@@ -1,0 +1,359 @@
+{
+  "metadata": {
+    "commit": "44b2a3cf079ece1ec5607c5694a61c6138c1505c",
+    "bun": "1.4.5",
+    "os": "darwin-arm64",
+    "host": "unreported",
+    "note": "Same-process localhost load generator and server; raw Bun.serve baseline is equivalent handler work. No external peer framework is installed or compared."
+  },
+  "reports": [
+    {
+      "framework": "raw-bun-serve",
+      "workload": "plain-text",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 1.168,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.155,
+          "requestsPerSecond": 32195.17,
+          "latencyMs": {
+            "p50": 0.221,
+            "p95": 0.397,
+            "p99": 0.498
+          },
+          "processCpuMs": 300.57,
+          "rssBeforeMiB": 33.73,
+          "rssAfterMiB": 40.61
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.199,
+          "requestsPerSecond": 25108.17,
+          "latencyMs": {
+            "p50": 0.238,
+            "p95": 0.466,
+            "p99": 1.198
+          },
+          "processCpuMs": 306.2,
+          "rssBeforeMiB": 40.94,
+          "rssAfterMiB": 35.94
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.159,
+          "requestsPerSecond": 31525.78,
+          "latencyMs": {
+            "p50": 0.224,
+            "p95": 0.394,
+            "p99": 0.497
+          },
+          "processCpuMs": 288.01,
+          "rssBeforeMiB": 35.97,
+          "rssAfterMiB": 36.72
+        }
+      ]
+    },
+    {
+      "framework": "raw-bun-serve",
+      "workload": "json-fixed-route",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 0.641,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.153,
+          "requestsPerSecond": 32620.13,
+          "latencyMs": {
+            "p50": 0.226,
+            "p95": 0.395,
+            "p99": 0.491
+          },
+          "processCpuMs": 286.85,
+          "rssBeforeMiB": 36.89,
+          "rssAfterMiB": 37.75
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.158,
+          "requestsPerSecond": 31645.29,
+          "latencyMs": {
+            "p50": 0.222,
+            "p95": 0.4,
+            "p99": 0.579
+          },
+          "processCpuMs": 290.27,
+          "rssBeforeMiB": 37.94,
+          "rssAfterMiB": 37.97
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.251,
+          "requestsPerSecond": 19881.86,
+          "latencyMs": {
+            "p50": 0.25,
+            "p95": 0.552,
+            "p99": 2.37
+          },
+          "processCpuMs": 318.35,
+          "rssBeforeMiB": 38,
+          "rssAfterMiB": 34.44
+        }
+      ]
+    },
+    {
+      "framework": "raw-bun-serve",
+      "workload": "dynamic-route-plus-guard",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 0.482,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.166,
+          "requestsPerSecond": 30110.63,
+          "latencyMs": {
+            "p50": 0.239,
+            "p95": 0.456,
+            "p99": 0.726
+          },
+          "processCpuMs": 302.13,
+          "rssBeforeMiB": 34.48,
+          "rssAfterMiB": 34.48
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.168,
+          "requestsPerSecond": 29699.54,
+          "latencyMs": {
+            "p50": 0.24,
+            "p95": 0.427,
+            "p99": 0.588
+          },
+          "processCpuMs": 301.62,
+          "rssBeforeMiB": 34.5,
+          "rssAfterMiB": 33.72
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.161,
+          "requestsPerSecond": 31100.78,
+          "latencyMs": {
+            "p50": 0.228,
+            "p95": 0.403,
+            "p99": 0.539
+          },
+          "processCpuMs": 292.1,
+          "rssBeforeMiB": 33.73,
+          "rssAfterMiB": 33.75
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "plain-text",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 0.847,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.219,
+          "requestsPerSecond": 22817.66,
+          "latencyMs": {
+            "p50": 0.323,
+            "p95": 0.511,
+            "p99": 0.72
+          },
+          "processCpuMs": 397.93,
+          "rssBeforeMiB": 41.16,
+          "rssAfterMiB": 44.14
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.223,
+          "requestsPerSecond": 22395.56,
+          "latencyMs": {
+            "p50": 0.321,
+            "p95": 0.504,
+            "p99": 0.71
+          },
+          "processCpuMs": 411.53,
+          "rssBeforeMiB": 44.03,
+          "rssAfterMiB": 44.48
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.22,
+          "requestsPerSecond": 22718.21,
+          "latencyMs": {
+            "p50": 0.317,
+            "p95": 0.492,
+            "p99": 0.678
+          },
+          "processCpuMs": 378.11,
+          "rssBeforeMiB": 44.52,
+          "rssAfterMiB": 43.7
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "json-fixed-route",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 0.572,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.22,
+          "requestsPerSecond": 22747.37,
+          "latencyMs": {
+            "p50": 0.324,
+            "p95": 0.511,
+            "p99": 0.652
+          },
+          "processCpuMs": 384.82,
+          "rssBeforeMiB": 43.5,
+          "rssAfterMiB": 43.86
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.219,
+          "requestsPerSecond": 22804.36,
+          "latencyMs": {
+            "p50": 0.319,
+            "p95": 0.5,
+            "p99": 0.791
+          },
+          "processCpuMs": 374.51,
+          "rssBeforeMiB": 43.88,
+          "rssAfterMiB": 43.8
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.254,
+          "requestsPerSecond": 19715.22,
+          "latencyMs": {
+            "p50": 0.32,
+            "p95": 0.508,
+            "p99": 1.206
+          },
+          "processCpuMs": 381.48,
+          "rssBeforeMiB": 43.8,
+          "rssAfterMiB": 44.16
+        }
+      ]
+    },
+    {
+      "framework": "rossa",
+      "workload": "dynamic-route-plus-guard",
+      "configuration": {
+        "warmupRequests": 1000,
+        "requestsPerSample": 5000,
+        "samples": 3,
+        "concurrency": 8
+      },
+      "startupMsMean": 1.021,
+      "results": [
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.232,
+          "requestsPerSecond": 21583.36,
+          "latencyMs": {
+            "p50": 0.334,
+            "p95": 0.564,
+            "p99": 0.916
+          },
+          "processCpuMs": 395.59,
+          "rssBeforeMiB": 44.19,
+          "rssAfterMiB": 44.84
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.237,
+          "requestsPerSecond": 21077.41,
+          "latencyMs": {
+            "p50": 0.333,
+            "p95": 0.584,
+            "p99": 1.07
+          },
+          "processCpuMs": 402.46,
+          "rssBeforeMiB": 45,
+          "rssAfterMiB": 44.97
+        },
+        {
+          "requests": 5000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.271,
+          "requestsPerSecond": 18449.8,
+          "latencyMs": {
+            "p50": 0.377,
+            "p95": 0.777,
+            "p99": 1.151
+          },
+          "processCpuMs": 436.09,
+          "rssBeforeMiB": 45.02,
+          "rssAfterMiB": 44.8
+        }
+      ]
+    }
+  ]
+}

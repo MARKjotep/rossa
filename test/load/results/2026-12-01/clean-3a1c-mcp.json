@@ -1,0 +1,78 @@
+{
+  "metadata": {
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "workload": "Rossa MCP tools/call echo over Streamable HTTP with SSE JSON-RPC response framing.",
+    "protocolVersion": "2025-06-18",
+    "warmupRequests": 100,
+    "sampleRequests": 1000,
+    "concurrency": 8,
+    "samples": 3,
+    "note": "Handcrafted HTTP/JSON-RPC load client; no independent MCP client comparison is claimed.",
+    "frameworkVersion": "0.1.7",
+    "dependencyLockSha256": "4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb"
+  },
+  "reports": [
+    {
+      "sample": 1,
+      "startupMs": 5.369,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.327,
+        "requestsPerSecond": 3054.12,
+        "latencyMs": {
+          "p50": 1.645,
+          "p95": 5.985,
+          "p99": 10.671
+        },
+        "processCpuMs": 353.08,
+        "rssBeforeMiB": 40.7,
+        "rssAfterMiB": 48.83
+      }
+    },
+    {
+      "sample": 2,
+      "startupMs": 0.281,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.109,
+        "requestsPerSecond": 9136.57,
+        "latencyMs": {
+          "p50": 0.704,
+          "p95": 1.774,
+          "p99": 2.21
+        },
+        "processCpuMs": 184.72,
+        "rssBeforeMiB": 48.89,
+        "rssAfterMiB": 50.3
+      }
+    },
+    {
+      "sample": 3,
+      "startupMs": 0.206,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.133,
+        "requestsPerSecond": 7497.43,
+        "latencyMs": {
+          "p50": 0.746,
+          "p95": 2.418,
+          "p99": 6.581
+        },
+        "processCpuMs": 210.56,
+        "rssBeforeMiB": 50.03,
+        "rssAfterMiB": 51.91
+      }
+    }
+  ]
+}

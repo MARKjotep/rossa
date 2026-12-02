@@ -6,7 +6,7 @@
     "outDir": "dist",
     "declaration": true,
     "emitDeclarationOnly": true,
-    "declarationDir": "types"
+    "declarationDir": "dist"
   },
   "exclude": ["dist", "types"],
   "include": ["src"]

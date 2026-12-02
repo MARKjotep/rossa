@@ -3,6 +3,8 @@ import type {
   ServerSide,
   SessionInstance,
 } from "@/auth/session/server-side";
+import { getSessionRequestState } from "@/auth/session/server-side";
+import { isBufferedResponse, markBufferedResponse } from "@/core/lifecycle";
 
 export type { SessionInstance } from "@/auth/session/server-side";
 import { sendError } from "@/http/res";
@@ -52,63 +54,92 @@ function isMount(value: unknown): value is SessionMount<any> {
 const sessionGuard = createGuard<NormalizedMount>(
   async (ctx, next, mount, errorConfig) => {
     const { auth, readonly } = mount;
-
-    // Readonly mounts load the session in read-only mode: the proxy rejects
-    // writes and the guard never persists.
-    const [sid, loaded] = await auth.loadHeader(ctx.req.request, readonly);
+    const request = ctx.req.request;
+    const handshake = request.headers.get("upgrade")?.toLowerCase() === "websocket";
+    let loaded: SessionInstance<any>;
+    try {
+      // Bun upgrades inside the downstream pipeline. A handshake therefore
+      // observes identity but cannot safely commit a session mutation.
+      [, loaded] = await auth.loadHeader(request, readonly || handshake);
+    } catch {
+      return sendError({ code: 503, message: "Service Unavailable" });
+    }
 
     ctx.session = loaded;
     const current = loaded;
+    const state = getSessionRequestState(current);
+    if (state) state.managed = !readonly && !handshake;
 
-    const response = await next();
-
-    if (current.isReadOnly) return response;
-
-    const shouldDelete =
-      current.length === 0 &&
-      (current.isNew ? Boolean(sid) : current.isModified);
-    const shouldSave =
-      !shouldDelete && current.length > 0 && current.isModified;
-
-    if (!shouldDelete && !shouldSave) return response;
-
-    // Serialize the cookie before touching the store. A MAX_COOKIE_SIZE
-    // overflow therefore answers with a normal JSON error instead of
-    // persisting an orphan row and failing later in the post-handler save.
-    if (shouldSave && typeof auth.buildCookieString === "function") {
-      try {
-        auth.buildCookieString(current);
-      } catch (error) {
-        console.error(
-          "[session] Refusing to persist a session whose cookie cannot be serialized:",
-          error,
-        );
-        return sendError(errorConfig);
-      }
+    let response: Response;
+    try {
+      response = await next();
+    } catch (error) {
+      throw error;
     }
 
-    try {
-      if (shouldDelete) {
-        await auth.deleteSession(current, response.headers);
-      } else {
-        await auth.saveSession(current, response.headers);
-      }
-    } catch (error) {
-      // A store may insert before serializing its own cookie. Only a brand-new
-      // row can be an orphan, so remove it when persistence itself failed.
-      if (shouldSave && !current.isFound) {
-        try {
-          await auth.deleteSession(current, new Headers());
-        } catch {
-          // Rollback is best effort; the original failure is reported below.
-        }
-      }
+    if (current.isReadOnly || readonly || handshake || !state) return response;
+    if (response.status < 200 || response.status >= 400 || request.signal.aborted) return response;
 
-      console.error("[session] Failed to persist the request session:", error);
+    const hasData = Object.keys(current.data).length > 0;
+    const dataChanged = !sameSessionData(current.data, state.originalData);
+    if (!current.isModified && !state.rotated && !dataChanged) return response;
+
+    const expected = state.original;
+    let mutation: import("@/auth/session/session-store").SessionStoreMutation<any> | undefined;
+    let cookie: string | undefined;
+    let finalData: Record<string, any>;
+    const ttlMs = auth.config.SESSION_LIFETIME * 86_400_000;
+    try {
+      if (!Number.isFinite(ttlMs) || ttlMs <= 0) throw new Error("Invalid session lifetime");
+      finalData = structuredClone(current.data);
+      if (!hasData) {
+        if (expected) {
+          mutation = { kind: "revoke", expected };
+          cookie = auth.buildCookieString({ sid: state.targetSid }, 0);
+        }
+      } else if (expected) {
+        if (state.rotated) {
+          mutation = { kind: "rotate", expected, next: { sid: state.targetSid, data: finalData, ttlMs } };
+        } else {
+          mutation = { kind: "update", expected, data: finalData, ttlMs };
+        }
+        cookie = auth.buildCookieString({ sid: state.targetSid });
+      } else {
+        mutation = { kind: "create", next: { sid: state.targetSid, data: finalData, ttlMs } };
+        cookie = auth.buildCookieString({ sid: state.targetSid });
+      }
+    } catch {
+      releaseResponse(response);
       return sendError(errorConfig);
     }
+    if (!mutation || !cookie) return response;
 
-    return response;
+    let prepared: Response;
+    try {
+      prepared = prepareSessionResponse(response, auth.config.COOKIE_NAME, cookie);
+    } catch {
+      releaseResponse(response);
+      return sendError(errorConfig);
+    }
+    if (request.signal.aborted) {
+      releaseResponse(prepared);
+      return response;
+    }
+    try {
+      const result = await auth.store.commit(mutation);
+      if (result === "conflict") {
+        releaseResponse(prepared);
+        return sendError({ code: 409, message: "Conflict" });
+      }
+      if (result !== "applied") {
+        releaseResponse(prepared);
+        return sendError({ code: 503, message: "Service Unavailable" });
+      }
+      return prepared;
+    } catch {
+      releaseResponse(prepared);
+      return sendError({ code: 503, message: "Service Unavailable" });
+    }
   },
   {
     id: "session-manager",
@@ -116,6 +147,43 @@ const sessionGuard = createGuard<NormalizedMount>(
     message: "Internal Server Error",
   },
 );
+
+function prepareSessionResponse(response: Response, cookieName: string, cookie: string): Response {
+  const headers = new Headers(response.headers);
+  const cookies = typeof (response.headers as any).getSetCookie === "function"
+    ? (response.headers as any).getSetCookie() as string[]
+    : response.headers.get("set-cookie") ? [response.headers.get("set-cookie")!] : [];
+  headers.delete("set-cookie");
+  for (const existing of cookies) {
+    if (existing.slice(0, existing.indexOf("=")).trim().toLowerCase() !== cookieName.toLowerCase()) {
+      headers.append("set-cookie", existing);
+    }
+  }
+  headers.append("set-cookie", cookie);
+  const prepared = new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+  return isBufferedResponse(response) ? markBufferedResponse(prepared) : prepared;
+}
+
+function releaseResponse(response: Response): void {
+  try {
+    const cancellation = response.body?.cancel();
+    if (cancellation) void cancellation.catch(() => {});
+  } catch {
+    // A locked or already-consumed body needs no further action.
+  }
+}
+
+function sameSessionData(left: unknown, right: unknown): boolean {
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Loads the request session into `ctx.session` and persists session changes
@@ -199,7 +267,7 @@ export const requireSession = createGuard<SessionValidator | undefined>(
   async (ctx, next, validator, errorConfig) => {
     const current = ctx.session;
 
-    if (!current || !current.isFound || current.isNew) {
+    if (!current || !getSessionRequestState(current)?.original) {
       return sendError(errorConfig);
     }
 

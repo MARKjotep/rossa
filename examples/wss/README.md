@@ -63,7 +63,7 @@ threads. The adapter should also check that the recipient exists and that the
 sender is allowed to message them.
 
 ```ts
-import { Rossa } from "../../index";
+import { Rossa } from "../../src/index";
 import {
   createDirectMessageController,
   type DirectMessageStore,
@@ -114,7 +114,7 @@ connection.
 adapter for your session and database layer, then register the returned class:
 
 ```ts
-import { Rossa } from "../../index";
+import { Rossa } from "../../src/index";
 import {
   createGroupChatController,
   type GroupChatStore,
@@ -126,6 +126,15 @@ const app = new Rossa();
 app.registerWSS(createGroupChatController(chatStore));
 app.serve({ port: 3000 });
 ```
+
+The example validates parsed input with an application-owned Rossa schema
+before dispatch. `ChatCommand` is inferred from that schema, while the value
+received by `message()` is still untrusted: a `wssMessage<ChatCommand>` type
+argument would only affect TypeScript and would not validate network input at
+runtime. Validation failures receive the stable `{ type: "error", code:
+"invalid_message" }` response without exposing the payload or schema issues;
+the connection remains open for later commands. The example also checks
+authenticated membership before joining and again before persisting a send.
 
 The adapter resolves the `session` cookie, checks conversation membership, and
 persists messages. Use a shared conversation record for both direct messages

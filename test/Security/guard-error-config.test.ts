@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createGuard } from "../../src/guard/@/base.guard";
 import { cors } from "../../src/guard/cors.guard";
+import { errorHandler } from "../../src/guard/error.guard";
 import { sendError } from "../../src/http/res";
 import { makeContext, runGuard } from "../helpers";
 
@@ -10,6 +11,43 @@ const request = (origin?: string) =>
   });
 
 describe("guard error configuration", () => {
+  it("logs a safe marker instead of downstream exception details", async () => {
+    const errorLog = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await errorHandler({ logErrors: true })(
+        makeContext(request()),
+        async () => {
+          throw new Error("private-marker");
+        },
+      );
+      expect(response.status).toBe(500);
+      const output = errorLog.mock.calls.flat().join(" ");
+      expect(output).toContain("Downstream request failed");
+      expect(output).not.toContain("private-marker");
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
+  it("passes the original error and request context to onError", async () => {
+    const failure = new Error("handler detail");
+    const context = makeContext(request());
+    let received: unknown;
+    let receivedContext: unknown;
+    const response = await errorHandler({
+      onError(error, ctx) {
+        received = error;
+        receivedContext = ctx;
+        return new Response("custom failure", { status: 503 });
+      },
+    })(context, async () => { throw failure; });
+
+    expect(received).toBe(failure);
+    expect(receivedContext).toBe(context);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("custom failure");
+  });
+
   it("lets a per-call code win over the factory default", async () => {
     const guard = createGuard(
       async (_ctx, _next, _options, config) => sendError(config),

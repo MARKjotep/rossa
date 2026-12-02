@@ -1,5 +1,6 @@
 import { createGuard } from "../../src/guard/@/base.guard";
 import { use } from "../../src/guard/@/@.guard";
+import { z } from "../../src/index";
 import { wss } from "../../src/router/@";
 import type { wssMessage } from "../../src/wss/config.wss";
 import { Websocket } from "../../src/wss/websocket.wss";
@@ -35,11 +36,13 @@ type ChatSocketData = {
   joinedConversationIds: Set<string>;
 };
 
-type ChatCommand = Record<string, any> & {
-  type?: string;
-  conversationId?: string;
-  body?: string;
-};
+const chatCommandSchema = z.object({
+  type: z.string().min(1).max(16),
+  conversationId: z.string().optional(),
+  body: z.string().optional(),
+});
+
+export type ChatCommand = z.infer<typeof chatCommandSchema>;
 
 const MAX_MESSAGE_LENGTH = 4_000;
 const MAX_ROOM_CONNECTIONS = 250;
@@ -88,18 +91,23 @@ export function createGroupChatController(
       this.data.joinedConversationIds = new Set();
     }
 
-    override async message({ json }: wssMessage<ChatCommand>) {
+    override async message({ json }: wssMessage) {
       const userId = this.contextData.chatUser?.id as string | undefined;
       if (!userId) {
         this.send = JSON.stringify({ type: "error", code: "unauthorized" });
         return;
       }
 
-      const { type, conversationId, body } = json;
-      if (typeof type !== "string") {
+      // The transport generic is only a TypeScript hint. Validate parsed JSON
+      // before treating it as an application command or causing side effects.
+      const parsed = chatCommandSchema.safeParse(json as unknown);
+      if (!parsed.success) {
         this.send = JSON.stringify({ type: "error", code: "invalid_message" });
         return;
       }
+
+      const command: ChatCommand = parsed.data;
+      const { type, conversationId, body } = command;
 
       if (type === "join") {
         if (typeof conversationId !== "string" || !conversationId.trim()) {

@@ -238,10 +238,11 @@ Current limits to account for:
 - Check session cookie options (Secure, HttpOnly, SameSite, expiry and rotation)
   in the application adapter; the framework cannot infer the desired policy.
 - `examples/login/` contains runnable SQLite session and JWT login backends.
-  Session mutations such as `(ctx.session as any).userID = user.id` are saved by
-  `session(service)` after the handler returns; the service's `saveSession()`
-  is the persistence hook. See `doc/session-auth.md` before adapting the
-  example for production.
+  Session mutations such as `(ctx.session as any).userID = user.id` are
+  committed by `session(service)` through the required versioned store after a
+  successful response. Legacy `saveSession()` hooks are no longer the
+  persistence API. See `doc/session-auth.md` before adapting the example for
+  production.
 
 ## Test inventory
 

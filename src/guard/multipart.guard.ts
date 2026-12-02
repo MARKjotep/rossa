@@ -23,6 +23,8 @@ export interface MultipartOptions {
    * @default 1048576 (1 MiB, same default as `json()`)
    */
   maxSize?: number;
+  /** Maximum number of fields and files accepted after FormData parsing. */
+  maxParts?: number;
 }
 
 /**
@@ -41,6 +43,12 @@ export interface MultipartOptions {
  */
 export const multipart = createGuard<MultipartOptions>(
   async (ctx, next, options) => {
+    if (
+      options?.maxParts !== undefined &&
+      (!Number.isSafeInteger(options.maxParts) || options.maxParts <= 0)
+    ) {
+      throw new RangeError("maxParts must be a positive safe integer");
+    }
     // Keep the original header value: the multipart boundary is case-sensitive.
     const contentType = ctx.req.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
@@ -62,6 +70,16 @@ export const multipart = createGuard<MultipartOptions>(
       const formData = await new Response(body, {
         headers: { "content-type": contentType },
       }).formData();
+      if (options?.maxParts !== undefined) {
+        let partCount = 0;
+        for (const _entry of formData.entries()) partCount++;
+        if (partCount > options.maxParts) {
+          return sendError({
+            code: 413,
+            message: "Multipart form exceeded configured part limit",
+          });
+        }
+      }
       const typedFormData = restoreFileTypes(formData, contentType, body);
       ctx.req["_formData"] = typedFormData;
       ctx.form = formDataToObject(typedFormData);

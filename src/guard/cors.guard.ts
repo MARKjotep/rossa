@@ -74,18 +74,29 @@ export const cors = createGuard<CorsOptions, ClassDecoratorContext>(
 
     if (typeof origin === "function") {
       const result = origin(requestOrigin, ctx);
-      resolvedOrigin =
-        typeof result === "string" ? result : result ? requestOrigin : null;
+      if (typeof result === "string") {
+        resolvedOrigin = result;
+      } else {
+        resolvedOrigin = result ? requestOrigin : null;
+      }
     } else if (Array.isArray(origin)) {
       if (requestOrigin && origin.some((item) => item === requestOrigin)) {
         resolvedOrigin = requestOrigin;
       }
     } else if (origin === "*") {
-      resolvedOrigin = credentials
-        ? requestOrigin
-        : "*";
+      // A credentialed wildcard cannot be represented safely as `*` in a
+      // browser response. Reflecting every request Origin would turn this
+      // default into an allow-all credentialed policy, so reject such
+      // requests and require an explicit origin allowlist instead.
+      resolvedOrigin = credentials ? null : "*";
     } else {
       if (requestOrigin === origin) resolvedOrigin = requestOrigin;
+    }
+
+    // Enforce the credentialed wildcard rule after every resolution path,
+    // including callbacks that reflect an Origin and arrays containing "*".
+    if (credentials && resolvedOrigin === "*") {
+      resolvedOrigin = null;
     }
 
     // Reject invalid origin requests if an Origin header was sent

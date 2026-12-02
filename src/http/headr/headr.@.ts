@@ -16,7 +16,15 @@ export class Heder extends Utils {
     return this;
   }
   merge(_heder: Heder | HeaderObject) {
-    Object.assign(this.data, _heder instanceof Heder ? _heder.data : _heder);
+    const input = _heder instanceof Heder ? _heder.data : _heder;
+    for (const [key, value] of Object.entries(input)) {
+      Object.defineProperty(this.data, key, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+      });
+    }
     return this;
   }
   // ---  ---------------------------------------------------------------

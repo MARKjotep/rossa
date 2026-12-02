@@ -1,4 +1,9 @@
-import { TopicCapacityError, subManager, WssManager } from "./wss-manager";
+import {
+  TopicCapacityError,
+  TopicStateCapacityError,
+  subManager,
+  WssManager,
+} from "./wss-manager";
 import {
   Websocket,
   resolveSocketIdentity,
@@ -105,6 +110,14 @@ export interface WssConfig {
   history?: WssHistoryConfig;
 }
 
+/** Process-wide limits for state retained by the singleton WSS manager. */
+export interface WssResourceLimits {
+  /** Maximum distinct topics represented by config, membership, or admin state. */
+  maxTopics?: number;
+  /** Maximum queued or running history saves per topic; overflow skips persistence. */
+  maxPendingHistorySaves?: number;
+}
+
 /** Fixed-window incoming message limit applied independently to each socket. */
 export interface WssMessageRateLimit {
   /** Maximum messages accepted from each connection during one window. */
@@ -164,10 +177,17 @@ export function createSocketConfig(messageRateLimit?: WssMessageRateLimit) {
       try {
         await instance.open();
       } catch (error) {
+        // `open()` may have subscribed before it failed. Remove the manager
+        // registration and any topic state before returning or rethrowing;
+        // Bun may still report a close afterward, and cleanup is idempotent.
+        instance.manager.cleanup();
         // Fallback for a socket that still raced into `open` without a
         // pre-upgrade slot: close it instead of leaving it subscribed-free.
-        if (error instanceof TopicCapacityError) {
-          ws.close(1008, "Topic capacity reached");
+        if (
+          error instanceof TopicCapacityError ||
+          error instanceof TopicStateCapacityError
+        ) {
+          ws.close(1008, error.message);
           return;
         }
         throw error;

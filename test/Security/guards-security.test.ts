@@ -222,6 +222,82 @@ describe("security and pipeline guards", () => {
     expect(calls).toBe(10);
   });
 
+  it("caps cached response entries by encoded byte length", async () => {
+    let calls = 0;
+    const request = async (guard: ReturnType<typeof smartCache>, url: string, body: string) =>
+      guard(makeContext(new Request(url)), async () => {
+        calls += 1;
+        return new Response(body);
+      });
+
+    const capped = smartCache({ ttlMs: 60_000, maxEntryBytes: 3 });
+    const exactOne = await request(capped, "http://localhost/cache-cap/exact", "abc");
+    const exactTwo = await request(capped, "http://localhost/cache-cap/exact", "ignored");
+    expect(await exactOne.text()).toBe("abc");
+    expect(await exactTwo.text()).toBe("abc");
+    expect(calls).toBe(1);
+
+    const overOne = await request(capped, "http://localhost/cache-cap/over", "abcd");
+    const overTwo = await request(capped, "http://localhost/cache-cap/over", "efgh");
+    expect(await overOne.text()).toBe("abcd");
+    expect(await overTwo.text()).toBe("efgh");
+    expect(calls).toBe(3);
+
+    const utf8Capped = smartCache({ ttlMs: 60_000, maxEntryBytes: 2 });
+    const unicodeOne = await request(utf8Capped, "http://localhost/cache-cap/utf8", "é");
+    const unicodeTwo = await request(utf8Capped, "http://localhost/cache-cap/utf8", "ignored");
+    expect(await unicodeOne.text()).toBe("é");
+    expect(await unicodeTwo.text()).toBe("é");
+    expect(calls).toBe(4);
+
+    const tooSmall = smartCache({ ttlMs: 60_000, maxEntryBytes: 1 });
+    const unicodeOverOne = await request(tooSmall, "http://localhost/cache-cap/utf8-over", "é");
+    const unicodeOverTwo = await request(tooSmall, "http://localhost/cache-cap/utf8-over", "é");
+    expect(await unicodeOverOne.text()).toBe("é");
+    expect(await unicodeOverTwo.text()).toBe("é");
+    expect(calls).toBe(6);
+  });
+
+  it("rejects invalid configured cache entry limits", async () => {
+    for (const maxEntryBytes of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      const guard = smartCache({ ttlMs: 60_000, maxEntryBytes });
+      await expect(
+        guard(makeContext(new Request("http://localhost/cache-cap/invalid")), () =>
+          new Response("ok"),
+        ),
+      ).rejects.toThrow("maxEntryBytes must be a positive safe integer");
+    }
+  });
+
+  it("stops reading an oversized cache clone and preserves the caller response", async () => {
+    let chunksProduced = 0;
+    let calls = 0;
+    const guard = smartCache({ ttlMs: 60_000, maxEntryBytes: 2 });
+    const response = await guard(
+      makeContext(new Request("http://localhost/cache-cap/stream")),
+      async () => {
+        calls += 1;
+        const chunks = Array.from({ length: 30 }, (_, index) => `${index},`);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              const chunk = chunks.shift();
+              if (chunk === undefined) controller.close();
+              else {
+                chunksProduced += 1;
+                controller.enqueue(new TextEncoder().encode(chunk));
+              }
+            },
+          }),
+        );
+      },
+    );
+
+    expect(chunksProduced).toBeLessThan(30);
+    expect(await response.text()).toBe(Array.from({ length: 30 }, (_, index) => `${index},`).join(""));
+    expect(calls).toBe(1);
+  });
+
   it("logs before and after downstream work with the documented logger guards", async () => {
     const log = spyOn(console, "log");
     log.mockImplementation((...args: any[]) => {

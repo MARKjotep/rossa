@@ -5,6 +5,7 @@ import {
   StringSchema,
 } from "./primitives";
 import { ArraySchema, ObjectSchema, type Shape } from "./object";
+import { UnionSchema } from "./union";
 
 /** Create a text schema. */
 export const string = (): StringSchema => new StringSchema();
@@ -23,6 +24,11 @@ export const array = <Item extends AnySchema>(item: Item): ArraySchema<Item> =>
 export const object = <TShape extends Shape>(
   shape: TShape,
 ): ObjectSchema<TShape> => new ObjectSchema(shape);
+
+/** Create a union schema that tries its non-empty list of branches in order. */
+export const union = <const Schemas extends readonly [AnySchema, ...AnySchema[]]>(
+  schemas: Schemas,
+): UnionSchema<Schemas> => new UnionSchema(schemas);
 
 /**
  * Coercing variants that convert raw query/form strings before validation.

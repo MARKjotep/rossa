@@ -85,14 +85,12 @@ describe("CORS, content type, header, and security header guards", () => {
     );
     expect(denied.response.status).toBe(403);
 
-    const wildcardContext = makeContext(
+    const wildcardCredentials = await runGuard(
+      cors({ credentials: true }),
       new Request("http://localhost/", { headers: { origin: allowedOrigin } }),
     );
-    const wildcardCredentials = await cors({ credentials: true })(
-      wildcardContext,
-      () => wildcardContext.res.text("wildcard"),
-    );
-    expect(wildcardCredentials.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
+    expect(wildcardCredentials.response.status).toBe(403);
+    expect(wildcardCredentials.response.headers.has("access-control-allow-origin")).toBe(false);
   });
 
   it("adds secure defaults and permits explicit opt-outs", async () => {

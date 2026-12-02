@@ -11,9 +11,20 @@ import type {
  * explanation written for API consumers.
  */
 export type Issue = {
+  /** Stable machine-readable category for built-in validation failures. */
+  code?: string;
   path: (string | number)[];
   message: string;
 };
+
+/** Create a built-in issue with an owned path and stable code. */
+export function createIssue(
+  code: string,
+  path: (string | number)[],
+  message: string,
+): Issue {
+  return { code, path: [...path], message };
+}
 
 /** Result of a successful {@link Schema.safeParse} call. */
 export type SafeParseSuccess<T> = { success: true; data: T };
@@ -35,9 +46,14 @@ export class SchemaError extends Error {
   readonly issues: Issue[];
 
   constructor(issues: Issue[]) {
-    super(issues.map((issue) => issue.message).join(", "));
+    const normalizedIssues = issues.map((issue) => ({
+      code: issue.code ?? "custom",
+      path: [...issue.path],
+      message: issue.message,
+    }));
+    super(normalizedIssues.map((issue) => issue.message).join(", "));
     this.name = "SchemaError";
-    this.issues = issues;
+    this.issues = normalizedIssues;
   }
 }
 
@@ -213,16 +229,13 @@ export abstract class Schema<Output> {
         return this._state.defaultValue as Output;
       }
       if (this._state.optional) return undefined;
-      issues.push({ path: [...path], message: `${formatPath(path)} is required` });
+      issues.push(createIssue("required", path, `${formatPath(path)} is required`));
       return undefined;
     }
 
     if (value === null) {
       if (this._state.nullable) return null as Output;
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must not be null`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must not be null`));
       return undefined;
     }
 

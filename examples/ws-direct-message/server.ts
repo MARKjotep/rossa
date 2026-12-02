@@ -38,10 +38,13 @@ interface DmMessageRow {
   createdAt: string;
 }
 
-const dataDir = join(import.meta.dir, "data");
+const dataDir = process.env.ROSSA_EXAMPLE_DATA_DIR ?? join(import.meta.dir, "data");
 mkdirSync(dataDir, { recursive: true });
 
-const db = new SQL(`sqlite://${join(dataDir, "chat.sqlite")}`, { max: 1 });
+export const db = new SQL(
+  process.env.ROSSA_EXAMPLE_DATABASE_URL ?? `sqlite://${join(dataDir, "chat.sqlite")}`,
+  { max: 1 },
+);
 const dmMessages = new DbRepository(
   db,
   new DbSchema<DmMessageRow>(

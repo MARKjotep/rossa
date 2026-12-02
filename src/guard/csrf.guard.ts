@@ -4,6 +4,8 @@ import type { CookieOptions } from "@/http/headr/headr.util";
 import { setCookie } from "@/http/headr/headr.util";
 import type { Req } from "@/http/req";
 import { createGuard } from "./@/base.guard";
+import { RequestBodyTooLargeError } from "@/http/req/req.http";
+import { readBodyWithinLimit } from "./shared/body-cap.util";
 
 export interface CsrfOptions {
   /** Request header compared with the `csrf_token` cookie. Default: `x-csrf-token`. */
@@ -52,24 +54,44 @@ const DEFAULT_ISSUE_OPTIONS: CookieOptions = {
  * Non-string field values are stringified so a numeric token still compares;
  * an unreadable or malformed body yields `undefined` instead of throwing.
  */
-async function readBodyToken(req: Req, field: string): Promise<string | undefined> {
+async function readBodyToken(
+  req: Req,
+  field: string,
+  maxSize?: number,
+): Promise<string | undefined> {
+  const bodyOptions = maxSize === undefined ? undefined : { maxSize };
   if (req.isForm) {
     // Parse a clone so the original stream stays readable by a downstream
     // `urlencoded()`/`multipart()` guard. When the body is already consumed
     // (a parser ran first) the cached FormData is reused instead.
     let form: FormData;
     try {
-      form = await req.request.clone().formData();
+      if (maxSize === undefined) {
+        form = await req.request.clone().formData();
+      } else {
+        const clone = req.request.clone();
+        const bytes = await readBodyWithinLimit(clone, maxSize);
+        if (bytes instanceof Response) throw new RequestBodyTooLargeError(maxSize);
+        form = await new Response(bytes, {
+          headers: { "content-type": req.headers.get("content-type") ?? "" },
+        }).formData();
+      }
       req["_formData"] = form;
-    } catch {
-      form = await req.form();
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) throw error;
+      try {
+        form = await req.form(bodyOptions);
+      } catch (fallbackError) {
+        if (fallbackError instanceof RequestBodyTooLargeError) throw fallbackError;
+        form = new FormData();
+      }
     }
 
     const value = form.get(field);
     return typeof value === "string" ? value : undefined;
   }
 
-  const body = await req.json<Record<string, unknown>>();
+  const body = await req.json<Record<string, unknown>>(bodyOptions);
   const value = body?.[field];
 
   if (value === undefined || value === null) return undefined;
@@ -126,6 +148,13 @@ function issue(
 
 const csrfGuard = createGuard<CsrfOptions>(
   async (ctx, next, options, errorConfig) => {
+    const maxSize = errorConfig.maxSize;
+    if (
+      maxSize !== undefined &&
+      (!Number.isSafeInteger(maxSize) || maxSize <= 0)
+    ) {
+      throw new RangeError("maxSize must be a positive safe integer");
+    }
     // Only validate state-changing methods
 
     if (["POST", "PUT", "DELETE", "PATCH"].includes(ctx.req.method)) {
@@ -134,7 +163,15 @@ const csrfGuard = createGuard<CsrfOptions>(
 
       if (options?.mode === "double-submit") {
         const bodyField = options.bodyField || "csrf_token";
-        const bodyToken = await readBodyToken(ctx.req, bodyField);
+        let bodyToken: string | undefined;
+        try {
+          bodyToken = await readBodyToken(ctx.req, bodyField, maxSize);
+        } catch (error) {
+          if (error instanceof RequestBodyTooLargeError) {
+            return sendError({ code: 413, message: error.message });
+          }
+          throw error;
+        }
         const providedHeader = ctx.req.headers.get(headerName);
 
         if (

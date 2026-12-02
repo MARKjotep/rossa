@@ -8,6 +8,13 @@ import { sendError } from "@/http/res";
  */
 export const DEFAULT_MAX_SIZE = 1 * 1024 * 1024;
 
+const exactBodyCache = new WeakMap<Request, Uint8Array<ArrayBuffer>>();
+
+/** Exact bytes retained for other framework readers of the same request. */
+export function cachedBodyBytes(request: Request): Uint8Array<ArrayBuffer> | undefined {
+  return exactBodyCache.get(request);
+}
+
 /**
  * Resolves the effective body cap.
  *
@@ -87,6 +94,11 @@ export async function readBodyWithinLimit(
   request: Request,
   maxAllowedBytes: number,
 ): Promise<Uint8Array<ArrayBuffer> | Response> {
+  const cached = exactBodyCache.get(request);
+  if (cached) return cached.byteLength > maxAllowedBytes
+    ? payloadTooLarge(maxAllowedBytes)
+    : cached;
+  if (request.bodyUsed) throw new TypeError("Request body was consumed without a compatible exact-byte cache");
   if (!request.body) return new Uint8Array(0);
 
   const reader = request.body.getReader();
@@ -113,5 +125,6 @@ export async function readBodyWithinLimit(
     offset += chunk.byteLength;
   }
 
+  exactBodyCache.set(request, body);
   return body;
 }

@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { join } from "node:path";
 import {
   JWTAuthService,
@@ -26,6 +26,7 @@ import {
   use,
   z,
 } from "../../src/index";
+import type { SessionStore, SessionStoreMutation } from "../../src/auth/session/session-store";
 import type {
   AuthConfig,
   JwtRefreshTokenStore,
@@ -290,38 +291,31 @@ class DemoIpPolicyRoute extends Methods {
 
 interface SessionRow {
   data: Record<string, unknown>;
-  expiration: string;
+  expiresAtMs: number;
+  version: string;
 }
 
 /** In-memory session store; the example needs no database. */
 class MemorySessions extends SessionAuthInterface {
-  private readonly rows = new Map<string, SessionRow>();
+  private readonly rows: Map<string, SessionRow>;
 
   constructor(config: AuthConfig) {
-    super(config, "guard-layers-demo-session-salt");
-  }
-
-  override async fetchData(sid: string): Promise<SessionRow | undefined> {
-    return this.rows.get(sid);
-  }
-
-  override async saveSession(
-    current: ServerSide,
-    headers: Headers,
-  ): Promise<void> {
-    this.rows.set(current.sid, {
-      data: current.data,
-      expiration: this.getSessionExpirationDate.toISOString(),
-    });
-    this.setCookie(current, headers);
-  }
-
-  override async deleteSession(
-    current: ServerSide,
-    headers: Headers,
-  ): Promise<void> {
-    this.rows.delete(current.sid);
-    this.removeCookie(current, headers);
+    const rows = new Map<string, SessionRow>();
+    const store: SessionStore<Record<string, any>> = {
+      load: async (sid) => { const row = rows.get(sid); return row && row.expiresAtMs > Date.now() ? { version: row.version, data: structuredClone(row.data), expiresAtMs: row.expiresAtMs } : undefined; },
+      commit: async (c: SessionStoreMutation<Record<string, any>>) => {
+        const now = Date.now();
+        const live = (sid: string, v: string) => { const row = rows.get(sid); return row && row.expiresAtMs > now && row.version === v; };
+        const write = (sid: string, data: Record<string, any>, ttlMs: number) => rows.set(sid, { data: structuredClone(data), expiresAtMs: now + ttlMs, version: randomUUID() });
+        if (c.kind === "create") { if (rows.has(c.next.sid)) return "conflict"; write(c.next.sid, c.next.data, c.next.ttlMs); }
+        else if (c.kind === "update") { if (!live(c.expected.sid, c.expected.version)) return "conflict"; write(c.expected.sid, c.data, c.ttlMs); }
+        else if (c.kind === "rotate") { if (!live(c.expected.sid, c.expected.version) || rows.has(c.next.sid)) return "conflict"; rows.delete(c.expected.sid); write(c.next.sid, c.next.data, c.next.ttlMs); }
+        else { if (!live(c.expected.sid, c.expected.version)) return "conflict"; rows.delete(c.expected.sid); }
+        return "applied";
+      },
+    };
+    super(config, "guard-layers-demo-session-salt", store);
+    this.rows = rows;
   }
 }
 

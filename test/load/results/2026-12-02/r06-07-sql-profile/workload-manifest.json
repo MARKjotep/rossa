@@ -1,0 +1,93 @@
+{
+  "task": "T220 R06-07 exploratory SQLite SQL workload profiles",
+  "capturedAtLocal": "2026-12-02 Asia/Manila",
+  "runtime": {
+    "bun": "1.4.5",
+    "platform": "Darwin",
+    "architecture": "arm64"
+  },
+  "source": {
+    "gitBase": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "worktree": "dirty at capture; source files may include existing user edits",
+    "fingerprintAlgorithm": "SHA-256 over compact UTF-8 JSON array of sorted path/hash entries",
+    "sourceTreeSha256": "cba6da5c51be051a3ae4d94a27834058a211342644215efaafc3912d05730fd0",
+    "fingerprintScope": "All src/**/*.ts files, test/load/sql-equivalence-benchmark.ts, package.json, bun.lock, and both temporary mode-specific harness copies; paths sorted, each file SHA-256 hashed, then the compact JSON entries serialized as UTF-8 and SHA-256 hashed.",
+    "fingerprintedFileCount": 103
+  },
+  "profileEntryPoint": "Temporary copy of existing harness; only import path was made absolute and mode selection was set to one mode per process. Existing cycle functions and warmup/measured/sample defaults were unchanged.",
+  "commands": {
+    "repository": "BENCH_SQL_MODE=repository bun --cpu-prof --cpu-prof-name=repository.cpuprofile --cpu-prof-dir=test/load/results/2026-12-02/r06-07-sql-profile --heap-prof --heap-prof-name=repository.heapprofile --heap-prof-dir=test/load/results/2026-12-02/r06-07-sql-profile /var/folders/rw/1dv3hk5s6j56vmdj3rjjw7br0000gn/T/com.apple.shortcuts.mac-helper/rossa-sql-profile-eerz7tka/repository.ts",
+    "rawSql": "BENCH_SQL_MODE=rawSql bun --cpu-prof --cpu-prof-name=rawSql.cpuprofile --cpu-prof-dir=test/load/results/2026-12-02/r06-07-sql-profile --heap-prof --heap-prof-name=rawSql.heapprofile --heap-prof-dir=test/load/results/2026-12-02/r06-07-sql-profile /var/folders/rw/1dv3hk5s6j56vmdj3rjjw7br0000gn/T/com.apple.shortcuts.mac-helper/rossa-sql-profile-eerz7tka/rawSql.ts"
+  },
+  "workload": {
+    "modes": [
+      "repository",
+      "rawSql"
+    ],
+    "db": "fresh isolated temporary SQLite DB per sample; one connection; journalMode WAL, synchronous NORMAL, busyTimeoutMs 250, foreignKeys true",
+    "cycle": "insert, find-by-id, update-by-id, delete-by-id; four expected SQL operations per cycle; same fields and checks in both paths",
+    "warmupCyclesPerSample": 100,
+    "measuredCyclesPerSample": 1000,
+    "samplesPerMode": 3,
+    "measuredSqlOperationsPerMode": 12000,
+    "warmupSqlOperationsPerMode": 1200,
+    "sampleErrors": {
+      "repository": [
+        0,
+        0,
+        0
+      ],
+      "rawSql": [
+        0,
+        0,
+        0
+      ]
+    },
+    "resultRows": [
+      "repository 1: 1000 cycles/4000 SQL ops/0 errors",
+      "repository 2: 1000 cycles/4000 SQL ops/0 errors",
+      "repository 3: 1000 cycles/4000 SQL ops/0 errors",
+      "rawSql 1: 1000 cycles/4000 SQL ops/0 errors",
+      "rawSql 2: 1000 cycles/4000 SQL ops/0 errors",
+      "rawSql 3: 1000 cycles/4000 SQL ops/0 errors"
+    ]
+  },
+  "profiling": {
+    "cpu": "Bun --cpu-prof; default sampling interval 1000 microseconds; covers process startup, setup, warmup, measured samples, teardown",
+    "heap": "Bun --heap-prof; default average sampling interval 524288 bytes; exit heap snapshot, not a retained-allocation trace",
+    "artifacts": [
+      {
+        "path": "repository.cpuprofile",
+        "bytes": 58734,
+        "sha256": "508369f8ac0c49072afad568780513f76b26106f5ba86c77bd30c0152e839627"
+      },
+      {
+        "path": "repository.heapprofile",
+        "bytes": 3789077,
+        "sha256": "06bf44e23a38a60e313b5bcbae15134a4eb254f2b80fb817995a669fcdab2561"
+      },
+      {
+        "path": "rawSql.cpuprofile",
+        "bytes": 36839,
+        "sha256": "74927d9188132182927ae796b11e1c1aa9fc0e1b545abecb3368db827b717a3e"
+      },
+      {
+        "path": "rawSql.heapprofile",
+        "bytes": 3719493,
+        "sha256": "82f54c1c4a49b8f5d8e6120d5a01c4d41cddbcb07f4e16c3f138ae492745218d"
+      }
+    ]
+  },
+  "limitations": [
+    "Exploratory local profile only; no optimization or performance conclusion.",
+    "CPU samples include Bun/runtime, module initialization, SQLite calls, repository/client JavaScript, and process setup. Bun SQLite internal frames are not sufficiently attributed to separate database engine work from client overhead in all samples.",
+    "Heap outputs are Bun/WebKit-style heap snapshots with no allocation samples/trace-function attribution; they describe reachable heap at process exit and cannot establish allocations per operation or peak heap.",
+    "The six measured sample rows are harness checks; profiler overhead and one run per mode make timing/cross-mode comparisons unsuitable.",
+    "Worktree was already dirty; the manifest binds current source contents plus temporary profile entrypoints but is not the pristine HEAD tree."
+  ],
+  "cwd": "/Users/Marky/Desktop/$/rossa",
+  "temporaryEntrypointHashes": {
+    "repository.ts": "0c51014383548eaf8e2355383300ad5763121cf702854d6cbd680e5ed80bfbe6",
+    "rawSql.ts": "0c51014383548eaf8e2355383300ad5763121cf702854d6cbd680e5ed80bfbe6"
+  }
+}

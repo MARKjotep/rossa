@@ -15,19 +15,30 @@ typed database tools. This README is the quick start; see
 | [**Schemas**](doc/schema.md) | Zod-inspired `z` builders for objects, strings, numbers, booleans, and arrays; typed inference, coercion, optional/nullable/default values, structured parse issues, JSON Schema, and Standard Schema support. |
 | [**Static files**](doc/features.md#static-files) | Root-confined file serving, extension allowlists, small-file caching, ETags, conditional requests, and development mode with caching disabled. |
 | [**WebSockets**](doc/websockets.md) | Decorated controllers and lifecycle hooks; per-connection state; handshake guards and capacity checks; topic subscriptions, broadcasts, membership, presence, and persisted history; payload, rate, and backpressure limits. |
-| [**MCP**](doc/features.md#mcp-model-context-protocol) | Streamable HTTP controllers for tools, resources, and prompts; per-controller paths and Origin rules; global and class guards; request context passed to `build(server, ctx)`. |
+| [**MCP**](doc/features.md#mcp-model-context-protocol) | Streamable HTTP controller integration; tested POST JSON-RPC requests and SSE replies for tools; per-controller paths and Origin rules; global and class guards; request context passed to `build(server, ctx)`. Independent-client interoperability is not yet verified. |
 | [**Authentication**](doc/features.md#authentication) | JWT signing and verification, refresh-token rotation and reuse protection, plus pluggable server-side sessions with typed data and session rotation. |
-| [**Database**](doc/db.md) | Typed `DbSchema` definitions and `DbRepository` CRUD, filters, transactions, indexes, schema synchronization, and inspection; SQLite with WAL plus PostgreSQL, MySQL, and MariaDB dialects. |
+| [**Database**](doc/db.md) | Typed `DbSchema` definitions and `DbRepository` CRUD, filters, transactions, indexes, schema synchronization, and inspection; SQLite is runtime-qualified. PostgreSQL, MySQL, and MariaDB adapters are exported but real-engine runtime support is unverified. |
 | **Typed application state and testing** | [`Field`](doc/field-scopes.md) decorators and shared [`Scope`](doc/scopes.md) values; [`app.test(request)`](#test-requests-without-starting-a-server) for running requests through the router without opening a socket; a configurable WebSocket load harness. |
 
 See the [feature reference](doc/features.md) for the full API, or open a focused
 guide for [guards](doc/guards.md), [schema validation](doc/schema.md),
 [WebSockets](doc/websockets.md), [sessions](doc/session-auth.md), or the
-[database layer](doc/db.md).
+[database layer](doc/db.md). The maintained [security threat model](doc/threat-model.md)
+describes framework controls, application and deployment responsibilities, and
+residual risks; [focused security evidence](doc/security-boundaries.md) links
+selected controls to their repository test evidence. See the [qualified deployment and
+support matrix](doc/production-support.md) before choosing a production deployment.
 
 ## Install
 
-Rossa requires Bun. In an application, install the published package and import
+Rossa 1.0 requires Bun 1.4.5 or newer. TypeScript 5.9.3 or newer is required to
+build Rossa from source or typecheck its declarations. Applications running the
+published JavaScript do not need TypeScript installed. The hosted CI
+qualification targets Bun 1.4.5 and TypeScript 5.9.3 on Ubuntu 24.04 x64 and
+macOS 15 arm64. CI also checks the packed declarations with TypeScript 7.0.2
+as a newer compiler compatibility target. See the
+[support matrix](doc/production-support.md#runtime-and-compiler-support) for
+current evidence. In an application, install the published package and import
 its public API from `rossa`:
 
 ```sh
@@ -37,7 +48,8 @@ bun add rossa
 The published package ships bundled JavaScript and TypeScript declarations under
 `dist/`. From a source checkout, run `bun run builder.ts` before packing;
 `bun pm pack --dry-run` previews the files included. The project intentionally
-has no `build` npm script.
+has no `build` npm script. The package includes the guides under `doc/`, this
+README, CHANGELOG, license, third-party notice, and `SECURITY.md`.
 
 ## Create a server
 
@@ -357,9 +369,11 @@ see [`doc/websockets.md`](doc/websockets.md).
 
 ## MCP (Model Context Protocol)
 
-Rossa can expose an MCP server over Streamable HTTP. Extend `McpController`,
-declare tools, resources, and prompts in `build`, then register the decorated
-class:
+Rossa integrates an MCP server over Streamable HTTP. The current qualified
+contract is POST JSON-RPC requests with JSON or SSE replies for tools. The
+installed SDK also exposes resources and prompts, but this release evidence
+does not qualify those capabilities. Extend `McpController` and register the
+decorated class:
 
 ```ts
 import { McpController, McpServer, Rossa, authBearer, mcp, use } from "rossa";
@@ -399,21 +413,22 @@ class-level `@use(...)` guards, which run before Origin validation and the SDK
 handler. Re-registering the same path replaces the endpoint and its class guard
 policy. Header-only guards such as `cors()` do not decorate the SDK's response.
 The `origin` option validates MCP request origins; browser CORS response headers
-need separate handling at a proxy.
+need separate handling at a proxy. This protocol path is tested with
+handcrafted HTTP/JSON-RPC requests, not an independent client library.
 
 See the [MCP chapter](doc/features.md#mcp-model-context-protocol) and the
 [official TypeScript SDK docs](https://ts.sdk.modelcontextprotocol.io/v2/).
 
-For a runnable notes server backed by Rossa's SQLite repository, run
-`bun run examples/mcp/server.ts`. It exposes `add-note`, `list-notes`, and
-`search-notes`; see [`examples/mcp/README.md`](examples/mcp/README.md) for setup,
-Inspector, and curl examples.
+From a source checkout, `bun run examples/mcp/server.ts` starts the sample notes
+server backed by Rossa's SQLite repository. It exposes `add-note`, `list-notes`,
+and `search-notes`; the complete API and authorization contract is described in
+the MCP chapter above.
 
 ## Test requests without starting a server
 
 `app.test(request)` runs a `Request` through the same router pipeline and
-returns a `Response`. The runnable [`test.ts`](test.ts) shows HTTP, guards,
-WebSockets, and this method.
+returns a `Response`. The request and response chapter covers this socketless
+testing path.
 
 ```ts
 const response = await app.test(
@@ -460,10 +475,12 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 | [`doc/websockets.md`](doc/websockets.md)                   | WebSocket client contract, lifecycle, and limits.          |
 | [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/) | Official MCP server docs for tools, resources, and prompts. |
 | [`doc/session-auth.md`](doc/session-auth.md)               | Session service implementation and login backend example.  |
+| [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | 1.x public API compatibility, deprecation, and release checks. |
 | [`doc/db.md`](doc/db.md)                                   | Repository, schema, dialects, and schema synchronization.  |
 | [`doc/field-scopes.md`](doc/field-scopes.md)               | Typed `Field` decorators and shared [`Scope`](doc/scopes.md) values. |
 | [`doc/routing-style.md`](doc/routing-style.md)             | Route registration and matching model.                     |
-| [`examples/wss/README.md`](examples/wss/README.md) | Group chat, direct message, and bot examples.              |
+| [`doc/production-support.md`](doc/production-support.md)     | Qualified deployment envelope, support matrix, and upgrade policy. |
+| [`doc/websockets.md`](doc/websockets.md)              | Group chat, direct message, and WebSocket client contracts. |
 
 Run the sample with `bun run test.ts`.
 

@@ -1,0 +1,198 @@
+{
+  "metadata": {
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "workload": "Matched Rossa DbRepository and parameterized Bun SQL SQLite insert/find/update/delete cycles; one connection and isolated temporary database per run.",
+    "warmupCycles": 100,
+    "measuredCycles": 1000,
+    "sampleCount": 3,
+    "peerOrder": "Alternates repository-first and raw-SQL-first by sample.",
+    "driver": "Bun.SQL with its bundled SQLite driver; identical SQLite engine and connection settings for both peers.",
+    "note": "Local SQLite peer comparison only; does not claim cross-engine, remote database, or equal server/resource costs.",
+    "sourceState": "dirty",
+    "sourceManifest": "r06-04-source-manifest.json",
+    "sourceManifestSha256": "87bfaf0b5237ef7537aff22122c664eb8662d9d0ae8caff1f2a57a48b7c07439",
+    "sourceTreeSha256": "94952eb58d9b56eb7277b976be47771627a39dbe9f9d1424cfb8951d23b90690",
+    "lockfileSha256": "4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb"
+  },
+  "results": [
+    {
+      "sample": 1,
+      "mode": "repository",
+      "startupMs": 7.307,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.139,
+      "cyclesPerSecond": 7180.01,
+      "latencyMs": {
+        "cycleP50": 0.116,
+        "cycleP95": 0.155,
+        "cycleP99": 0.461
+      },
+      "processCpuMs": 159.19,
+      "rssBeforeMiB": 34,
+      "rssAfterMiB": 39
+    },
+    {
+      "sample": 1,
+      "mode": "rawSql",
+      "startupMs": 2.469,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.122,
+      "cyclesPerSecond": 8201.07,
+      "latencyMs": {
+        "cycleP50": 0.104,
+        "cycleP95": 0.129,
+        "cycleP99": 0.229
+      },
+      "processCpuMs": 125.36,
+      "rssBeforeMiB": 38.88,
+      "rssAfterMiB": 39.39
+    },
+    {
+      "sample": 2,
+      "mode": "rawSql",
+      "startupMs": 2.388,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.119,
+      "cyclesPerSecond": 8397.32,
+      "latencyMs": {
+        "cycleP50": 0.102,
+        "cycleP95": 0.122,
+        "cycleP99": 0.187
+      },
+      "processCpuMs": 129.69,
+      "rssBeforeMiB": 40.31,
+      "rssAfterMiB": 41.05
+    },
+    {
+      "sample": 2,
+      "mode": "repository",
+      "startupMs": 2.502,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.123,
+      "cyclesPerSecond": 8131.24,
+      "latencyMs": {
+        "cycleP50": 0.106,
+        "cycleP95": 0.133,
+        "cycleP99": 0.288
+      },
+      "processCpuMs": 140.91,
+      "rssBeforeMiB": 41.14,
+      "rssAfterMiB": 43.11
+    },
+    {
+      "sample": 3,
+      "mode": "repository",
+      "startupMs": 2.708,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.156,
+      "cyclesPerSecond": 6428.7,
+      "latencyMs": {
+        "cycleP50": 0.108,
+        "cycleP95": 0.187,
+        "cycleP99": 0.987
+      },
+      "processCpuMs": 134.05,
+      "rssBeforeMiB": 43.09,
+      "rssAfterMiB": 41.36
+    },
+    {
+      "sample": 3,
+      "mode": "rawSql",
+      "startupMs": 3.044,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperationsPerCycle": 4,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.124,
+      "cyclesPerSecond": 8042.47,
+      "latencyMs": {
+        "cycleP50": 0.101,
+        "cycleP95": 0.14,
+        "cycleP99": 0.34
+      },
+      "processCpuMs": 113.5,
+      "rssBeforeMiB": 40.75,
+      "rssAfterMiB": 39.74
+    }
+  ]
+}

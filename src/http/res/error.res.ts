@@ -17,6 +17,12 @@ export type ErrorConfig = {
   headers?: Record<string, string> | undefined;
   error?: (ctx: ctx) => Response;
   maxSize?: number | undefined;
+  /** Maximum container nesting depth accepted by `json()`. */
+  maxDepth?: number | undefined;
+  /** Maximum number of root and nested JSON values accepted by `json()`. */
+  maxNodes?: number | undefined;
+  /** Include code/path/message details for schema validation failures. */
+  includeIssues?: boolean | undefined;
 };
 // Map standard HTTP errors so you don't have to manually type messages every time
 const STATUS_MESSAGES: Record<number, string> = {

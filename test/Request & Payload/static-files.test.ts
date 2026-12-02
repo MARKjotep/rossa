@@ -15,6 +15,7 @@ beforeAll(async () => {
   outsideFile = join(root, "..", `${root.split("/").at(-1)}-outside.pdf`);
   await mkdir(root, { recursive: true });
   await writeFile(join(root, "report.pdf"), "custom extension");
+  await writeFile(join(root, "upper.PDF"), "custom extension uppercase");
   await writeFile(join(root, "index.html"), "<h1>static</h1>");
   await writeFile(join(root, "hello world.txt"), "spaced asset");
   await writeFile(outsideFile, "outside root");
@@ -29,7 +30,7 @@ afterAll(async () => {
 
 describe("static file guard", () => {
   it("recognizes built-in and configured extensions and serves content", async () => {
-    const request = new Request("http://localhost/report.PDF");
+    const request = new Request("http://localhost/upper.PDF");
     const context = makeContext(request, {
       fileServer: staticServer,
       fileDetector: staticServer.isFile.bind(staticServer),
@@ -38,7 +39,7 @@ describe("static file guard", () => {
 
     const response = await staticFiles()(context, () => new Response("route"));
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe("custom extension");
+    expect(await response.text()).toBe("custom extension uppercase");
 
     const htmlContext = makeContext(
       new Request("http://localhost/index.html"),

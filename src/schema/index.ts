@@ -28,4 +28,5 @@ export {
   type InferShape,
   type Shape,
 } from "./object";
+export { UnionSchema, type InferUnion } from "./union";
 export * as z from "./z";

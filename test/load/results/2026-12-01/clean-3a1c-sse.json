@@ -1,0 +1,81 @@
+{
+  "metadata": {
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "workload": "Rossa eStream SSE endpoint, concurrent localhost clients, interval events then client abort.",
+    "clientCount": 5,
+    "intervalMs": 1000,
+    "eventsPerClient": 2,
+    "warmupEvents": 1,
+    "samples": 3,
+    "note": "Same-process localhost server and clients; this is a bounded stream delivery baseline, not a peer implementation comparison.",
+    "frameworkVersion": "0.1.7",
+    "dependencyLockSha256": "4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb"
+  },
+  "results": [
+    {
+      "sample": 1,
+      "startupMs": 1.31,
+      "clients": 5,
+      "intervalMs": 1000,
+      "expectedEvents": 10,
+      "receivedEvents": 10,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 2.011,
+      "eventsPerSecond": 4.97,
+      "eventLatencyMs": {
+        "p50": 0.272,
+        "p95": 0.421,
+        "p99": 0.421
+      },
+      "processCpuMs": 10.71,
+      "rssBeforeMiB": 27.41,
+      "rssAfterMiB": 27.56
+    },
+    {
+      "sample": 2,
+      "startupMs": 1.098,
+      "clients": 5,
+      "intervalMs": 1000,
+      "expectedEvents": 10,
+      "receivedEvents": 10,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 2.006,
+      "eventsPerSecond": 4.99,
+      "eventLatencyMs": {
+        "p50": 0.519,
+        "p95": 0.704,
+        "p99": 0.704
+      },
+      "processCpuMs": 9.77,
+      "rssBeforeMiB": 27.56,
+      "rssAfterMiB": 27.67
+    },
+    {
+      "sample": 3,
+      "startupMs": 1.352,
+      "clients": 5,
+      "intervalMs": 1000,
+      "expectedEvents": 10,
+      "receivedEvents": 10,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 2.026,
+      "eventsPerSecond": 4.94,
+      "eventLatencyMs": {
+        "p50": 0.642,
+        "p95": 1.046,
+        "p99": 1.046
+      },
+      "processCpuMs": 7.11,
+      "rssBeforeMiB": 27.73,
+      "rssAfterMiB": 28.03
+    }
+  ]
+}

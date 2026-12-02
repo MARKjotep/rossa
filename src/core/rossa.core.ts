@@ -9,12 +9,16 @@ import type { WebSocketHandler } from "bun";
 import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";
 import { logger, loggerFN } from "@/guard/logger.guard";
+import { isBufferedResponse, ManagedLifecycle } from "./lifecycle";
+import { prepareOperationInput, withOperationInput } from "@/contracts/operation.contract";
 import {
   createSocketConfig,
   WSSMAN,
   type WssMessageRateLimit,
+  type WssResourceLimits,
   type wssMessage,
 } from "@/wss/config.wss";
+import { createObservabilityRuntime, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
 //-- Types
 
 export interface dev {
@@ -27,6 +31,8 @@ export interface dev {
 export interface serverOptions {
   server: Partial<Bun.Serve.Options<any, never>> &
     dev & {
+      /** Maximum number of in-flight HTTP requests accepted by this server. */
+      maxConcurrentRequests?: number;
       /**
        * Called after Bun has bound the server, so `port` is the port actually
        * in use (including an OS-assigned ephemeral port when `port: 0`).
@@ -42,6 +48,12 @@ export interface serverOptions {
 export type RossaWebSocketOptions = Partial<WebSocketHandler<any>> & {
   /** Optional fixed-window incoming message limit applied separately per socket. */
   messageRateLimit?: WssMessageRateLimit;
+  /** Maximum number of pending upgrades and open sockets accepted by this server. */
+  maxConnections?: number;
+  /** Process-wide maximum distinct topic state entries in the WSS manager. */
+  maxTopics?: number;
+  /** Process-wide maximum queued/running history saves per topic. Overflow skips the history copy. */
+  maxPendingHistorySaves?: number;
 };
 
 export interface RossaOptions {
@@ -53,6 +65,8 @@ export interface RossaOptions {
   fileExtensions?: string[];
   logError?: boolean | undefined;
   Encoding?: ContentEncodingType;
+  /** Optional best-effort sink for sanitized framework outcome events. */
+  observability?: ObservabilityOptions;
 }
 
 //-- Rossa
@@ -79,9 +93,12 @@ function asResponse(value: unknown): Response {
 }
 
 export class Rossa extends RouterManager {
-  protected options: Omit<Required<RossaOptions>, "fileExtensions">;
+  /** Explicit readiness and bounded shutdown controls for the current server. */
+  readonly lifecycle = new ManagedLifecycle();
+  protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
   declare fileServer: StaticFileServer;
   private clientRoot: string;
+  private readonly observabilityRuntime: ObservabilityRuntime | undefined;
   constructor(options: RossaOptions = {}) {
     super(options.basePath || "");
 
@@ -96,11 +113,16 @@ export class Rossa extends RouterManager {
     // Static file server here.
 
     this.clientRoot = this.getClientRoot;
+    this.observabilityRuntime = createObservabilityRuntime(options.observability);
 
     this.fileServer = new StaticFileServer(
       this.clientRoot,
       options.fileExtensions || [],
     );
+  }
+
+  protected override getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
+    return this.observabilityRuntime;
   }
 
   private get getClientRoot() {
@@ -126,12 +148,15 @@ export class Rossa extends RouterManager {
 
   // --- Pipelines ---------------------------------------------------------------
 
-  private async pipeline(ctx: ctx) {
+  private async pipeline(
+    ctx: ctx,
+    onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+  ) {
     let globalIndex = 0;
     const runGlobalPipeline = async (): Promise<Response> => {
       // If the global chain finishes successfully, hand the request off to the Router!
       if (globalIndex >= this.globalGuards.length) {
-        return await this.processRouter(ctx);
+        return await this.processRouter(ctx, onWssUpgrade);
       }
       const nextMiddleware = this.globalGuards[globalIndex++]!;
       return await nextMiddleware(ctx, runGlobalPipeline);
@@ -144,21 +169,19 @@ export class Rossa extends RouterManager {
     }
   }
 
-  private async processRouter(ctx: ctx) {
+  private async processRouter(
+    ctx: ctx,
+    onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+  ) {
     //
 
-    const parsedUrl = ctx.req.url;
     const method = ctx.req.method as methodsKeys;
-
-    let currentPathname = parsedUrl.pathname;
-    if (currentPathname.endsWith("/") && currentPathname.length > 1) {
-      currentPathname = currentPathname.slice(0, -1);
-    }
+    const currentPathname = ctx.req.routePath;
 
     // STEP A: Intercept WebSocket Upgrade Requests
 
     if (ctx.req.isWSS) {
-      return this.processWSS(ctx, currentPathname);
+      return this.processWSS(ctx, currentPathname, onWssUpgrade);
       // return the websocket object
     }
 
@@ -172,20 +195,27 @@ export class Rossa extends RouterManager {
       params,
       methodKeys = [],
       controller,
+      operation,
     } = this.match(_method, currentPathname);
 
     if (!handler) return ctx.res.null(404);
 
+    const capturedParams = Object.freeze({ ...params });
     ctx.params = params;
     ctx.method = _method;
     ctx.methods = methodKeys;
 
     let localIndex = 0;
+    const operationBinding = operation ? this.getOperationBinding(operation.operationId) : undefined;
+    let preparation: ReturnType<typeof prepareOperationInput> | undefined;
 
     const runLocalPipeline = async (): Promise<Response> => {
       if (localIndex >= guards.length) {
-        // Execute the resolved handler
-        return await handler(ctx);
+        if (!operationBinding) return await handler(ctx);
+        preparation ??= prepareOperationInput(ctx, operationBinding.runtime, capturedParams, operationBinding.paramNames);
+        const input = await preparation;
+        if (input instanceof Response) return input;
+        return await withOperationInput(ctx, operationBinding.spec, input, () => handler(ctx));
       }
       const nextLocalWrapper = guards[localIndex++]!;
 
@@ -197,7 +227,11 @@ export class Rossa extends RouterManager {
     return await runLocalPipeline();
   }
 
-  private async processWSS(ctx: ctx, _path: string) {
+  private async processWSS(
+    ctx: ctx,
+    _path: string,
+    onUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+  ) {
     const { instance, guards = [], params = {} } = this.matchWSS(_path) || {};
 
     //
@@ -214,20 +248,29 @@ export class Rossa extends RouterManager {
         // Enforce declared topic capacity before accepting the handshake.
         // Without this, subscribe() throws inside `open` and leaves a
         // connected but unsubscribed socket.
-        const fullTopic = WSSMAN.findFullTopic(_CLASS.capacityTopics(ctx));
+        const declaredTopics = _CLASS.capacityTopics(ctx);
+        const fullTopic = WSSMAN.findFullTopic(declaredTopics);
+        const topicStateCapacity = WSSMAN.findTopicStateCapacity(declaredTopics);
         if (fullTopic) {
           return ctx.res.error(
             503,
             `WebSocket topic capacity reached: ${fullTopic}`,
           );
         }
+        if (topicStateCapacity) {
+          return ctx.res.error(
+            503,
+            `WebSocket topic state capacity reached: ${topicStateCapacity}`,
+          );
+        }
 
-        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, {
-          data: {
-            instance: _CLASS,
-            contextData: ctx.data,
-          },
-        });
+        const data: Record<string, unknown> = {
+          instance: _CLASS,
+          contextData: ctx.data,
+        };
+        onUpgrade?.(undefined, data);
+        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, { data });
+        onUpgrade?.(Boolean(upgradeSuccess), data);
 
         if (upgradeSuccess) return ctx.res.null(200);
 
@@ -275,13 +318,51 @@ export class Rossa extends RouterManager {
    * @returns The bound `Bun.Server` instance.
    */
   serve(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
-    const { fn, port, ..._server } = server;
-    const { messageRateLimit, ...websocketOptions } = wss;
+    if (this.lifecycle.state === "ready" || this.lifecycle.state === "draining") {
+      throw new Error("A Rossa managed server is already running");
+    }
+    const { fn, port, maxConcurrentRequests, ..._server } = server;
+    const {
+      messageRateLimit,
+      maxConnections,
+      maxTopics,
+      maxPendingHistorySaves,
+      ...websocketOptions
+    } = wss;
+    if (
+      maxConcurrentRequests !== undefined &&
+      (!Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests <= 0)
+    ) {
+      throw new RangeError("maxConcurrentRequests must be a positive safe integer");
+    }
+    if (
+      maxConnections !== undefined &&
+      (!Number.isSafeInteger(maxConnections) || maxConnections <= 0)
+    ) {
+      throw new RangeError("maxConnections must be a positive safe integer");
+    }
+    const resourceLimits: WssResourceLimits = {
+      ...(maxTopics === undefined ? {} : { maxTopics }),
+      ...(maxPendingHistorySaves === undefined
+        ? {}
+        : { maxPendingHistorySaves }),
+    };
+    for (const [name, limit] of Object.entries(resourceLimits)) {
+      if (limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0)) {
+        throw new RangeError(`${name} must be a positive safe integer`);
+      }
+    }
     const ffn = fn;
 
     const _port = port ?? 3000;
 
-    const SV = Bun.serve({
+    let SV: Bun.Server<any> | undefined;
+    let activeRequests = 0;
+    let activeConnections = 0;
+    try {
+      const socketHandler = createSocketConfig(messageRateLimit);
+      const trackedSockets = new WeakMap<object, () => void>();
+      SV = Bun.serve({
       ...(_server as any),
       port: _port,
       // Extract the server instance natively to allow global IP tracking
@@ -301,37 +382,185 @@ export class Rossa extends RouterManager {
 
         _ctx.clientDirectory = this.clientRoot;
 
+        if (!this.lifecycle.acceptsWork()) {
+          return new Response("Service Unavailable", { status: 503 });
+        }
+
+        if (
+          maxConcurrentRequests !== undefined &&
+          activeRequests >= maxConcurrentRequests
+        ) {
+          return new Response("Service Unavailable", { status: 503 });
+        }
+        if (maxConcurrentRequests !== undefined) activeRequests += 1;
+        let requestAdmissionReleased = false;
+        const releaseRequestAdmission = () => {
+          if (requestAdmissionReleased) return;
+          requestAdmissionReleased = true;
+          if (maxConcurrentRequests !== undefined) activeRequests -= 1;
+        };
+
+        const isWebSocketRequest = _ctx.req.isWSS;
+        if (
+          isWebSocketRequest &&
+          maxConnections !== undefined &&
+          activeConnections >= maxConnections
+        ) {
+          releaseRequestAdmission();
+          return new Response("Service Unavailable", { status: 503 });
+        }
+        let connectionPromoted = false;
+        let connectionAdmissionReleased = false;
+        const releaseConnectionAdmission = () => {
+          if (connectionAdmissionReleased) return;
+          connectionAdmissionReleased = true;
+          if (isWebSocketRequest && maxConnections !== undefined) activeConnections -= 1;
+        };
+        if (isWebSocketRequest && maxConnections !== undefined) activeConnections += 1;
+
+        const lease = this.lifecycle.trackWork();
+        const releaseRequest = () => {
+          lease.release();
+          releaseRequestAdmission();
+        };
         try {
-          return await this.pipeline(_ctx);
-        } catch (e: any) {
-          return _ctx.res.error(500, e.message || "Internal Server Error");
+          const response = await this.pipeline(_ctx, isWebSocketRequest
+            ? (success, data) => {
+                if (success === undefined) {
+                  if (maxConnections !== undefined && data) {
+                    data.__rossaAdmissionRelease = releaseConnectionAdmission;
+                  }
+                } else if (success) {
+                  connectionPromoted = true;
+                } else {
+                  releaseConnectionAdmission();
+                }
+              }
+            : undefined);
+          if (isWebSocketRequest && !connectionPromoted) releaseConnectionAdmission();
+          if (!response.body || isBufferedResponse(response)) {
+            releaseRequest();
+            return response;
+          }
+
+          const reader = response.body.getReader();
+          let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            unregisterForceClose();
+            releaseRequest();
+          };
+          const unregisterForceClose = lease.onForceClose(async () => {
+            try {
+              await reader.cancel("Service shutdown deadline exceeded");
+            } finally {
+              try {
+                controller?.error(new Error("Service shutdown deadline exceeded"));
+              } catch {}
+              finish();
+            }
+          });
+          const body = new ReadableStream<Uint8Array>({
+            start(value) {
+              controller = value;
+            },
+            async pull(value) {
+              try {
+                const item = await reader.read();
+                if (item.done) {
+                  value.close();
+                  finish();
+                } else {
+                  value.enqueue(item.value);
+                }
+              } catch (error) {
+                value.error(error);
+                finish();
+              }
+            },
+            async cancel(reason) {
+              try {
+                await reader.cancel(reason);
+              } finally {
+                finish();
+              }
+            },
+          });
+          return new Response(body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
+        } catch {
+          if (isWebSocketRequest && !connectionPromoted) {
+            releaseConnectionAdmission();
+          }
+          releaseRequest();
+          // The pipeline already sent the original failure through
+          // errorHandler(). If that hook also throws, keep this final fallback
+          // bodyless so the hook's exception message cannot leak to clients.
+          return _ctx.res.null(500);
         }
       },
       websocket: {
         ...websocketOptions,
-        ...createSocketConfig(messageRateLimit),
+        ...socketHandler,
+        open: async (socket: any) => {
+          const releaseLifecycle = this.lifecycle.trackSocket(socket);
+          const releaseAdmission = socket.data?.__rossaAdmissionRelease as
+            | (() => void)
+            | undefined;
+          const release = () => {
+            releaseLifecycle();
+            releaseAdmission?.();
+          };
+          trackedSockets.set(socket, release);
+          try {
+            await socketHandler.open(socket);
+          } catch (error) {
+            trackedSockets.delete(socket);
+            release();
+            throw error;
+          }
+        },
+        close: async (socket: any, code: number, reason: string) => {
+          try {
+            await socketHandler.close(socket, code, reason);
+          } finally {
+            trackedSockets.get(socket)?.();
+            trackedSockets.delete(socket);
+          }
+        },
       },
-    });
+      });
+      WSSMAN.configureResourceLimits(resourceLimits);
 
-    const boundPort = SV.port ?? _port;
+      this.lifecycle.start(SV);
+      const boundPort = SV.port ?? _port;
 
-    if (ffn) {
+      if (ffn) {
       // Report the bound endpoint, not the configured one: with `port: 0`
       // Bun assigns the real port only after `Bun.serve` returns.
-      ffn(boundPort, SV);
-    } else {
-      const protocol = _server.tls ? "https" : "http";
-      log.i = SV.url?.href ?? `${protocol}://localhost:${boundPort}`;
-    }
+        ffn(boundPort, SV);
+      } else {
+        const protocol = _server.tls ? "https" : "http";
+        log.i = SV.url?.href ?? `${protocol}://localhost:${boundPort}`;
+      }
 
-    return SV;
+      return SV;
+    } catch (error) {
+      this.lifecycle.failStartup(SV);
+      throw error;
+    }
   }
 
   // --- Misc ---------------------------------------------------------------
 
   protected errorHandler(res: Res, error: any) {
     if (this.options.logError) {
-      console.error(error.message);
+      console.error("[rossa] Request failed.");
     }
     return res.null(500);
   }

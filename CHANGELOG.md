@@ -4,6 +4,64 @@ Notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Documentation
+
+- Added a deployment support matrix that separates tested, partial and
+  unverified behavior for package, runtime, lifecycle, security, transports,
+  databases and performance evidence.
+- Documented the required session signing secret migration, process-local
+  limits, shutdown behavior, SQLite-only runtime qualification, MCP client
+  qualification gap, and security disclosure process.
+- Corrected README capability statements so exported dialects and MCP SDK
+  features are not presented as production-qualified without runtime evidence.
+- Replaced legacy session adapter guidance with the required versioned store
+  migration, clean-namespace reauthentication and rollback procedure, commit
+  timing, failure statuses, cookie behavior, and scoped SQLite evidence.
+
+### Added
+
+- `app.lifecycle` exposes readiness state and explicit, deadline-bounded
+  shutdown. `Rossa.serve()` also accepts optional HTTP in-flight and WebSocket
+  connection limits; omitted limits preserve the prior unlimited behavior.
+- Added `req.routePath`, opt-in byte caps for raw body readers, JSON depth/node
+  limits, multipart part limits, response-schema validation, and stable schema
+  issue codes. These limits and response validation remain opt-in unless the
+  corresponding guard already had a documented default cap.
+- Added `z.union()` / `UnionSchema` for ordered schema alternatives.
+- Added opt-in process-wide WSS topic-state and pending-history-save limits.
+  Overflow can skip history persistence after live publication; see the
+  WebSocket resource-limit guide.
+
+### Changed
+
+- Credentialed CORS no longer reflects arbitrary origins for `origin: "*"`,
+  callbacks, or arrays that resolve to a wildcard. Use an explicit origin or
+  allowlist when credentials are required.
+- Route registration now rejects malformed parameter segments and repeated
+  parameter names. Keep each `:name` as a complete path segment; route patterns
+  do not support regex or wildcard syntax.
+- `DbRepository` rejects unknown `where` columns before building a query. Fix
+  misspelled or stale column names instead of relying on a later database error.
+- Framework error logging omits exception text when `logErrors` is enabled.
+  Applications that need diagnostic details should use `onError` or a custom
+  logger and apply their own redaction policy.
+- Built-in schema issues now carry stable codes; legacy custom issues without a
+  code are normalized to `custom`. Detailed validation responses remain opt-in.
+- `SessionAuthInterface(config, secret, store)` now requires a versioned,
+  atomic `SessionStore`; legacy `fetchData`, `saveSession`, and
+  `deleteSession` subclass adapters must migrate. Deployments using the clean
+  `sessions_v2` namespace reauthenticate users; existing rows are not copied.
+- `rotate()` and `reset()` stage SID changes for the session guard to commit
+  once after a successful 2xx/3xx response. Exceptions, 4xx/5xx responses,
+  and pre-commit aborts discard staged writes. Store conflicts return 409;
+  store failures return 503; neither response includes the session cookie.
+- Session cookies are prepared before storage commit. Wrapped responses keep
+  status, status text, body stream, buffering marker and unrelated repeated
+  cookies. WebSocket handshake session mounts are readonly, including mounts
+  configured writable.
+
 ## [0.1.7] - 2026-11-30
 
 ### Added

@@ -1,5 +1,10 @@
 import { DEFAULT_FILE_EXTENSIONS, isFile } from "@/core/static-server";
-import { DEFAULT_MAX_SIZE } from "@/guard/shared/body-cap.util";
+import {
+  DEFAULT_MAX_SIZE,
+  cachedBodyBytes,
+  readBodyWithinLimit,
+} from "@/guard/shared/body-cap.util";
+import { toRoutePath } from "@/router/route-path";
 import type { Server, SocketAddress } from "bun";
 
 //
@@ -27,10 +32,38 @@ export interface AutoBodyResult<T = unknown> {
   parsedWith: "json" | "form" | "text" | "empty";
 }
 
+/** Optional byte cap for direct raw body readers. */
+export interface RawBodyOptions {
+  /** Maximum accepted request-body size in bytes. Omit for legacy unbounded behavior. */
+  maxSize?: number;
+}
+
+function resolveRawBodyLimit(options?: RawBodyOptions): number | undefined {
+  if (options?.maxSize === undefined) return undefined;
+  if (!Number.isSafeInteger(options.maxSize) || options.maxSize <= 0) {
+    throw new RangeError("maxSize must be a positive safe integer");
+  }
+  return options.maxSize;
+}
+
+function rawBodyTooLarge(maxSize: number): Error {
+  return new RequestBodyTooLargeError(maxSize);
+}
+
+/** Internal signal used by body-consuming guards to distinguish a cap breach. */
+export class RequestBodyTooLargeError extends Error {
+  constructor(readonly maxSize: number) {
+    super(`Request body exceeds maximum size of ${maxSize} bytes`);
+    this.name = "RequestBodyTooLargeError";
+  }
+}
+
 // ---  ---------------------------------------------------------------
 
 export class req {
   public params: Record<string, string> = {};
+  /** Stable route identity captured before global guards run. */
+  public readonly routePath: string;
 
   private _url?: URL;
   private _query?: Record<string, string>;
@@ -44,32 +77,54 @@ export class req {
     public readonly request: Request,
     public readonly server?: Server<unknown>,
     private readonly fileDetector: (path: string) => boolean = isFile,
-  ) {}
+  ) {
+    this.routePath = toRoutePath(this.url.pathname);
+  }
 
   // --- ASYNC BODY CONSUMERS (Cached & Stream-Safe) ---
 
   /**
-   * Caches the raw text.
+   * Caches the raw text. Pass `{ maxSize }` to cap the bytes read; omitting it
+   * preserves the legacy unbounded read. A cached string is checked by UTF-8
+   * byte size without rereading its already-consumed stream.
    * By resolving text first, we prevent Bun's "body stream already locked" error
    * if you attempt to read .text() and .json() in the same request lifecycle.
    */
-  async text(): Promise<string> {
-    if (this._txt !== undefined) return this._txt;
-    try {
-      this._txt = await this.request.text();
+  async text(options?: RawBodyOptions): Promise<string> {
+    const maxSize = resolveRawBodyLimit(options);
+    if (this._txt !== undefined) {
+      if (maxSize !== undefined && new TextEncoder().encode(this._txt).byteLength > maxSize) {
+        throw rawBodyTooLarge(maxSize);
+      }
       return this._txt;
+    }
+    if (maxSize !== undefined) {
+      const bytes = await readBodyWithinLimit(this.request, maxSize);
+      if (bytes instanceof Response) throw rawBodyTooLarge(maxSize);
+      this._txt = new TextDecoder().decode(bytes);
+      return this._txt;
+    }
+    try {
+      const bytes = await readBodyWithinLimit(this.request, Number.MAX_SAFE_INTEGER);
+      if (bytes instanceof Response) return (this._txt = "");
+      return (this._txt = new TextDecoder().decode(bytes));
     } catch {
       return (this._txt = "");
     }
   }
 
   /**
-   * Parses JSON from the cached text to prevent stream locks.
+   * Parses JSON from the cached text to prevent stream locks. An optional
+   * `{ maxSize }` is enforced while reading or against cached text.
    */
-  async json<T extends Record<string, any>>(): Promise<T> {
-    if (this._json !== undefined) return this._json;
+  async json<T = unknown>(options?: RawBodyOptions): Promise<T> {
+    const maxSize = resolveRawBodyLimit(options);
+    if (this._json !== undefined) {
+      if (maxSize !== undefined) await this.text(options);
+      return this._json;
+    }
+    const rawText = await this.text(options);
     try {
-      const rawText = await this.text();
       this._json = rawText ? JSON.parse(rawText) : {};
       return this._json;
     } catch {
@@ -79,14 +134,39 @@ export class req {
 
   /**
    * Parses FormData. Cannot be mixed with .text() or .json() for multipart binary uploads.
+   * An optional `{ maxSize }` caps bytes while this helper owns the stream.
+   * Existing FormData is reused because its original wire byte size cannot be
+   * recovered after parsing.
    */
-  async form(): Promise<FormData> {
+  async form(options?: RawBodyOptions): Promise<FormData> {
+    const maxSize = resolveRawBodyLimit(options);
     if (!this.isForm) return new FormData();
+    // FormData contains parsed values only; the original wire size cannot be
+    // reconstructed after another consumer has parsed the stream.
     if (this._formData !== undefined) return this._formData;
+    if (this._txt !== undefined) {
+      if (
+        maxSize !== undefined &&
+        new TextEncoder().encode(this._txt).byteLength > maxSize
+      ) {
+        throw rawBodyTooLarge(maxSize);
+      }
+      // The raw helper has already consumed the stream. Preserve the legacy
+      // empty fallback rather than attempting a second read.
+      return (this._formData = new FormData());
+    }
     try {
-      this._formData = await this.request.formData();
-      return this._formData;
-    } catch {
+      const bytes = await readBodyWithinLimit(this.request, maxSize ?? Number.MAX_SAFE_INTEGER);
+      if (bytes instanceof Response) {
+        if (maxSize !== undefined) throw rawBodyTooLarge(maxSize);
+        return (this._formData = new FormData());
+      }
+      this._txt = new TextDecoder().decode(bytes);
+      return (this._formData = await new Response(bytes, {
+        headers: { "content-type": this.headers.get("content-type") ?? "" },
+      }).formData().catch(() => new FormData()));
+    } catch (error) {
+      if (error instanceof RequestBodyTooLargeError) throw error;
       return (this._formData = new FormData());
     }
   }
@@ -115,14 +195,26 @@ export class req {
   async autoBody<T = unknown>(
     options: AutoBodyOptions = {},
   ): Promise<AutoBodyResult<T>> {
-    if (this._autoBody !== undefined) {
-      return this._autoBody as AutoBodyResult<T>;
-    }
-
     const maxSize =
       typeof options.maxSize === "number" && options.maxSize > 0
         ? options.maxSize
         : DEFAULT_MAX_SIZE;
+
+    if (this._autoBody !== undefined) {
+      // The source stream is already consumed, but decoded text can still be
+      // checked against a stricter later cap without attempting another read.
+      // As with other cached-text paths, this cannot reconstruct original wire
+      // bytes for invalid UTF-8 or a previously parsed FormData body.
+      if (this._txt !== undefined) {
+        const cachedBytes = new TextEncoder().encode(this._txt).byteLength;
+        if (cachedBytes > maxSize) {
+          throw new Error(
+            `Payload exceeded maximum allowed size of ${maxSize / 1024} KB`,
+          );
+        }
+      }
+      return this._autoBody as AutoBodyResult<T>;
+    }
 
     const declaredLength = this.headers.get("content-length");
     if (declaredLength !== null) {
@@ -142,24 +234,51 @@ export class req {
       .toLowerCase();
 
     let result: AutoBodyResult<any>;
+    let bodyBytes: Uint8Array<ArrayBuffer>;
+    let raw: string;
+    if (this.isForm && this._formData !== undefined) {
+      // A raw form helper may already have consumed and parsed the body. Reuse
+      // its cache; the original wire byte count is no longer available here.
+      const form = this._formData;
+      const firstEntry = form.entries().next();
+      result = firstEntry.done
+        ? { body: null, parsedWith: "empty" }
+        : { body: form, parsedWith: "form" };
+      this._autoBody = result;
+      return result as AutoBodyResult<T>;
+    } else if (this._txt !== undefined) {
+      // Preserve helper ordering without re-reading an already consumed stream.
+      const exact = cachedBodyBytes(this.request);
+      raw = this._txt;
+      bodyBytes = exact ?? new TextEncoder().encode(raw);
+      if (bodyBytes.byteLength > maxSize) {
+        throw new Error(
+          `Payload exceeded maximum allowed size of ${maxSize / 1024} KB`,
+        );
+      }
+    } else {
+      const boundedBytes = await readBodyWithinLimit(this.request, maxSize);
+      if (boundedBytes instanceof Response) {
+        throw new Error(
+          `Payload exceeded maximum allowed size of ${maxSize / 1024} KB`,
+        );
+      }
+      bodyBytes = boundedBytes;
+      raw = new TextDecoder().decode(bodyBytes);
+      this._txt = raw;
+    }
 
     if (this.isForm) {
-      const form = await this.form();
+      const form = await new Response(bodyBytes, {
+        headers: { "content-type": this.headers.get("content-type") ?? "" },
+      }).formData().catch(() => new FormData());
+      this._formData = form;
       const firstEntry = form.entries().next();
 
       result = firstEntry.done
         ? { body: null, parsedWith: "empty" }
         : { body: form, parsedWith: "form" };
     } else {
-      const raw = await this.text();
-      const byteLength = new TextEncoder().encode(raw).byteLength;
-
-      if (byteLength > maxSize) {
-        throw new Error(
-          `Payload exceeded maximum allowed size of ${maxSize / 1024} KB`,
-        );
-      }
-
       if (raw.length === 0) {
         result = { body: null, parsedWith: "empty" };
       } else if (

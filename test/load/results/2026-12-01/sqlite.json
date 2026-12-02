@@ -1,0 +1,98 @@
+{
+  "metadata": {
+    "commit": "44b2a3cf079ece1ec5607c5694a61c6138c1505c",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "workload": "Rossa DbRepository SQLite insert/find/update/delete cycle; one connection, sequential cycles, isolated temporary database per sample.",
+    "warmupCycles": 100,
+    "measuredCycles": 1000,
+    "sampleCount": 3,
+    "note": "SQLite-only local baseline; no cross-engine or remote-database equivalence is claimed."
+  },
+  "results": [
+    {
+      "sample": 1,
+      "startupMs": 17.042,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.196,
+      "cyclesPerSecond": 5111.22,
+      "latencyMs": {
+        "cycleP50": 0.159,
+        "cycleP95": 0.269,
+        "cycleP99": 0.809
+      },
+      "processCpuMs": 219.6,
+      "rssBeforeMiB": 33.11,
+      "rssAfterMiB": 38.64
+    },
+    {
+      "sample": 2,
+      "startupMs": 3.029,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.204,
+      "cyclesPerSecond": 4892.8,
+      "latencyMs": {
+        "cycleP50": 0.144,
+        "cycleP95": 0.221,
+        "cycleP99": 0.975
+      },
+      "processCpuMs": 204.74,
+      "rssBeforeMiB": 38.67,
+      "rssAfterMiB": 42.22
+    },
+    {
+      "sample": 3,
+      "startupMs": 2.561,
+      "configuration": {
+        "journalMode": "wal",
+        "synchronous": 1,
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "pageCount": 1
+      },
+      "cycles": 1000,
+      "sqlOperations": 4000,
+      "errors": 0,
+      "errorRate": 0,
+      "elapsedSeconds": 0.163,
+      "cyclesPerSecond": 6128.28,
+      "latencyMs": {
+        "cycleP50": 0.141,
+        "cycleP95": 0.202,
+        "cycleP99": 0.421
+      },
+      "processCpuMs": 188.96,
+      "rssBeforeMiB": 41.49,
+      "rssAfterMiB": 41.94
+    }
+  ]
+}

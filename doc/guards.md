@@ -27,6 +27,20 @@ argument to a guard factory to override its default error fields, including the
 HTTP status (`code`), message, headers, or redirect. Any field you omit keeps
 the factory default; `code` finally falls back to `400`.
 
+Global `app.use` registration order is the ordering API. Each call inserts its
+guards at the start of the global chain, so the most recently registered guard
+runs first. The same rule is already used by the guard recipes and preserves
+their existing behavior. There is no separate append/prepend group API.
+
+Class guards run parent-to-child in each class's decorator order. Method guards
+are merged after the class slots in bottom-up decorator order. A method guard
+with the same explicit ID as a class guard replaces that class slot. Guards on
+an inherited method remain with that method; an override uses the new method's
+decorators. Returning a response short-circuits downstream guards and the
+handler. For wrapper behavior, await `next()` once and return its response.
+Calling `next()` more than once currently re-enters downstream work and may
+repeat side effects. That misuse has no supported outcome.
+
 Always invoke the guard factory: write `@use(deny())`, not `@use(deny)`. The
 pipeline rejects an un-invoked factory with a 500 and a console error naming the
 mistake, rather than silently serving a default page. Custom factories follow
@@ -70,6 +84,17 @@ app.use(requireTenant({ allowedIds: ["tenant-123"] }));
 class TenantController {}
 ```
 
+When an application has stable request contracts, annotate the handler context
+explicitly as `ctx<Params, Session, Body, Query, Form, JwtClaims, AppData>`.
+The first five positions retain their existing meaning; the trailing types
+cover `ctx.jwtData` and `ctx.data`. `ctx.req.headers` remains the raw `Headers`
+object, so reading a header does not validate or narrow its value. Guards and
+decorators do not infer handler context types from their schemas; install the
+matching runtime validation and use the corresponding explicit type. Response
+output is separate from request context and can be checked with the opt-in
+`responseSchema({ status: schema })` guard; it does not infer a handler return
+type.
+
 The second argument to the returned factory overrides any default error field
 for a particular use, including `code`:
 
@@ -92,9 +117,9 @@ avoid calling it more than once.
 | `multipart()` | Multipart forms | Parses `multipart/form-data` into `ctx.form`; uploaded values remain `File` objects with their declared MIME type and repeated names become arrays. Bodies are capped at 1 MiB by default and answer `413` when over; pass `{ maxSize }` to change it. |
 | `urlencoded()` | HTML forms | Parses `application/x-www-form-urlencoded` into `ctx.form`; repeated names become arrays. Pass `{ strict: true }` to reject malformed percent-encoding and NUL bytes. Bodies are capped at 1 MiB by default and answer `413` when over; pass `{ maxSize }` to change it. |
 | `json(schema)` | JSON body | For POST, PUT, and PATCH, checks the content type and 1 MiB default size limit, parses and validates JSON, and puts the validated result on both `ctx.body` and `ctx.req._json`. The schema must be a `z.object(...)` schema. |
-| `keys(names)` | Required body fields | Parses JSON with `ctx.req.json()`, checks top-level keys, then puts the body on `ctx.body`. It does not validate field types. |
+| `keys(names)` | Required body fields | Parses JSON with `ctx.req.json()`, checks top-level keys, then puts the body on `ctx.body`. It does not validate field types. Pass `{ maxSize }` as its second argument to cap the body; omission preserves unbounded behavior. |
 | `validateQuery(schema)` | Query validation | Coerces and validates query values, then stores the result in `ctx.query`. Duplicate query names are reduced to their last value. |
-| `validateForm(schema)` | Form validation | Parses and validates form values, then stores the result in `ctx.form`. Duplicate field names are reduced to their last value. |
+| `validateForm(schema)` | Form validation | Parses and validates form values, then stores the result in `ctx.form`. Duplicate field names are reduced to their last value. Pass `{ maxSize }` as its second argument to cap the body; omission preserves unbounded behavior. |
 | `validateUrl(options)` | URL limits and rules | Checks URL/query length, duplicate or disallowed query keys, regex rules, malformed encodings, null bytes, and traversal markers in both the pathname and decoded query string. Defaults are 2,048 URL characters and 1,024 query characters. |
 | `contentType(rule)` | Content type | Accepts a MIME type, list of MIME types, or a synchronous check function. Parameters such as `charset` are ignored during matching. |
 
@@ -124,6 +149,39 @@ coercion, output inference, and parsing behavior.
 `ctx.req._json` remains supported for existing code. When `json(schema)` has
 already written `ctx.body`, `sanitize()` updates both views in place so they stay
 identical.
+
+`keys(names, { maxSize })` and `validateForm(schema, { maxSize })` apply an
+opt-in byte cap to their JSON or form read. `maxSize` must be a positive safe
+integer; an over-limit body returns `413` and does not continue to the next
+guard. Omitting it preserves their unbounded legacy behavior. The same
+`maxSize` option is available in the second error-config argument to
+`csrf(options, { maxSize })` when double-submit mode reads a JSON or form body.
+For form bodies, CSRF caps a clone so a later form parser can still read the
+original stream. If FormData was already parsed and cached, it is reused and
+the original wire size cannot be checked retroactively. Header-mode CSRF does
+not consume a body.
+
+The `json(schema)` guard also accepts `maxDepth` and `maxNodes` in its error
+configuration. Both must be positive safe integers when present. Depth counts
+the root object/array as 1 and increases for nested containers; nodes count the
+root plus each property value and array entry. A structural limit returns
+`413` before schema validation. Neither setting has a finite default.
+
+Schema-backed `json`, `validateQuery`, and `validateForm` guards preserve their
+existing error response bodies by default. Pass `{ includeIssues: true }` as
+the second argument to include safe structured validation details:
+
+```ts
+@use(json(createUserSchema, { includeIssues: true }))
+class CreateUserController {}
+```
+
+The response then adds `details.issues`, whose entries contain only the stable
+schema `code`, `path`, and `message`. Rejected values and raw request payloads
+are never included. The option affects schema validation failures only;
+malformed input handling and redirects keep their existing behavior. See the
+[schema guide](schema.md#parse-and-handle-issues) for issue codes and the
+Standard Schema shape.
 
 ### Strict URL-encoded parsing
 
@@ -161,6 +219,12 @@ class Uploads {}
 The limit applies to the whole request body, not to individual fields. Uploads
 that need more must raise `maxSize` explicitly.
 
+`multipart({ maxParts })` optionally limits all fields and files after Bun has
+parsed the bounded body into `FormData`. It must be a positive safe integer;
+exceeding it returns `413` before `ctx.form` is assigned. This counts accepted
+entries, but does not prevent allocation while FormData is being constructed.
+There is no finite default part limit.
+
 ### Uploaded file types
 
 `multipart()` preserves the `Content-Type` declared by each part, even though
@@ -184,7 +248,7 @@ declared.
 | `session(service)` | Session lifecycle | Loads the session into `ctx.session`, runs downstream work, and persists or deletes session changes afterward. Accepts `{ auth, readonly }` and a typed data parameter. With no session cookie it creates an anonymous session. |
 | `requireSession(validator?)` | Verified session | Use after `session(service)`; continues only for a store-backed session — a validly signed cookie whose row exists and is not expired. Anonymous, forged, unknown-ID, and expired sessions get 401 "Authentication required" by default. An optional validator adds an identity check, e.g. `requireSession((s) => typeof (s as any).userId === "number")`. |
 | `authorize(check)` | Authorization | Runs a sync or async policy callback with `ctx`; returns 403 by default when it denies access. Use after authentication. |
-| `csrf(options?)` | CSRF token check | On POST, PUT, PATCH, and DELETE, compares a request token with the `csrf_token` cookie. Header mode (default) reads `x-csrf-token`; `{ mode: "double-submit" }` reads a JSON or form body field instead (default `csrf_token`). Issue the cookie with `csrf.issue(ctx)` or set it yourself. |
+| `csrf(options?)` | CSRF token check | On POST, PUT, PATCH, and DELETE, compares a request token with the `csrf_token` cookie. Header mode (default) reads `x-csrf-token`; `{ mode: "double-submit" }` reads a JSON or form body field instead (default `csrf_token`). An optional second error-config argument `{ maxSize }` caps that body read. Issue the cookie with `csrf.issue(ctx)` or set it yourself. |
 
 ```ts
 import {
@@ -207,6 +271,13 @@ authentication run first and put role, scope, or ownership checks in the
 authorization callback. The session guard creates an anonymous session when
 there is no valid session cookie, so check an application identity such as
 `ctx.session.userId` explicitly in `authorize` when a route requires login.
+For JWT routes, declare `jwtAuth(service)` before `authorize(...)` in the same
+`@use` call. Missing or invalid credentials then stop with 401 before the
+authorization callback runs; a valid identity that fails policy gets 403, and
+only an authorized request reaches the handler. The admin route in
+`examples/guard-layers/server.ts` uses this order. The
+`test/Routing/auth-authorization-order.test.ts` test asserts missing, invalid,
+denied, and authorized traces.
 
 `deny(config?)` is the hard-blocking complement of `authorize(check)`, which
 continues when its callback allows: `deny` rejects the request unconditionally,
@@ -264,19 +335,19 @@ await ctx.session!.rotate();
 ctx.session!.userId = user.id;
 ```
 
-`rotate()` deletes the previous row immediately, mints a new signed `sid`, and
-marks the session modified; the guard persists the new row and sends its cookie
-after the handler returns. Call it on the success path: a handler that throws
-after rotating leaves the old row deleted and the new row unpersisted. A
-readonly mount ignores the call with a warning; a hand-built `new ServerSide()`
-has no service and throws.
+`rotate()` stages a new signed `sid`; the session guard atomically commits the
+final session data and rotation after a successful 2xx/3xx response. An
+exception, 4xx/5xx response, or pre-commit abort discards the staged change.
+Store conflicts return 409 and store errors return 503 without a session
+cookie. A readonly mount ignores rotation with a warning; a hand-built
+`new ServerSide()` has no session guard and throws. See the
+[session migration guide](session-auth.md) for the versioned store contract.
 
 Session and cookie lifetimes honour fractional days to the millisecond
-(`SESSION_LIFETIME: 0.5` is twelve hours). The guard serializes the cookie
-before persisting; when `MAX_COOKIE_SIZE` rejects the cookie it answers with a
-JSON `500` and does not write the row. **Behavior change:** before this, a row
-could be stored and the failure surfaced only after the handler, leaving an
-orphaned session.
+(`SESSION_LIFETIME: 0.5` is twelve hours); they are independent limits. The
+guard prepares cookie headers before committing storage. When `MAX_COOKIE_SIZE`
+rejects the cookie it answers with a JSON `500` and does not write the row.
+Session commits happen only after downstream returns a 2xx/3xx response.
 
 Replace login and logout data in one call:
 
@@ -285,11 +356,11 @@ await ctx.session!.reset({ userId: user.id, username: user.name }); // login
 await ctx.session!.clear(); // logout
 ```
 
-`reset(data)` rotates first, then replaces the session data, updates `length`,
-and marks the session modified so the guard persists it; the old `sid` is no
-longer usable immediately. `clear()` removes every key and marks the session
-modified, so the guard deletes the row and expires the cookie. Both warn and
-return without changes on a readonly mount.
+`reset(data)` stages a new SID and replaces the final session data; the guard
+commits both together after a successful response. The old SID remains valid
+until that commit. `clear()` removes every key, so the guard revokes the row
+and expires the cookie after a successful response. Both warn and return
+without changes on a readonly mount.
 
 ### CSRF modes and token issuance
 
@@ -535,7 +606,14 @@ from a guard rejection, which is JSON via `sendError()`. `onError` replaces both
 the status body and the default message.
 
 Without the guard, the core pipeline boundary answers an uncaught error with an
-empty `500` (and logs it when `logError` is enabled).
+empty `500` (and logs the fixed marker `[rossa] Request failed.` when
+`logError` is enabled). Exception text is not included in this framework log.
+Application-provided logging formatters remain responsible for their own
+redaction. The `onError(error, ctx)` hook receives the original thrown value and
+request context; its returned `Response` becomes the response for that request.
+The framework does not add a shared error base class: schema, request-body,
+database, and WebSocket capacity errors retain their own types and handling
+boundaries. See [security boundaries](security-boundaries.md).
 
 ## Response and pipeline guards
 
@@ -543,8 +621,8 @@ empty `500` (and logs it when `logError` is enabled).
 | --- | --- | --- |
 | `logger(label?)` | Request logging | Logs method, path, timestamp, and an optional label before downstream work. |
 | `loggerFN(formatter)` | Custom logging | Calls the formatter after downstream work with `{ ctx, res, timestamp, method, url }`, then logs a truthy return value. |
-| `timeout(milliseconds)` | Downstream timeout | Stops waiting after the limit and returns 408 by default. It cannot cancel work already running downstream. |
-| `smartCache({ ttlMs })` | In-memory GET cache | Caches cacheable `200` GET responses by full URL, including the query string. Requests with `Authorization`, `Cookie`, or `Range` headers bypass it, as do `no-cache`/`no-store` requests. Responses with `Set-Cookie`, `Content-Range`, `Vary`, private/no-store/no-cache directives, or zero max-age are not stored. The store is per-process, capped at 1,000 entries, and sweeps expired entries; use it only for public responses. |
+| `timeout(milliseconds)` | Downstream wait timeout | Stops waiting after the limit and returns 408 by default. The optional error config can set its response code/message. It does not abort work already running downstream. |
+| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET cache | Caches cacheable `200` GET responses by full URL, including the query string. Requests with `Authorization`, `Cookie`, or `Range` headers bypass it, as do `no-cache`/`no-store` requests. Responses with `Set-Cookie`, `Content-Range`, `Vary`, private/no-store/no-cache directives, or zero max-age are not stored. The store is per-process, capped at 1,000 entries, and sweeps expired entries. Optional `maxEntryBytes` skips storing a larger encoded body while still returning the response; omit it for the existing unbounded per-entry behavior. Use only for public responses. |
 | `staticFiles(options?)` | Static files | Sends GET and HEAD requests for recognized file paths to a static file server. Without options it is a global mount; use `prefix` and `root` to scope a mount. |
 | `errorHandler(options?)` | Error boundary | Catches thrown errors from downstream guards and handlers; returns a plain-text `500` `Internal Server Error` unless `message` or `onError` is supplied. Place it before the work it should catch. |
 
@@ -558,6 +636,22 @@ app.use(errorHandler({ logErrors: true }));
 Because `app.use` prepends guards, the last registration runs first. In this
 example the error guard wraps static serving and route handling.
 The core server also has a final error handler for uncaught pipeline errors.
+
+`timeout(milliseconds)` only selects the timeout response after the timer wins
+its race with downstream work. The request's `AbortSignal` remains available at
+`ctx.req.request.signal`, but the timeout guard does not abort it. A downstream
+handler or guard that is still awaiting a promise can continue running after
+the 408 (or configured response) has been returned. This is separate from
+Bun's `idleTimeout` server option, which Rossa passes through to `Bun.serve()`
+and which limits transport inactivity rather than application work duration.
+See [request and shutdown lifecycle](request-lifecycle.md#cancellation-boundaries).
+
+Mount `timeout(milliseconds)` with `app.use(...)` for a request-pipeline wait
+limit, or with `@use(timeout(milliseconds))` to scope it to a class or method
+operation. A timeout response means the wait ended; it does not mean that the
+underlying handler work was cancelled. Bun's `idleTimeout` remains a separate
+server transport setting. Thrown errors and request-signal aborts are distinct
+paths; see the [timeout scopes](request-lifecycle.md#timeout-scopes).
 
 ### Static file mounts
 

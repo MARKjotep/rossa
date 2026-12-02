@@ -4,6 +4,7 @@ import {
   type InferSchema,
   type Issue,
   type SchemaState,
+  createIssue,
   formatPath,
 } from "./types";
 import { arrayJSONSchema, objectJSONSchema } from "./json-schema";
@@ -85,25 +86,16 @@ export class ArraySchema<Item extends AnySchema> extends Schema<
     issues: Issue[],
   ): InferSchema<Item>[] | undefined {
     if (!Array.isArray(value)) {
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must be an array`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be an array`));
       return undefined;
     }
 
     for (const rule of this._rules) {
       if (rule.kind === "min" && value.length < rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must have at least ${rule.value} items`,
-        });
+        issues.push(createIssue("too_small", path, `${formatPath(path)} must have at least ${rule.value} items`));
       }
       if (rule.kind === "max" && value.length > rule.value) {
-        issues.push({
-          path: [...path],
-          message: `${formatPath(path)} must have at most ${rule.value} items`,
-        });
+        issues.push(createIssue("too_big", path, `${formatPath(path)} must have at most ${rule.value} items`));
       }
     }
 
@@ -163,10 +155,7 @@ export class ObjectSchema<TShape extends Shape> extends Schema<
     issues: Issue[],
   ): InferShape<TShape> | undefined {
     if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      issues.push({
-        path: [...path],
-        message: `${formatPath(path)} must be an object`,
-      });
+      issues.push(createIssue("invalid_type", path, `${formatPath(path)} must be an object`));
       return undefined;
     }
 

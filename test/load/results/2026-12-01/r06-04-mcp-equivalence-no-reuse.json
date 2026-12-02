@@ -1,0 +1,154 @@
+{
+  "metadata": {
+    "commit": "3a1cbb037d894096a19624f034a5bf38589ed285",
+    "bun": "1.4.5",
+    "os": "darwin-arm64 27.3.0",
+    "host": "[redacted-hostname]",
+    "cpu": "Apple M1 Pro",
+    "logicalCpuCount": 8,
+    "protocolVersion": "2025-06-18",
+    "configuration": {
+      "warmupRequests": 100,
+      "sampleRequests": 1000,
+      "samples": 3,
+      "concurrency": 8,
+      "freshServerPerSample": true,
+      "connectionPolicy": "Connection: close"
+    },
+    "workload": "Same @modelcontextprotocol/server SDK handler, echo tool schema and Streamable HTTP tools/call request for direct Bun routing and Rossa mounted route; handcrafted client and SSE JSON-RPC response framing.",
+    "processPlacement": "Each peer server and its load generator run in separate Bun child processes. Server CPU and RSS snapshots exclude the load-generator process; warm-up uses a separate load-generator child.",
+    "clientFetch": "Short-lived load-generator requests send Connection: close to disable connection reuse. This reproducibility profile is not production-representative.",
+    "limitation": "This compares raw Bun routing with the Rossa route/context wrapper, not different MCP implementations or independent-client performance. Server CPU is sampled as a process CPU delta around each load-generator batch; RSS records before/after points.",
+    "sourceManifestPath": "r06-04-no-reuse-source-manifest.json",
+    "sourceManifestSha256": "082ecf42cd40366e6ae77d8be4fb4ca68dce99ccb08776716f3df043e8f6c171",
+    "sourceTreeSha256": "04e3316ece0ae001ec6fec0e563652638c7e5330f4f116e4451185c255717fce"
+  },
+  "reports": [
+    {
+      "mode": "raw-bun-sdk",
+      "sample": 1,
+      "startupMs": 2.181,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.292,
+        "requestsPerSecond": 3421.73,
+        "latencyMs": {
+          "p50": 1.941,
+          "p95": 3.661,
+          "p99": 5.521
+        },
+        "processCpuMs": 286.77,
+        "rssBeforeMiB": 38.47,
+        "rssAfterMiB": 44
+      }
+    },
+    {
+      "mode": "rossa-sdk-route",
+      "sample": 1,
+      "startupMs": 3.16,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.335,
+        "requestsPerSecond": 2982.99,
+        "latencyMs": {
+          "p50": 2.433,
+          "p95": 3.574,
+          "p99": 17.027
+        },
+        "processCpuMs": 306.68,
+        "rssBeforeMiB": 41.39,
+        "rssAfterMiB": 46.44
+      }
+    },
+    {
+      "mode": "rossa-sdk-route",
+      "sample": 2,
+      "startupMs": 1.661,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.281,
+        "requestsPerSecond": 3556.32,
+        "latencyMs": {
+          "p50": 1.926,
+          "p95": 3.474,
+          "p99": 5.508
+        },
+        "processCpuMs": 296.41,
+        "rssBeforeMiB": 39.14,
+        "rssAfterMiB": 46.55
+      }
+    },
+    {
+      "mode": "raw-bun-sdk",
+      "sample": 2,
+      "startupMs": 0.334,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.284,
+        "requestsPerSecond": 3524.59,
+        "latencyMs": {
+          "p50": 2.021,
+          "p95": 3.691,
+          "p99": 9.739
+        },
+        "processCpuMs": 270.14,
+        "rssBeforeMiB": 38.77,
+        "rssAfterMiB": 43.56
+      }
+    },
+    {
+      "mode": "raw-bun-sdk",
+      "sample": 3,
+      "startupMs": 0.292,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.285,
+        "requestsPerSecond": 3509.36,
+        "latencyMs": {
+          "p50": 1.982,
+          "p95": 3.971,
+          "p99": 6.303
+        },
+        "processCpuMs": 270.5,
+        "rssBeforeMiB": 39.56,
+        "rssAfterMiB": 44.81
+      }
+    },
+    {
+      "mode": "rossa-sdk-route",
+      "sample": 3,
+      "startupMs": 1.669,
+      "warmupErrors": 0,
+      "result": {
+        "requests": 1000,
+        "errors": 0,
+        "errorRate": 0,
+        "elapsedSeconds": 0.295,
+        "requestsPerSecond": 3392.88,
+        "latencyMs": {
+          "p50": 1.97,
+          "p95": 3.879,
+          "p99": 9.639
+        },
+        "processCpuMs": 296.34,
+        "rssBeforeMiB": 40.77,
+        "rssAfterMiB": 46.88
+      }
+    }
+  ]
+}

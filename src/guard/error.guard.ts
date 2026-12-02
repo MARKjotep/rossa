@@ -40,7 +40,8 @@ export const errorHandler = createGuard<ErrorGuardOptions>(
     try {
       return await next();
     } catch (error) {
-      if (options?.logErrors) console.error(error);
+      // Exception messages may contain request credentials or submitted data.
+      if (options?.logErrors) console.error("[errorHandler] Downstream request failed.");
       if (options?.onError) return await options.onError(error, ctx);
       try {
         return ctx.res.error(500, options?.message ?? "Internal Server Error");
