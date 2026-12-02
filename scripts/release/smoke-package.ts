@@ -135,6 +135,30 @@ const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknow
 void runtimeExportTypes;
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
+  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa } from "rossa";
+import type { RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
+
+interface Logger { info(message: string): void }
+declare const loggerToken: RossaServiceToken<Logger>;
+const plugin: RossaPlugin = {
+  id: "packed-plugin-contract",
+  dependencies: [],
+  async initialize(context: RossaPluginContext) {
+    context.provide(loggerToken, { info: (message) => { void message; } });
+    const logger: Logger = context.require(loggerToken);
+    logger.info("packed plugin API typecheck");
+    return async () => {};
+  },
+};
+type Assert<T extends true> = T;
+type App = InstanceType<typeof Rossa>;
+type RegisterReturnsApp = Assert<ReturnType<App["registerPlugin"]> extends App ? true : false>;
+type StartReturnsPromise = Assert<ReturnType<App["start"]> extends Promise<unknown> ? true : false>;
+// @ts-expect-error Service tokens must be created through the public token helper.
+const forgedToken: RossaServiceToken<Logger> = { description: "forged" };
+void forgedToken;
+void plugin;
+`);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
 import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation, DbRepository } from "rossa";
 type SessionData = { userId?: string };
@@ -269,6 +293,20 @@ try {
     "--target",
     "esnext",
     "consumer.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "plugin-api.types.ts",
   ], consumer);
   await run([
     "bun",

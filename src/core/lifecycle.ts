@@ -35,6 +35,8 @@ export class ManagedLifecycle {
   private idleWaiters = new Set<() => void>();
   private forceClosers = new Set<ForceClose>();
   private shutdownPromise: Promise<void> | undefined;
+  private shutdownCleanup: (() => void | Promise<void>) | undefined;
+  private startupStop: Promise<void> = Promise.resolve();
 
   get state(): ServiceState {
     return this._state;
@@ -77,7 +79,7 @@ export class ManagedLifecycle {
   failStartup(server?: Bun.Server<any>): void {
     try {
       const stop = (server ?? this.server)?.stop(true);
-      if (stop) void Promise.resolve(stop).catch(() => {});
+      if (stop) this.startupStop = Promise.resolve(stop).then(() => {}, () => {});
     } finally {
       this.generation += 1;
       this.active = 0;
@@ -86,6 +88,16 @@ export class ManagedLifecycle {
       this.server = undefined;
       this.notifyIdle();
     }
+  }
+
+  /** @internal Used by plugin-backed startup to wait for listener rollback. */
+  async waitForStartupStop(): Promise<void> {
+    await this.startupStop;
+  }
+
+  /** @internal Install the per-app plugin disposer after a successful startup. */
+  setShutdownCleanup(cleanup: () => void | Promise<void>): void {
+    this.shutdownCleanup = cleanup;
   }
 
   /** @internal Rejects new framework work after draining begins. */
@@ -190,6 +202,7 @@ export class ManagedLifecycle {
         this.forceClosers.clear();
         this.notifyIdle();
       }
+      await this.shutdownCleanup?.();
     })();
     return this.shutdownPromise;
   }

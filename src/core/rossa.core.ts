@@ -19,6 +19,7 @@ import {
   type wssMessage,
 } from "@/wss/config.wss";
 import { createObservabilityRuntime, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
+import { PluginManager, PluginStartupError, type RossaPlugin } from "@/plugins/plugin.main";
 //-- Types
 
 export interface dev {
@@ -99,6 +100,8 @@ export class Rossa extends RouterManager {
   declare fileServer: StaticFileServer;
   private clientRoot: string;
   private readonly observabilityRuntime: ObservabilityRuntime | undefined;
+  private readonly plugins = new PluginManager();
+  private pluginStartAttempted = false;
   constructor(options: RossaOptions = {}) {
     super(options.basePath || "");
 
@@ -123,6 +126,51 @@ export class Rossa extends RouterManager {
 
   protected override getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
     return this.observabilityRuntime;
+  }
+
+  /** Register an app-scoped plugin before serving or starting the app. */
+  registerPlugin(plugin: RossaPlugin): this {
+    if (this.pluginStartAttempted || this.lifecycle.state !== "starting") {
+      throw new Error("Rossa plugins must be registered before the app starts");
+    }
+    this.plugins.register(plugin);
+    return this;
+  }
+
+  /** Initialize registered plugins, then bind and return the Bun server. */
+  async start(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}): Promise<Bun.Server<any>> {
+    if (this.plugins.size === 0) {
+      return this.serve(server, wss);
+    }
+    if (this.pluginStartAttempted) {
+      throw new Error("A plugin-backed Rossa app can only be started once");
+    }
+    this.pluginStartAttempted = true;
+    try {
+      // Validate the whole graph before any plugin can perform side effects.
+      const ordered = this.plugins.order();
+      await this.plugins.initialize(ordered, {
+        registerController: (...controllers) => this.register(...controllers),
+        useGuard: (...guards) => this.use(...guards),
+        registerMCP: (...controllers) => this.registerMCP(...controllers),
+      });
+      if (this.lifecycle.state !== "starting") {
+        throw new Error("Rossa lifecycle was shut down during plugin startup; refusing to bind");
+      }
+      this.lifecycle.setShutdownCleanup(() => this.plugins.cleanup());
+      return this.serveInternal(server, wss);
+    } catch (cause) {
+      await this.lifecycle.waitForStartupStop();
+      const cleanupErrors: unknown[] = [];
+      try {
+        await this.plugins.cleanup();
+      } catch (error) {
+        cleanupErrors.push(...(error instanceof Error && error.name === "PluginCleanupError" && "errors" in error
+          ? (error as Error & { errors: unknown[] }).errors
+          : [error]));
+      }
+      throw new PluginStartupError(cause, cleanupErrors);
+    }
   }
 
   private get getClientRoot() {
@@ -318,6 +366,13 @@ export class Rossa extends RouterManager {
    * @returns The bound `Bun.Server` instance.
    */
   serve(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
+    if (this.plugins.size > 0) {
+      throw new Error("This Rossa app has plugins; use await app.start(...) instead of app.serve(...)");
+    }
+    return this.serveInternal(server, wss);
+  }
+
+  private serveInternal(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
     if (this.lifecycle.state === "ready" || this.lifecycle.state === "draining") {
       throw new Error("A Rossa managed server is already running");
     }
