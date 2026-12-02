@@ -202,8 +202,8 @@ with a database error; the enclosing failed transaction rolls back. No
 automatic retry is performed. A transaction callback may perform external
 side effects, so retrying it generically could duplicate work. Only application
 code that knows an operation is safe to repeat should apply a bounded retry
-policy. The runnable [SQLite read retry example](../examples/sqlite-retry/read.ts)
-shows an application-owned policy at the raw Bun SQL boundary. Its classifier
+policy. The runnable example at `examples/sqlite-retry/read.ts` shows an
+application-owned policy at the raw Bun SQL boundary. Its classifier
 retries only the driver's structured `code === "SQLITE_BUSY"`; it does not
 retry the repository's generic `DatabaseError`, constraint and decoder errors,
 or other SQLite lock codes. The policy caps total attempts, uses a monotonic
