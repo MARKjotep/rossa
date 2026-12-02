@@ -57,9 +57,9 @@ The packed consumer checks run with TypeScript 5.9.3 and 7.0.2. TypeScript
 7.0.2 is a newer compatibility target and does not change the minimum version.
 Support for other Bun versions, operating systems, and architectures requires
 separate test evidence. An increase to either minimum is a compatibility
-change and should include upgrade guidance. See the [versioning and
-compatibility policy](versioning-and-compatibility.md) for the 1.x public API
-baseline and deprecation rules.
+change and should include upgrade guidance. See the [proposed versioning and
+compatibility policy](versioning-and-compatibility.md) for the candidate 1.x
+public API baseline and deprecation rules; it awaits Sol High ratification.
 
 ## Deployment setup
 

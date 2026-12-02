@@ -3,6 +3,9 @@
 This policy applies to the published `rossa` package. The compatibility
 baseline is the package artifact users install, not private repository files.
 
+> **Proposal pending Sol High ratification.** Treat the rules below as the
+> candidate recommendation until the R07/R08-08 decision is ratified.
+
 ## The 1.x compatibility baseline
 
 The published `rossa@0.1.7` package is the migration reference for the 1.0
@@ -11,7 +14,7 @@ signature or behavior. The session adapter and signing-secret changes are
 intentional migration steps; see the [session migration guide](session-auth.md)
 and [changelog](../CHANGELOG.md).
 
-The approved `rossa@1.0.0` tarball establishes the 1.x baseline. Its release
+The approved `rossa@1.0.0` tarball will establish the 1.x baseline. Its release
 record must identify the source commit and tarball SHA-256. Compatibility
 checks after 1.0.0 use that published artifact as the reference.
 
