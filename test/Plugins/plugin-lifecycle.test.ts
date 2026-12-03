@@ -35,14 +35,14 @@ describe("Rossa plugin lifecycle", () => {
       return next();
     })();
     const definePlugins = (app: Rossa, label: string) => app
-      .registerPlugin({ id: "dependent", dependencies: ["base"], initialize(context) {
+      .usePlugin({ id: "dependent", dependencies: ["base"], initialize(context) {
         trace.push(`${label}:dependent:${context.require(service).label}`);
         context.registerController(PluginController);
         context.useGuard(guard);
         return () => { trace.push(`${label}:dispose-dependent`); };
       } })
-      .registerPlugin({ id: "independent", initialize() { trace.push(`${label}:independent`); } })
-      .registerPlugin({ id: "base", initialize(context) {
+      .usePlugin({ id: "independent", initialize() { trace.push(`${label}:independent`); } })
+      .usePlugin({ id: "base", initialize(context) {
         trace.push(`${label}:base`);
         context.provide(service, { label });
         return () => { trace.push(`${label}:dispose-base`); };
@@ -67,8 +67,8 @@ describe("Rossa plugin lifecycle", () => {
   it("preflights the complete graph before running any initializer", async () => {
     let initialized = false;
     const app = new Rossa();
-    app.registerPlugin({ id: "first", initialize() { initialized = true; } });
-    app.registerPlugin({ id: "bad", dependencies: ["missing"], initialize() {} });
+    app.usePlugin({ id: "first", initialize() { initialized = true; } });
+    app.usePlugin({ id: "bad", dependencies: ["missing"], initialize() {} });
     await expect(app.start({ port: 0 })).rejects.toBeInstanceOf(PluginStartupError);
     expect(initialized).toBe(false);
     expect(app.lifecycle.state).toBe("starting");
@@ -77,8 +77,8 @@ describe("Rossa plugin lifecycle", () => {
 
   it("rejects duplicate IDs, duplicate dependencies, self-dependencies and cycles before initialization", async () => {
     const duplicateId = new Rossa();
-    duplicateId.registerPlugin({ id: "same", initialize() {} });
-    expect(() => duplicateId.registerPlugin({ id: "same", initialize() {} })).toThrow("Duplicate Rossa plugin id");
+    duplicateId.usePlugin({ id: "same", initialize() {} });
+    expect(() => duplicateId.usePlugin({ id: "same", initialize() {} })).toThrow("Duplicate Rossa plugin id");
 
     for (const definitions of [
       [
@@ -94,7 +94,7 @@ describe("Rossa plugin lifecycle", () => {
       let initialized = false;
       const app = new Rossa();
       for (const definition of definitions) {
-        app.registerPlugin({ ...definition, initialize() { initialized = true; } });
+        app.usePlugin({ ...definition, initialize() { initialized = true; } });
       }
       await expect(app.start({ port: 0 })).rejects.toBeInstanceOf(PluginStartupError);
       expect(initialized).toBe(false);
@@ -106,13 +106,13 @@ describe("Rossa plugin lifecycle", () => {
     let entered!: () => void;
     const enteredInitialization = new Promise<void>((resolve) => { entered = resolve; });
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    const app = new Rossa().registerPlugin({ id: "wait", async initialize() {
+    const app = new Rossa().usePlugin({ id: "wait", async initialize() {
       entered();
       await gate;
     } });
     const starting = app.start({ hostname: "127.0.0.1", port: 0 });
     await enteredInitialization;
-    expect(() => app.registerPlugin({ id: "late", initialize() {} })).toThrow("before the app starts");
+    expect(() => app.usePlugin({ id: "late", initialize() {} })).toThrow("before the app starts");
     release();
     const server = await starting;
     servers.push(server);
@@ -126,10 +126,10 @@ describe("Rossa plugin lifecycle", () => {
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const trace: string[] = [];
     const app = new Rossa()
-      .registerPlugin({ id: "completed", initialize() {
+      .usePlugin({ id: "completed", initialize() {
         return () => { trace.push("dispose-completed"); };
       } })
-      .registerPlugin({ id: "waiting", async initialize() {
+      .usePlugin({ id: "waiting", async initialize() {
         entered();
         await gate;
       } });
@@ -150,9 +150,9 @@ describe("Rossa plugin lifecycle", () => {
 
   it("retains all rollback disposer failures on PluginStartupError", async () => {
     const app = new Rossa()
-      .registerPlugin({ id: "one", initialize() { return () => { throw new Error("rollback one"); }; } })
-      .registerPlugin({ id: "two", initialize() { return () => { throw new Error("rollback two"); }; } })
-      .registerPlugin({ id: "broken", initialize() { throw new Error("primary startup"); } });
+      .usePlugin({ id: "one", initialize() { return () => { throw new Error("rollback one"); }; } })
+      .usePlugin({ id: "two", initialize() { return () => { throw new Error("rollback two"); }; } })
+      .usePlugin({ id: "broken", initialize() { throw new Error("primary startup"); } });
     let error!: PluginStartupError;
     try { await app.start({ port: 0 }); } catch (cause) { error = cause as PluginStartupError; }
     expect(error).toBeInstanceOf(PluginStartupError);
@@ -163,10 +163,10 @@ describe("Rossa plugin lifecycle", () => {
   it("does not make services visible without a declared dependency edge", async () => {
     const unrelated = createServiceToken<string>("unrelated service");
     const app = new Rossa()
-      .registerPlugin({ id: "provider", initialize(context) {
+      .usePlugin({ id: "provider", initialize(context) {
         context.provide(unrelated, "secret from registration order");
       } })
-      .registerPlugin({ id: "consumer", initialize(context) {
+      .usePlugin({ id: "consumer", initialize(context) {
         context.require(unrelated);
       } });
     let error!: PluginStartupError;
@@ -179,11 +179,11 @@ describe("Rossa plugin lifecycle", () => {
     const transitiveService = createServiceToken<string>("transitive service");
     let received: string | undefined;
     const app = new Rossa()
-      .registerPlugin({ id: "base", initialize(context) {
+      .usePlugin({ id: "base", initialize(context) {
         context.provide(transitiveService, "from base");
       } })
-      .registerPlugin({ id: "middle", dependencies: ["base"], initialize() {} })
-      .registerPlugin({ id: "consumer", dependencies: ["middle"], initialize(context) {
+      .usePlugin({ id: "middle", dependencies: ["base"], initialize() {} })
+      .usePlugin({ id: "consumer", dependencies: ["middle"], initialize(context) {
         received = context.require(transitiveService);
       } });
     const server = await app.start({ hostname: "127.0.0.1", port: 0 });
@@ -193,7 +193,7 @@ describe("Rossa plugin lifecycle", () => {
   });
 
   it("registers an MCP controller through a plugin context", async () => {
-    const app = new Rossa({ Encoding: "none" }).registerPlugin({
+    const app = new Rossa({ Encoding: "none" }).usePlugin({
       id: "mcp-contribution",
       initialize(context) { context.registerMCP(PluginMcpController); },
     });
@@ -214,7 +214,7 @@ describe("Rossa plugin lifecycle", () => {
   });
 
   it("rejects plugin-backed serve synchronously and preserves no-plugin serve/restart", async () => {
-    const pluginApp = new Rossa().registerPlugin({ id: "x", initialize() {} });
+    const pluginApp = new Rossa().usePlugin({ id: "x", initialize() {} });
     expect(() => pluginApp.serve({ port: 0 })).toThrow("use await app.start");
     const app = new Rossa({ Encoding: "none" });
     for (let i = 0; i < 2; i += 1) {
@@ -227,9 +227,9 @@ describe("Rossa plugin lifecycle", () => {
 
   it("rolls back completed plugins after initializer, bind and ready callback failures", async () => {
     const trace: string[] = [];
-    const app = new Rossa().registerPlugin({ id: "done", initialize() {
+    const app = new Rossa().usePlugin({ id: "done", initialize() {
       return () => { trace.push("dispose"); };
-    } }).registerPlugin({ id: "throws", initialize() { throw new Error("init failed"); } });
+    } }).usePlugin({ id: "throws", initialize() { throw new Error("init failed"); } });
     await expect(app.start({ port: 0 })).rejects.toMatchObject({
       name: "PluginStartupError", cause: new Error("init failed"),
     });
@@ -238,14 +238,14 @@ describe("Rossa plugin lifecycle", () => {
     const occupied = new Rossa({ Encoding: "none" }).serve({ hostname: "127.0.0.1", port: 0 });
     servers.push(occupied);
     let bindDisposed = false;
-    const bindFailure = new Rossa().registerPlugin({ id: "bind", initialize() {
+    const bindFailure = new Rossa().usePlugin({ id: "bind", initialize() {
       return () => { bindDisposed = true; };
     } });
     await expect(bindFailure.start({ hostname: "127.0.0.1", port: occupied.port ?? 0 })).rejects.toBeInstanceOf(PluginStartupError);
     expect(bindDisposed).toBe(true);
 
     let readyDisposed = false;
-    const readyFailure = new Rossa().registerPlugin({ id: "ready", initialize() {
+    const readyFailure = new Rossa().usePlugin({ id: "ready", initialize() {
       return () => { readyDisposed = true; };
     } });
     await expect(readyFailure.start({ hostname: "127.0.0.1", port: 0, fn() { throw new Error("ready failed"); } }))
@@ -264,11 +264,11 @@ describe("Rossa plugin lifecycle", () => {
     }
     const trace: string[] = [];
     const app = new Rossa({ Encoding: "none" })
-      .registerPlugin({ id: "first", initialize(context) {
+      .usePlugin({ id: "first", initialize(context) {
         context.registerController(WaitController);
         return async () => { trace.push("first"); throw new Error("cleanup one"); };
       } })
-      .registerPlugin({ id: "second", initialize() {
+      .usePlugin({ id: "second", initialize() {
         return () => { trace.push("second"); throw new Error("cleanup two"); };
       } });
     const server = await app.start({ hostname: "127.0.0.1", port: 0 });
@@ -295,7 +295,7 @@ describe("Rossa plugin lifecycle", () => {
 
   it("documents that a rejecting initializer owns its partial side effects", async () => {
     const trace: string[] = [];
-    const app = new Rossa().registerPlugin({ id: "partial", initialize() {
+    const app = new Rossa().usePlugin({ id: "partial", initialize() {
       trace.push("side-effect");
       trace.push("self-rollback");
       throw new Error("failed after side effect");

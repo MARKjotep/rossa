@@ -1,48 +1,53 @@
 # Plugins
 
-Plugins are registered on one `Rossa` instance and initialized by `await app.start(...)`. Applications without plugins can keep using synchronous `app.serve(...)`; calling `serve()` after registering a plugin throws before a listener is bound.
+Plugins add application setup, such as registering routes and guards or opening app-scoped services. Register them on one `Rossa` instance with `app.usePlugin(...plugins)`. It checks the whole batch for invalid definitions or duplicate IDs before adding it, then returns the app. `await app.start(...)` initializes registered plugins and then binds the listener. Applications without plugins can keep using synchronous `app.serve(...)`; calling `serve()` after registering a plugin throws before a listener is bound.
 
 ```ts
 import {
-  createServiceToken,
-  Methods,
+  createPlugin,
+  healthPlugin,
+  requestLoggingPlugin,
   Rossa,
-  createGuard,
-  route,
 } from "rossa";
-import type { ctx } from "rossa";
 
-interface Logger { info(message: string): void }
-const logger = createServiceToken<Logger>("logger");
+const startupMessage = createPlugin<{ appName: string }>(
+  (_context, { appName }) => {
+    console.info(`Starting ${appName}`);
+    return () => console.info(`Stopped ${appName}`);
+  },
+  { id: "startup-message" },
+);
 
-@route("/health")
-class HealthController extends Methods {
-  get({ res }: ctx): Response { return res.text("ok"); }
-}
-
-const auditGuard = createGuard(async (_ctx, next) => next())();
-const app = new Rossa()
-  .registerPlugin({
-    id: "logging",
-    initialize(context) {
-      context.provide(logger, { info: (message) => console.info(message) });
-      return () => console.info("logging plugin stopped");
-    },
-  })
-  .registerPlugin({
-    id: "health",
-    dependencies: ["logging"],
-    initialize(context) {
-      context.require(logger).info("registering health endpoint");
-      context.useGuard(auditGuard);
-      context.registerController(HealthController);
-    },
-  });
-
+const app = new Rossa().usePlugin(
+  healthPlugin({ path: "/live" }),
+  requestLoggingPlugin("example"),
+  startupMessage({ appName: "Example API" }),
+);
 const server = await app.start({ hostname: "127.0.0.1", port: 3000 });
 console.info(`Listening on ${server.url}`);
 // On application shutdown, await app.lifecycle.shutdown().
 ```
+
+Use `createPlugin(initializer, { id, dependencies? })` to make a reusable factory. Calling the factory captures its options and returns a plugin definition. Setup occurs during `start()`, when the initializer receives the app's plugin context and the supplied options. A plugin object with `id` and `initialize(context)` remains supported for one-off setup.
+
+Rossa includes two opt-in plugins:
+
+| Factory | What it adds |
+| --- | --- |
+| `healthPlugin({ path?: string })` | A plain text liveness endpoint returning `200 ok`. The default path is `/health`. App guards still apply, and the endpoint performs no dependency or readiness checks. |
+| `requestLoggingPlugin(label?)` | Rossa's existing request logger as an app guard, with an optional label. |
+
+Each app chooses its plugins explicitly. For a reusable setup, export a function that returns a list of plugin definitions and call `app.usePlugin(...yourPlugins())`. The source example at `examples/plugins/basic.ts` also shows a typed service and a dependency between two plugins.
+
+Endpoint methods can use plugin services by capturing them in their controller.
+Resolve a service with `context.require(token)` during initialization, define a
+controller that uses that value in its methods, and register the controller.
+See `examples/plugins/sqlite.ts` in the source checkout for GET and POST methods
+that share an app-scoped SQLite connection.
+
+The source examples also cover a guard and controller sharing counters in
+`examples/plugins/metrics.ts`, and a dependent plugin consuming a Redis connection
+to build a route-local guard in `examples/plugins/redis-rate-limit.ts`.
 
 Plugin IDs are unique non-empty strings. The complete dependency graph is checked before any initializer runs. Initializers run sequentially in dependency order; registration order breaks ties between ready plugins. Service tokens are matched by identity and their registry belongs to the app, so reusing a plugin definition across two apps does not share services. Plugins should keep mutable state in services or closures created during initialization, not in shared module globals.
 

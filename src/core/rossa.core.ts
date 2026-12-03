@@ -163,16 +163,36 @@ export class Rossa extends RouterManager {
     return this.observabilityRuntime;
   }
 
-  /** Register an app-scoped plugin before serving or starting the app. */
-  registerPlugin(plugin: RossaPlugin): this {
+  /**
+   * Registers one or more plugin definitions on this app before startup.
+   *
+   * The whole batch is checked for invalid definitions and duplicate IDs before
+   * any entries are added. `start()` then validates dependencies and initializes
+   * the plugins. Registration order breaks ties between ready plugins.
+   *
+   * @param plugins - Definitions created by a factory or supplied as objects.
+   * @returns This app for chaining.
+   * @throws If registration is closed or the batch contains invalid entries.
+   */
+  usePlugin(...plugins: RossaPlugin[]): this {
     if (this.pluginStartAttempted || this.lifecycle.state !== "starting") {
       throw new Error("Rossa plugins must be registered before the app starts");
     }
-    this.plugins.register(plugin);
+    this.plugins.register(...plugins);
     return this;
   }
 
-  /** Initialize registered plugins, then bind and return the Bun server. */
+  /**
+   * Initializes registered plugins in dependency order and binds the Bun server.
+   *
+   * If initialization or binding fails, completed plugin setups are disposed
+   * in reverse order. An app with plugins can only attempt startup once.
+   *
+   * @param server - HTTP listener options.
+   * @param wss - Optional WebSocket settings.
+   * @returns The bound Bun server.
+   * @throws {PluginStartupError} If plugin initialization or server startup fails.
+   */
   async start(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}): Promise<Bun.Server<any>> {
     if (this.plugins.size === 0) {
       return this.serve(server, wss);

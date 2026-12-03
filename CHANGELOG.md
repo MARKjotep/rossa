@@ -28,6 +28,9 @@ for the complete roadmap, migration, and release controls.
 
 ### Added
 
+- Added `createPlugin()` for reusable plugin factories and `app.usePlugin()`
+  for explicit registration. Includes opt-in liveness and request logging
+  plugins. See the [plugin guide](doc/plugins.md).
 - `app.lifecycle` exposes readiness state and explicit, deadline-bounded
   shutdown. `Rossa.serve()` also accepts optional HTTP in-flight and WebSocket
   connection limits; omitted limits preserve the prior unlimited behavior.

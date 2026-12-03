@@ -149,7 +149,7 @@ if (adapterError.name !== "AdapterBackendUnavailableError" || adapterError.capab
 }
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
-  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, rateLimit } from "rossa";
+  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, healthPlugin, rateLimit, requestLoggingPlugin } from "rossa";
 import type { AtomicRateLimitStore, BroadcastTransport, PresenceStore, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
 import type { RedisClient } from "bun";
 
@@ -167,8 +167,17 @@ const plugin: RossaPlugin = {
 };
 type Assert<T extends true> = T;
 type App = InstanceType<typeof Rossa>;
-type RegisterReturnsApp = Assert<ReturnType<App["registerPlugin"]> extends App ? true : false>;
+type UsePluginReturnsApp = Assert<ReturnType<App["usePlugin"]> extends App ? true : false>;
+type HasOneRegistrationAPI = Assert<"registerPlugin" extends keyof App ? false : true>;
 type StartReturnsPromise = Assert<ReturnType<App["start"]> extends Promise<unknown> ? true : false>;
+const configuredPlugin = createPlugin<{ label: string }>((_context, options) => {
+  const label: string = options.label;
+  void label;
+}, { id: "configured-plugin" });
+const app = new Rossa().usePlugin(plugin, configuredPlugin({ label: "packed" }), healthPlugin(), requestLoggingPlugin());
+void app;
+// @ts-expect-error A factory with required options must receive them.
+configuredPlugin();
 // @ts-expect-error Service tokens must be created through the public token helper.
 const forgedToken: RossaServiceToken<Logger> = { description: "forged" };
 void forgedToken;

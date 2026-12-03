@@ -2115,31 +2115,96 @@ declare class ManagedLifecycle {
 declare const serviceTokenBrand: unique symbol;
 /** A typed identity used to store and retrieve an app-scoped plugin service. */
 interface RossaServiceToken<T> {
+    /** Human-readable label shown in diagnostics. */
     readonly description: string;
     /** Type-only marker; tokens are matched by object identity. */
     readonly __serviceType?: (value: T) => T;
     readonly [serviceTokenBrand]: true;
 }
+/**
+ * Creates a typed key for a service provided by a Rossa plugin.
+ *
+ * Create the token once and share the same object between the provider and
+ * consumers. Rossa matches tokens by identity, so two tokens with the same
+ * description are distinct. The token holds no service value. Values are
+ * stored per app, and a consuming plugin must declare a dependency on the
+ * provider, directly or transitively.
+ *
+ * @param description - Non-empty label used in diagnostics.
+ * @returns A frozen key for use with `context.provide()` and `context.require()`.
+ * @throws {TypeError} If the description is empty or is not a string.
+ * @example
+ * ```ts
+ * const clock = createServiceToken<() => Date>("clock");
+ * const clockPlugin = createPlugin(context => {
+ *   context.provide(clock, () => new Date());
+ * }, { id: "clock" });
+ *
+ * const consumer = createPlugin(context => {
+ *   const now = context.require(clock);
+ *   console.info(now());
+ * }, { id: "consumer", dependencies: ["clock"] });
+ * ```
+ */
 declare function createServiceToken<T>(description: string): RossaServiceToken<T>;
+/** App-scoped operations available to a plugin during initialization. */
 interface RossaPluginContext {
+    /** Registers decorated HTTP controllers on this app. */
     registerController(...controllers: (typeof Methods)[]): void;
+    /** Adds guards to this app's global request chain. */
     useGuard(...guards: GuardReturnType[]): void;
+    /** Registers decorated MCP controllers on this app. */
     registerMCP(...controllers: (new () => McpController)[]): void;
+    /** Publishes a service under a token. Each token can be provided once per app. */
     provide<T>(token: RossaServiceToken<T>, service: T): void;
+    /** Gets a service provided by this plugin or a direct or transitive dependency. */
     require<T>(token: RossaServiceToken<T>): T;
 }
+/** Cleans up one plugin after shutdown drains requests or startup rolls back. */
 type RossaPluginDisposer = () => void | Promise<void>;
+/** An explicitly registered plugin that initializes once per app. */
 interface RossaPlugin {
+    /** Unique plugin ID within an app. */
     readonly id: string;
+    /** IDs of plugins that must initialize before this one. */
     readonly dependencies?: readonly string[];
+    /** Sets up app-scoped contributions and optionally returns their cleanup function. */
     initialize(context: RossaPluginContext): void | RossaPluginDisposer | Promise<void | RossaPluginDisposer>;
 }
+/**
+ * Creates a reusable factory for plugins with typed configuration.
+ *
+ * Calling the factory captures options and returns a plugin definition.
+ * Register it with `app.usePlugin()` and start the app with `await app.start()`
+ * to run the initializer. Create mutable services inside the initializer so
+ * a definition can be reused across apps.
+ *
+ * @param initialize - Startup function that receives the app-scoped plugin
+ * context and the factory options. It may return a synchronous or async
+ * disposer.
+ * @param config - Plugin ID and optional dependency IDs.
+ * @returns A factory that takes the options and produces a plugin definition.
+ * @example
+ * ```ts
+ * const announce = createPlugin<{ name: string }>(
+ *   (_context, { name }) => { console.info(`Starting ${name}`); },
+ *   { id: "announce" },
+ * );
+ * const app = new Rossa().usePlugin(announce({ name: "API" }));
+ * await app.start();
+ * ```
+ */
+declare function createPlugin<TOptions = void>(initialize: (context: RossaPluginContext, options: TOptions) => ReturnType<RossaPlugin["initialize"]>, config: Pick<RossaPlugin, "id" | "dependencies">): (...args: undefined extends TOptions ? [options?: TOptions] : [options: TOptions]) => RossaPlugin;
+/** Raised when plugin initialization or server startup prevents the app from binding. */
 declare class PluginStartupError extends Error {
     readonly cause: unknown;
+    /** Errors thrown while rolling back plugins that were already initialized. */
     readonly cleanupErrors: readonly unknown[];
     constructor(cause: unknown, cleanupErrors?: readonly unknown[]);
 }
+/** Raised after shutdown attempts all plugin disposers and at least one fails. */
 declare class PluginCleanupError extends Error {
+    /** Disposal errors in the order they were encountered. */
     readonly errors: readonly unknown[];
     constructor(errors: readonly unknown[]);
 }
@@ -2200,9 +2265,29 @@ declare class Rossa extends RouterManager {
     private pluginStartAttempted;
     constructor(options?: RossaOptions);
     protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
-    /** Register an app-scoped plugin before serving or starting the app. */
-    registerPlugin(plugin: RossaPlugin): this;
-    /** Initialize registered plugins, then bind and return the Bun server. */
+    /**
+     * Registers one or more plugin definitions on this app before startup.
+     *
+     * The whole batch is checked for invalid definitions and duplicate IDs before
+     * any entries are added. `start()` then validates dependencies and initializes
+     * the plugins. Registration order breaks ties between ready plugins.
+     *
+     * @param plugins - Definitions created by a factory or supplied as objects.
+     * @returns This app for chaining.
+     * @throws If registration is closed or the batch contains invalid entries.
+     */
+    usePlugin(...plugins: RossaPlugin[]): this;
+    /**
+     * Initializes registered plugins in dependency order and binds the Bun server.
+     *
+     * If initialization or binding fails, completed plugin setups are disposed
+     * in reverse order. An app with plugins can only attempt startup once.
+     *
+     * @param server - HTTP listener options.
+     * @param wss - Optional WebSocket settings.
+     * @returns The bound Bun server.
+     * @throws {PluginStartupError} If plugin initialization or server startup fails.
+     */
     start(server?: serverOptions["server"], wss?: serverOptions["wss"]): Promise<Bun.Server<any>>;
     private get getClientRoot();
     private pipeline;
@@ -2227,6 +2312,25 @@ declare class Rossa extends RouterManager {
     private serveInternal;
     protected errorHandler(res: res, error: any): Response;
 }
+
+/**
+ * Creates an opt-in plugin that serves `200 ok` as plain text.
+ *
+ * The endpoint reports liveness only. It uses normal routing and app guards.
+ *
+ * @param options - Optional route path. Defaults to `/health`.
+ * @returns A plugin to register through `app.usePlugin()`.
+ */
+declare const healthPlugin: (options?: {
+    path?: string;
+} | undefined) => RossaPlugin;
+/**
+ * Creates an opt-in plugin that adds Rossa's request logger as a global guard.
+ *
+ * @param label - Optional text included in each log entry.
+ * @returns A plugin to register through `app.usePlugin()`.
+ */
+declare const requestLoggingPlugin: (options?: string | undefined) => RossaPlugin;
 
 type ClientSecurityScheme = {
     readonly type: "apiKey";
@@ -3928,5 +4032,5 @@ interface ScopeStatic {
 type Scope = _Scope;
 declare const Scope: ScopeStatic;
 
-export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, McpController, Methods, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
+export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, McpController, Methods, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
 export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DenyConfig, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };

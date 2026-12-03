@@ -1,5 +1,15 @@
 // @bun
+var __create = Object.create;
 var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __name = (target, name) => {
+  Object.defineProperty(target, "name", {
+    value: name,
+    enumerable: false,
+    configurable: true
+  });
+  return target;
+};
 var __returnValue = (v) => v;
 function __exportSetter(name, newValue) {
   this[name] = __returnValue.bind(null, newValue);
@@ -12,6 +22,64 @@ var __export = (target, all) => {
       configurable: true,
       set: __exportSetter.bind(all, name)
     });
+};
+var __knownSymbol = (name, symbol) => (symbol = Symbol[name]) ? symbol : Symbol.for("Symbol." + name);
+var __typeError = (msg) => {
+  throw TypeError(msg);
+};
+var __defNormalProp = (obj, key, value) => (key in obj) ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
+var __privateIn = (member, obj) => Object(obj) !== obj ? __typeError('Cannot use the "in" operator on this value') : member.has(obj);
+var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read from private field"), getter ? getter.call(obj) : member.get(obj));
+var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
+var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
+var __decoratorStart = (base) => [, , , __create(base?.[__knownSymbol("metadata")] ?? null)];
+var __decoratorStrings = ["class", "method", "getter", "setter", "accessor", "field", "value", "get", "set"];
+var __expectFn = (fn) => fn !== undefined && typeof fn !== "function" ? __typeError("Function expected") : fn;
+var __decoratorContext = (kind, name, done, metadata, fns) => ({
+  kind: __decoratorStrings[kind],
+  name,
+  metadata,
+  addInitializer: (fn) => done._ ? __typeError("Already initialized") : fns.push(__expectFn(fn || null))
+});
+var __decoratorMetadata = (array, target) => __defNormalProp(target, __knownSymbol("metadata"), array[3]);
+var __runInitializers = (array, flags, self, value) => {
+  for (var i = 0, fns = array[flags >> 1], n = fns && fns.length;i < n; i++)
+    flags & 1 ? fns[i].call(self) : value = fns[i].call(self, value);
+  return value;
+};
+var __decorateElement = (array, flags, name, decorators, target, extra) => {
+  var fn, it, done, ctx, access, k = flags & 7, s = !!(flags & 8), p = !!(flags & 16);
+  var j = k > 3 ? array.length + 1 : k ? s ? 1 : 2 : 0, key = __decoratorStrings[k + 5];
+  var initializers = k > 3 && (array[j - 1] = []), extraInitializers = array[j] || (array[j] = []);
+  var desc = k && (!p && !s && (target = target.prototype), k < 5 && (k > 3 || !p) && __getOwnPropDesc(k < 4 ? target : {
+    get [name]() {
+      return __privateGet(this, extra);
+    },
+    set [name](x) {
+      __privateSet(this, extra, x);
+    }
+  }, name));
+  k ? p && k < 4 && __name(extra, (k > 2 ? "set " : k > 1 ? "get " : "") + name) : __name(target, name);
+  for (var i = decorators.length - 1;i >= 0; i--) {
+    ctx = __decoratorContext(k, name, done = {}, array[3], extraInitializers);
+    if (k) {
+      ctx.static = s, ctx.private = p, access = ctx.access = { has: p ? (x) => __privateIn(target, x) : (x) => (name in x) };
+      if (k ^ 3)
+        access.get = p ? (x) => (k ^ 1 ? __privateGet : __privateMethod)(x, target, k ^ 4 ? extra : desc.get) : (x) => x[name];
+      if (k > 2)
+        access.set = p ? (x, y) => __privateSet(x, target, y, k ^ 4 ? extra : desc.set) : (x, y) => x[name] = y;
+    }
+    it = (0, decorators[i])(k ? k < 4 ? p ? extra : desc[key] : k > 4 ? undefined : { get: desc.get, set: desc.set } : target, ctx);
+    done._ = 1;
+    if (k ^ 4 || it === undefined)
+      __expectFn(it) && (k > 4 ? initializers.unshift(it) : k ? p ? extra = it : desc[key] = it : target = it);
+    else if (typeof it !== "object" || it === null)
+      __typeError("Object expected");
+    else
+      __expectFn(fn = it.get) && (desc.get = fn), __expectFn(fn = it.set) && (desc.set = fn), __expectFn(fn = it.init) && initializers.unshift(fn);
+  }
+  return k || __decoratorMetadata(array, target), desc && __defProp(target, name, desc), p ? k ^ 4 ? extra : desc : target;
 };
 
 // src/schema/z.ts
@@ -720,7 +788,7 @@ class eStream {
   }
 }
 
-// ../../../../../../node_modules/@xyrah/u/dist/index.js
+// node_modules/@xyrah/u/dist/index.js
 var P = new Map;
 var _ = (e) => typeof e === "string";
 var x = (e) => Array.isArray(e);
@@ -5086,6 +5154,17 @@ function createServiceToken(description) {
   }
   return Object.freeze({ description, [serviceTokenBrand]: true });
 }
+function createPlugin(initialize, config) {
+  if (typeof initialize !== "function") {
+    throw new TypeError("A plugin must provide an initialize function");
+  }
+  const { id, dependencies } = config;
+  const metadata = dependencies === undefined ? { id } : { id, dependencies: Object.freeze([...dependencies]) };
+  return (...[options]) => Object.freeze({
+    ...metadata,
+    initialize: (context) => initialize(context, options)
+  });
+}
 
 class PluginStartupError extends Error {
   cause;
@@ -5116,17 +5195,21 @@ class PluginManager {
   get size() {
     return this.plugins.length;
   }
-  register(plugin) {
-    if (!plugin || typeof plugin !== "object" || typeof plugin.initialize !== "function") {
-      throw new TypeError("A plugin must provide an initialize function");
+  register(...plugins) {
+    const ids = new Set(this.plugins.map((plugin) => plugin.id));
+    for (const plugin of plugins) {
+      if (!plugin || typeof plugin !== "object" || typeof plugin.initialize !== "function") {
+        throw new TypeError("A plugin must provide an initialize function");
+      }
+      if (typeof plugin.id !== "string" || plugin.id.length === 0) {
+        throw new TypeError("A plugin id must be a non-empty string");
+      }
+      if (ids.has(plugin.id)) {
+        throw new Error(`Duplicate Rossa plugin id: ${plugin.id}`);
+      }
+      ids.add(plugin.id);
     }
-    if (typeof plugin.id !== "string" || plugin.id.length === 0) {
-      throw new TypeError("A plugin id must be a non-empty string");
-    }
-    if (this.plugins.some((item) => item.id === plugin.id)) {
-      throw new Error(`Duplicate Rossa plugin id: ${plugin.id}`);
-    }
-    this.plugins.push(plugin);
+    this.plugins.push(...plugins);
   }
   order() {
     const ids = new Set(this.plugins.map(({ id }) => id));
@@ -5265,11 +5348,11 @@ class Rossa extends RouterManager {
   getMcpObservabilityRuntime() {
     return this.observabilityRuntime;
   }
-  registerPlugin(plugin) {
+  usePlugin(...plugins) {
     if (this.pluginStartAttempted || this.lifecycle.state !== "starting") {
       throw new Error("Rossa plugins must be registered before the app starts");
     }
-    this.plugins.register(plugin);
+    this.plugins.register(...plugins);
     return this;
   }
   async start(server = {}, wss = {}) {
@@ -5626,6 +5709,72 @@ class Rossa extends RouterManager {
     return res.null(500);
   }
 }
+// src/guard/@/base.guard.ts
+function createGuard(handler, defaultConfig = {}) {
+  return function(options, overrideConfig = {}) {
+    const { id: middlewareId, ...restDefault } = defaultConfig;
+    const mergedConfig = {
+      ...restDefault,
+      ...overrideConfig,
+      code: overrideConfig.code ?? defaultConfig.code ?? 400,
+      message: overrideConfig.message ?? defaultConfig.message ?? "Request Failed",
+      headers: { ...defaultConfig.headers, ...overrideConfig.headers }
+    };
+    if (overrideConfig.redirect !== undefined || defaultConfig.redirect !== undefined) {
+      mergedConfig.redirect = overrideConfig.redirect ?? defaultConfig.redirect;
+    }
+    const interceptor = async (ctx, next) => {
+      return handler(ctx, next, options, mergedConfig);
+    };
+    if (middlewareId) {
+      interceptor._middlewareId = middlewareId;
+      interceptor.id = middlewareId;
+    }
+    return interceptor;
+  };
+}
+
+// src/guard/logger.guard.ts
+var logger = createGuard(async (ctx, next, val = "", errorConfig) => {
+  const method = ctx.req.method;
+  const url = new URL(ctx.req.url).pathname;
+  const timestamp = new Date().toLocaleString();
+  console.log(`${method} ${url} @ ${timestamp}${val ? ` | ${val}` : ""}`);
+  return await next();
+});
+var loggerFN = createGuard(async (ctx, next, valFN, errorConfig) => {
+  const method = ctx.req.method;
+  const url = new URL(ctx.req.url).pathname;
+  const timestamp = new Date().toLocaleTimeString();
+  const res = await next();
+  const ffn = valFN({ ctx, res, timestamp, method, url });
+  if (ffn)
+    console.log(ffn);
+  return res;
+});
+
+// src/plugins/built-ins.ts
+var healthPlugin = createPlugin((context, { path = "/health" } = {}) => {
+  var _init, _base, _dec;
+  let _HealthController;
+  _dec = [
+    route(path)
+  ];
+
+  class HealthController extends (_base = Methods) {
+    static {
+      _init = __decoratorStart(_base);
+      _HealthController = __decorateElement(_init, 0, "HealthController", _dec, this);
+    }
+    get({ res }) {
+      return res.text("ok");
+    }
+  }
+  HealthController = _HealthController;
+  __runInitializers(_init, 1, _HealthController);
+  context.registerController(HealthController);
+}, { id: "rossa:health" });
+var requestLoggingPlugin = createPlugin((context, label) => context.useGuard(logger(label)), { id: "rossa:request-logging" });
 // src/contracts/openapi.ts
 var COMPONENT_KEY = /^[a-zA-Z0-9._-]+$/;
 var hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -7821,30 +7970,6 @@ async function sqliteWalCheckpoint(db, mode = "PASSIVE") {
     checkpointed: Number(row?.checkpointed ?? 0)
   };
 }
-// src/guard/@/base.guard.ts
-function createGuard(handler, defaultConfig = {}) {
-  return function(options, overrideConfig = {}) {
-    const { id: middlewareId, ...restDefault } = defaultConfig;
-    const mergedConfig = {
-      ...restDefault,
-      ...overrideConfig,
-      code: overrideConfig.code ?? defaultConfig.code ?? 400,
-      message: overrideConfig.message ?? defaultConfig.message ?? "Request Failed",
-      headers: { ...defaultConfig.headers, ...overrideConfig.headers }
-    };
-    if (overrideConfig.redirect !== undefined || defaultConfig.redirect !== undefined) {
-      mergedConfig.redirect = overrideConfig.redirect ?? defaultConfig.redirect;
-    }
-    const interceptor = async (ctx, next) => {
-      return handler(ctx, next, options, mergedConfig);
-    };
-    if (middlewareId) {
-      interceptor._middlewareId = middlewareId;
-      interceptor.id = middlewareId;
-    }
-    return interceptor;
-  };
-}
 // src/guard/auth.guard.ts
 var authBearer = createGuard(async (ctx, next, validator, errorConfig) => {
   const token = ctx.req.headers.get("Authorization")?.trim();
@@ -8763,24 +8888,6 @@ var jwtRotate = createGuard(async (ctx, next, service, errorConfig) => {
   id: "jwt-rotate-guard",
   code: 401,
   message: "Refresh Token Failed"
-});
-// src/guard/logger.guard.ts
-var logger = createGuard(async (ctx, next, val = "", errorConfig) => {
-  const method = ctx.req.method;
-  const url = new URL(ctx.req.url).pathname;
-  const timestamp = new Date().toLocaleString();
-  console.log(`${method} ${url} @ ${timestamp}${val ? ` | ${val}` : ""}`);
-  return await next();
-});
-var loggerFN = createGuard(async (ctx, next, valFN, errorConfig) => {
-  const method = ctx.req.method;
-  const url = new URL(ctx.req.url).pathname;
-  const timestamp = new Date().toLocaleTimeString();
-  const res = await next();
-  const ffn = valFN({ ctx, res, timestamp, method, url });
-  if (ffn)
-    console.log(ffn);
-  return res;
 });
 // src/guard/shared/form-data.util.ts
 function formDataToObject(formData) {
@@ -10734,6 +10841,7 @@ export {
   cookies,
   cors,
   createGuard,
+  createPlugin,
   createRedisBroadcastTransport,
   createRedisClient,
   createRedisPresenceStore,
@@ -10750,6 +10858,7 @@ export {
   generateTypeScriptFetchClient,
   getDialect,
   header,
+  healthPlugin,
   ipFilter,
   isLocalRedirectTarget,
   json,
@@ -10770,6 +10879,7 @@ export {
   operationInput,
   postgresDialect,
   rateLimit,
+  requestLoggingPlugin,
   requireSession,
   responseSchema,
   route,

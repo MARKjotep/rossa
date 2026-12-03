@@ -6,12 +6,38 @@ const serviceTokenBrand: unique symbol = Symbol("rossa.service-token");
 
 /** A typed identity used to store and retrieve an app-scoped plugin service. */
 export interface RossaServiceToken<T> {
+  /** Human-readable label shown in diagnostics. */
   readonly description: string;
   /** Type-only marker; tokens are matched by object identity. */
   readonly __serviceType?: (value: T) => T;
   readonly [serviceTokenBrand]: true;
 }
 
+/**
+ * Creates a typed key for a service provided by a Rossa plugin.
+ *
+ * Create the token once and share the same object between the provider and
+ * consumers. Rossa matches tokens by identity, so two tokens with the same
+ * description are distinct. The token holds no service value. Values are
+ * stored per app, and a consuming plugin must declare a dependency on the
+ * provider, directly or transitively.
+ *
+ * @param description - Non-empty label used in diagnostics.
+ * @returns A frozen key for use with `context.provide()` and `context.require()`.
+ * @throws {TypeError} If the description is empty or is not a string.
+ * @example
+ * ```ts
+ * const clock = createServiceToken<() => Date>("clock");
+ * const clockPlugin = createPlugin(context => {
+ *   context.provide(clock, () => new Date());
+ * }, { id: "clock" });
+ *
+ * const consumer = createPlugin(context => {
+ *   const now = context.require(clock);
+ *   console.info(now());
+ * }, { id: "consumer", dependencies: ["clock"] });
+ * ```
+ */
 export function createServiceToken<T>(description: string): RossaServiceToken<T> {
   if (typeof description !== "string" || description.trim().length === 0) {
     throw new TypeError("A service token description must be a non-empty string");
@@ -19,22 +45,78 @@ export function createServiceToken<T>(description: string): RossaServiceToken<T>
   return Object.freeze({ description, [serviceTokenBrand]: true as const }) as RossaServiceToken<T>;
 }
 
+/** App-scoped operations available to a plugin during initialization. */
 export interface RossaPluginContext {
+  /** Registers decorated HTTP controllers on this app. */
   registerController(...controllers: (typeof Methods)[]): void;
+  /** Adds guards to this app's global request chain. */
   useGuard(...guards: GuardReturnType[]): void;
+  /** Registers decorated MCP controllers on this app. */
   registerMCP(...controllers: (new () => McpController)[]): void;
+  /** Publishes a service under a token. Each token can be provided once per app. */
   provide<T>(token: RossaServiceToken<T>, service: T): void;
+  /** Gets a service provided by this plugin or a direct or transitive dependency. */
   require<T>(token: RossaServiceToken<T>): T;
 }
 
+/** Cleans up one plugin after shutdown drains requests or startup rolls back. */
 export type RossaPluginDisposer = () => void | Promise<void>;
+/** An explicitly registered plugin that initializes once per app. */
 export interface RossaPlugin {
+  /** Unique plugin ID within an app. */
   readonly id: string;
+  /** IDs of plugins that must initialize before this one. */
   readonly dependencies?: readonly string[];
+  /** Sets up app-scoped contributions and optionally returns their cleanup function. */
   initialize(context: RossaPluginContext): void | RossaPluginDisposer | Promise<void | RossaPluginDisposer>;
 }
 
+/**
+ * Creates a reusable factory for plugins with typed configuration.
+ *
+ * Calling the factory captures options and returns a plugin definition.
+ * Register it with `app.usePlugin()` and start the app with `await app.start()`
+ * to run the initializer. Create mutable services inside the initializer so
+ * a definition can be reused across apps.
+ *
+ * @param initialize - Startup function that receives the app-scoped plugin
+ * context and the factory options. It may return a synchronous or async
+ * disposer.
+ * @param config - Plugin ID and optional dependency IDs.
+ * @returns A factory that takes the options and produces a plugin definition.
+ * @example
+ * ```ts
+ * const announce = createPlugin<{ name: string }>(
+ *   (_context, { name }) => { console.info(`Starting ${name}`); },
+ *   { id: "announce" },
+ * );
+ * const app = new Rossa().usePlugin(announce({ name: "API" }));
+ * await app.start();
+ * ```
+ */
+export function createPlugin<TOptions = void>(
+  initialize: (
+    context: RossaPluginContext,
+    options: TOptions,
+  ) => ReturnType<RossaPlugin["initialize"]>,
+  config: Pick<RossaPlugin, "id" | "dependencies">,
+): (...args: undefined extends TOptions ? [options?: TOptions] : [options: TOptions]) => RossaPlugin {
+  if (typeof initialize !== "function") {
+    throw new TypeError("A plugin must provide an initialize function");
+  }
+  const { id, dependencies } = config;
+  const metadata = dependencies === undefined
+    ? { id }
+    : { id, dependencies: Object.freeze([...dependencies]) };
+  return (...[options]) => Object.freeze({
+    ...metadata,
+    initialize: (context: RossaPluginContext) => initialize(context, options as TOptions),
+  });
+}
+
+/** Raised when plugin initialization or server startup prevents the app from binding. */
 export class PluginStartupError extends Error {
+  /** Errors thrown while rolling back plugins that were already initialized. */
   readonly cleanupErrors: readonly unknown[];
   constructor(readonly cause: unknown, cleanupErrors: readonly unknown[] = []) {
     super("Rossa plugin startup failed", { cause });
@@ -43,7 +125,9 @@ export class PluginStartupError extends Error {
   }
 }
 
+/** Raised after shutdown attempts all plugin disposers and at least one fails. */
 export class PluginCleanupError extends Error {
+  /** Disposal errors in the order they were encountered. */
   readonly errors: readonly unknown[];
   constructor(errors: readonly unknown[]) {
     super(`${errors.length} Rossa plugin disposer${errors.length === 1 ? "" : "s"} failed`);
@@ -54,7 +138,7 @@ export class PluginCleanupError extends Error {
 
 export type PluginContributions = Pick<RossaPluginContext, "registerController" | "useGuard" | "registerMCP">;
 
-/** Per-Rossa registration, ordering, context and cleanup state. */
+/** @internal Owns per-app plugin registration, ordering, services and cleanup. */
 export class PluginManager {
   private plugins: RossaPlugin[] = [];
   private services = new Map<RossaServiceToken<unknown>, unknown>();
@@ -62,21 +146,28 @@ export class PluginManager {
   private disposers: RossaPluginDisposer[] = [];
   private cleanupPromise: Promise<void> | undefined;
 
+  /** Number of plugins registered on this app. */
   get size(): number { return this.plugins.length; }
 
-  register(plugin: RossaPlugin): void {
-    if (!plugin || typeof plugin !== "object" || typeof plugin.initialize !== "function") {
-      throw new TypeError("A plugin must provide an initialize function");
+  /** Checks an entire registration batch before adding any plugin to the app. */
+  register(...plugins: RossaPlugin[]): void {
+    const ids = new Set(this.plugins.map(plugin => plugin.id));
+    for (const plugin of plugins) {
+      if (!plugin || typeof plugin !== "object" || typeof plugin.initialize !== "function") {
+        throw new TypeError("A plugin must provide an initialize function");
+      }
+      if (typeof plugin.id !== "string" || plugin.id.length === 0) {
+        throw new TypeError("A plugin id must be a non-empty string");
+      }
+      if (ids.has(plugin.id)) {
+        throw new Error(`Duplicate Rossa plugin id: ${plugin.id}`);
+      }
+      ids.add(plugin.id);
     }
-    if (typeof plugin.id !== "string" || plugin.id.length === 0) {
-      throw new TypeError("A plugin id must be a non-empty string");
-    }
-    if (this.plugins.some((item) => item.id === plugin.id)) {
-      throw new Error(`Duplicate Rossa plugin id: ${plugin.id}`);
-    }
-    this.plugins.push(plugin);
+    this.plugins.push(...plugins);
   }
 
+  /** Checks the dependency graph and returns a stable initialization order. */
   order(): RossaPlugin[] {
     const ids = new Set(this.plugins.map(({ id }) => id));
     const dependencies = new Map<RossaPlugin, string[]>();
@@ -102,6 +193,7 @@ export class PluginManager {
     return ordered;
   }
 
+  /** Initializes plugins in the resolved order with app-scoped contribution access. */
   async initialize(ordered: readonly RossaPlugin[], contributions: PluginContributions): Promise<void> {
     const byId = new Map(ordered.map((plugin) => [plugin.id, plugin]));
     for (const plugin of ordered) {
@@ -144,6 +236,7 @@ export class PluginManager {
     }
   }
 
+  /** Runs each recorded disposer once, in reverse initialization order. */
   cleanup(): Promise<void> {
     if (this.cleanupPromise) return this.cleanupPromise;
     const disposers = this.disposers.splice(0).reverse();
