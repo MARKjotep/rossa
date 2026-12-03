@@ -49,16 +49,23 @@ add package-specific and release-control evidence to that item-by-item work.
       `git diff --check` all passed. The full source SHA, archive digest,
       commands, and exact-SHA results are in `.ai/reports/T479.md`.
 
-- [ ] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
+- [x] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
   consumers, advertised example smokes, and secret scanning. Record workflow
   run and job links.
 
-    - 🟡 The push run for `e6a0ea957ca21e3eda71e2e2dfd9505e3504bd73` passed,
-      but the PR run failed one macOS generated-client compile timeout and one
-      Redis reset-time assertion that differed by 1 ms. T504 adjusts the test
-      precision and timeout; leave the gate open until both exact-SHA workflows
-      pass. Run links and eventual final SHA are in `.ai/reports/T479.md`.
+    - 🟢 Exact-SHA push run
+      [`47116452321`](https://github.com/MARKjotep/rossa/actions/runs/47116452321)
+      and PR run
+      [`47116469758`](https://github.com/MARKjotep/rossa/actions/runs/47116469758)
+      passed on `b0fc9871948515d3f929d1b27697131e86e18677`: Ubuntu 24.04 x64,
+      macOS 15 arm64, frozen install, audit, typecheck, tests, package build,
+      TypeScript 5.9.3/7.0.2 consumers, 15 packed examples, official MCP smoke,
+      and secret scans. The branch push correctly skipped default-branch
+      attestation. T504's bounded compiler timeout and 1 ms Redis timing
+      tolerance resolved the e6 PR-only failures. The final documentation
+      candidate is re-running the hosted matrix; exact archive and run details
+      are in `.ai/reports/T479.md`.
 
 ## Security, package, and advertised behavior
 
@@ -124,25 +131,27 @@ add package-specific and release-control evidence to that item-by-item work.
       and zero removals; the session constructor/storage change is documented.
       See `.ai/reports/T479.md` and `.ai/reports/T484.md`.
 
-- [ ] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
+- [x] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
   distinct worker PIDs, outage and recovery behavior, process termination and
   cleanup, and the exact scope of the native-client lost-reply, explicit retry
   and reconnect probes. Link Redis version, commands, and passing hosted
   Redis, OS and packed-package results for the same SHA.
 
-    - 🟡 T469/T481/T501 passed locally and the exact-SHA hosted push and Redis
-      integration jobs passed. The PR process gate's nested rate-limit
-      assertion failed by 1 ms; T504 relaxes only that precision boundary.
-      Recheck both exact-SHA runs before marking this gate complete. The local
-      Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
+    - 🟢 T469/T481/T501 passed locally, and the exact-SHA push and PR runs
+      [`47116452321`](https://github.com/MARKjotep/rossa/actions/runs/47116452321)
+      and
+      [`47116469758`](https://github.com/MARKjotep/rossa/actions/runs/47116469758)
+      passed the Redis integration and process gates on
+      `b0fc9871948515d3f929d1b27697131e86e18677`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
       with zero skips. T481 verified distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
       The probe verified the applied write and the subsequent explicit retry.
       T501 synchronizes the WSS broadcast on both process IDs in shared
       presence and passed twice locally; see `.ai/reports/T501.md` and
-      `.ai/reports/T500.md`.
+      `.ai/reports/T500.md`. The final documentation candidate is re-running
+      the hosted Redis gates; details are in `.ai/reports/T479.md`.
 
 - [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
