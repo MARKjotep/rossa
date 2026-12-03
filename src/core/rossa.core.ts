@@ -96,11 +96,43 @@ function asResponse(value: unknown): Response {
   });
 }
 
+type GuardNext = () => Promise<Response> | Response;
+type GuardTerminal = () => Promise<Response> | Response;
+type GuardMiddleware = (ctx: ctx, next: GuardNext) => Promise<Response>;
+
+/**
+ * Creates the continuation for one guard stage.
+ *
+ * Every invocation of the returned `next` advances a single per-request
+ * cursor. Guards still receive a `next` continuation, but the continuation is
+ * no longer an async recursive closure per guard: the stage owns one cursor
+ * and one terminal, and `next` calls the current guard directly. Reaching the
+ * end of the stage calls the terminal (route dispatch or the handler), which
+ * is also what a repeated `next()` does once the cursor is exhausted.
+ */
+function createGuardStage(
+  ctx: ctx,
+  guards: readonly GuardMiddleware[],
+  terminal: GuardTerminal,
+): GuardNext {
+  const state = { index: 0 };
+  const next: GuardNext = () => {
+    if (state.index >= guards.length) return terminal();
+    return guards[state.index++]!(ctx, next);
+  };
+  return next;
+}
+
 export class Rossa extends RouterManager {
   /** Explicit readiness and bounded shutdown controls for the current server. */
   readonly lifecycle = new ManagedLifecycle();
   protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
   declare fileServer: StaticFileServer;
+  private fileDetector?: {
+    server: StaticFileServer;
+    method: StaticFileServer["isFile"];
+    bound: StaticFileServer["isFile"];
+  };
   private clientRoot: string;
   private readonly observabilityRuntime: ObservabilityRuntime | undefined;
   private readonly plugins = new PluginManager();
@@ -113,7 +145,7 @@ export class Rossa extends RouterManager {
       clientPath: options.clientPath || "./public",
       dirPath: options.dirPath || "./src", // The location where the server is anchored
       logError: Boolean(options.logError),
-      Encoding: options.Encoding || "br",
+      Encoding: options.Encoding || "none",
     };
 
     // Static file server here.
@@ -203,27 +235,34 @@ export class Rossa extends RouterManager {
     ctx: ctx,
     onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
   ) {
-    let globalIndex = 0;
-    const runGlobalPipeline = async (): Promise<Response> => {
-      // If the global chain finishes successfully, hand the request off to the Router!
-      if (globalIndex >= this.globalGuards.length) {
-        return await this.processRouter(ctx, onWssUpgrade);
-      }
-      const nextMiddleware = this.globalGuards[globalIndex++]!;
-      return await nextMiddleware(ctx, runGlobalPipeline);
-    };
-
     try {
-      return asResponse(await runGlobalPipeline());
+      // With no global guards the recursive continuation is pure overhead:
+      // dispatch straight into the router, which may in turn call a terminal
+      // handler synchronously.
+      if (this.globalGuards.length === 0) {
+        const result = this.processRouter(ctx, onWssUpgrade);
+        return result instanceof Response ? result : asResponse(await result);
+      }
+
+      // If the global chain finishes successfully, hand the request off to
+      // the Router. The guard array is read live: registration mutates it in
+      // place, so guards added before a request still run in the same order.
+      const nextGlobal = createGuardStage(
+        ctx,
+        this.globalGuards,
+        () => this.processRouter(ctx, onWssUpgrade),
+      );
+
+      return asResponse(await nextGlobal());
     } catch (error: any) {
       return this.errorHandler(ctx.res, error);
     }
   }
 
-  private async processRouter(
+  private processRouter(
     ctx: ctx,
     onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
-  ) {
+  ): Response | Promise<Response> {
     //
 
     const method = ctx.req.method as methodsKeys;
@@ -251,31 +290,45 @@ export class Rossa extends RouterManager {
 
     if (!handler) return ctx.res.null(404);
 
-    const capturedParams = Object.freeze({ ...params });
     ctx.params = params;
     ctx.method = _method;
     ctx.methods = methodKeys;
 
-    let localIndex = 0;
+    // Ordinary unguarded routes have no continuation to build: call the
+    // handler directly. Its `Response` is returned as-is, promises are
+    // assimilated by the caller, and synchronous throws surface to the
+    // pipeline's error handling exactly like the nested closure did.
+    // Programmatic routes (MCP) keep the existing flow in this experiment.
+    if (
+      guards.length === 0 &&
+      !operation &&
+      _method !== "EVENT" &&
+      controller?.prototype instanceof Methods
+    ) {
+      return handler(ctx);
+    }
+
+    const capturedParams = Object.freeze({ ...params });
     const operationBinding = operation ? this.getOperationBinding(operation.operationId) : undefined;
     let preparation: ReturnType<typeof prepareOperationInput> | undefined;
 
-    const runLocalPipeline = async (): Promise<Response> => {
-      if (localIndex >= guards.length) {
-        if (!operationBinding) return await handler(ctx);
-        preparation ??= prepareOperationInput(ctx, operationBinding.runtime, capturedParams, operationBinding.paramNames);
-        const input = await preparation;
-        if (input instanceof Response) return input;
-        return await withOperationInput(ctx, operationBinding.spec, input, () => handler(ctx));
-      }
-      const nextLocalWrapper = guards[localIndex++]!;
-
-      return await nextLocalWrapper(ctx, runLocalPipeline);
-    };
+    const terminal: GuardTerminal = operationBinding
+      ? async () => {
+          preparation ??= prepareOperationInput(
+            ctx,
+            operationBinding.runtime,
+            capturedParams,
+            operationBinding.paramNames,
+          );
+          const input = await preparation;
+          if (input instanceof Response) return input;
+          return await withOperationInput(ctx, operationBinding.spec, input, () => handler(ctx));
+        }
+      : () => handler(ctx);
 
     // ---  ---------------------------------------------------------------
 
-    return await runLocalPipeline();
+    return createGuardStage(ctx, guards, terminal)();
   }
 
   private async processWSS(
@@ -339,14 +392,25 @@ export class Rossa extends RouterManager {
 
   // --- Tester ---------------------------------------------------------------
 
+  private boundFileDetector(server: StaticFileServer): StaticFileServer["isFile"] {
+    const method = server.isFile;
+    const cached = this.fileDetector;
+    if (cached?.server === server && cached.method === method) return cached.bound;
+
+    const bound = method.bind(server);
+    this.fileDetector = { server, method, bound };
+    return bound;
+  }
+
   async test(req: Request, encoding?: ContentEncodingType) {
     // this.compileRoutesList();
 
+    const fileServer = this.fileServer;
     const NC = new ctx(
       new Res(
         { encoding: encoding ?? this.options.Encoding },
-        new Req(req, undefined, this.fileServer.isFile.bind(this.fileServer)),
-        this.fileServer,
+        new Req(req, undefined, this.boundFileDetector(fileServer)),
+        fileServer,
       ),
     );
 
@@ -427,21 +491,6 @@ export class Rossa extends RouterManager {
       port: _port,
       // Extract the server instance natively to allow global IP tracking
       fetch: async (request: Request, server: Bun.Server<any>) => {
-        const _ctx = new ctx(
-          new Res(
-            { encoding: this.options.Encoding },
-            new Req(
-              request,
-              server,
-              this.fileServer.isFile.bind(this.fileServer),
-            ),
-            this.fileServer,
-            server,
-          ),
-        );
-
-        _ctx.clientDirectory = this.clientRoot;
-
         if (!this.lifecycle.acceptsWork()) {
           return new Response("Service Unavailable", { status: 503 });
         }
@@ -452,6 +501,23 @@ export class Rossa extends RouterManager {
         ) {
           return new Response("Service Unavailable", { status: 503 });
         }
+
+        const fileServer = this.fileServer;
+        const _ctx = new ctx(
+          new Res(
+            { encoding: this.options.Encoding },
+            new Req(
+              request,
+              server,
+              this.boundFileDetector(fileServer),
+            ),
+            fileServer,
+            server,
+          ),
+        );
+
+        _ctx.clientDirectory = this.clientRoot;
+
         if (maxConcurrentRequests !== undefined) activeRequests += 1;
         let requestAdmissionReleased = false;
         const releaseRequestAdmission = () => {

@@ -1,5 +1,9 @@
 # Load and microbenchmark evidence
 
+The [v0.2.0 HTTP benchmark report](../../doc/benchmarks.md) describes the packaged
+candidate comparison, the recorded metrics and how to rerun it. The studies
+below retain measurements collected during earlier development and qualification.
+
 This directory contains the benchmark harnesses and the retained R06-01 measurements. Historical T016/T077/T080 source records remain under `.ai/logs/`. T127's clean-checkout outputs were captured in its temporary archive results directory and are summarized in [the T127 report](../../.ai/reports/T127.md); the staged JSON records preserve those outputs with the metadata additions described below.
 
 ## Recorded runtime and checkout context
@@ -63,6 +67,17 @@ The Node-runtime group ran separately under Node `v24.22.3` on the same host. It
 [Raw Node-runtime results](results/2026-12-01/r06-02-node-frameworks.json) contain 6 framework/workload records, 3 samples (18 measured samples total) per record group, with 1,000 warm-ups and zero warm-up/measured errors. This retained run used Node fetch's runtime-default connection behavior; reuse was not explicitly controlled. The current harness sets `Connection: close`; its sensitivity results appear under R06-06 below. These runs meet R06-02's explicitly separate runtime comparison criterion only. They do not claim that the Bun and Node groups are cross-runtime equivalent, nor close the later R06-03 through R06-08 workload, metrics, variability, profiling or threshold requirements.
 
 Reproduce the pinned installs with `bun install --cwd=test/load/bench-deps/bun --ignore-scripts` and `bun install --cwd=test/load/bench-deps/node --ignore-scripts`. Run the Bun group with `BENCH_DEPS_DIR=test/load/bench-deps/bun BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 bun run test/load/bun-framework-benchmark.ts`; run the Node group separately with `BENCH_DEPS_DIR=test/load/bench-deps/node BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/node-framework-benchmark.mjs`.
+
+### Next.js Node group (T452)
+
+The [T452 report](../../.ai/reports/T452.md) added a third, separate group: a Next.js 16.5.0 App Router fixture with pinned React 19.3.1 and React DOM 19.3.1 in `test/load/bench-deps/next/` (its own lockfile, SHA-256 `1dcc05666d28c59cbc73902b60ed4ed9da18d4ddf4e9806e78777fce9d9d7f72`). It runs on Node.js with the same three routes, warm-up, sample and `Connection: close` settings as the Node group, starting a production `next start` server per sample. The fixture must be built first:
+
+```sh
+bun install --cwd=test/load/bench-deps/next --ignore-scripts
+cd test/load/bench-deps/next && NEXT_TELEMETRY_DISABLED=1 ./node_modules/.bin/next build
+```
+
+Run it separately with `BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/next-framework-benchmark.mjs`; it writes `test/load/results/2026-12-03/next-framework.json` and prints a summary. No scored Next.js artifact was produced for T452 because the host load gate failed (`mds_stores` and Time Machine `backupd` active, 1-minute load above 2.0); only the correctness smoke ran. Node-runtime Next.js numbers remain separate from the Bun-runtime table and are not a cross-runtime ranking.
 
 ## R06-03 expanded HTTP workload comparisons
 
@@ -163,7 +178,7 @@ Reproduce with `bun run test/load/sustained-http-benchmark.ts`; it writes JSON t
 
 ## R06-06 explicit connection-close sensitivity profile
 
-To make short-lived HTTP connection behavior reproducible, the HTTP framework, HTTP policy, MCP and sustained HTTP clients now send `Connection: close`. The harness output records this setting. It disables connection reuse for these requests and measures a connection-close sensitivity profile; it is not a production profile. The existing runtime-default artifacts remain at their original paths and retain their prior source manifests.
+To make short-lived HTTP connection behavior reproducible, the HTTP framework, HTTP policy, MCP and sustained HTTP clients now send `Connection: close`. The harness output records this setting. It disables connection reuse for these requests and measures a connection-close sensitivity profile; it is not a production profile. The existing runtime-default artifacts remain at their original paths and retain their prior source manifests. The paired fixed-request harness samples every 64th measured request for socket identity, adding one request/response header only to sampled requests and keeping warm-up and measured samples separate.
 
 The refreshed no-reuse artifacts use the same payloads, concurrency, warm-up, trial and duration settings as their runtime-default counterparts:
 
@@ -259,3 +274,5 @@ Owner status update on 2026-12-02: R06-06 is checked with a yellow caveat. The l
 ## Artifact handling
 
 Historical staged files link to their source in the task reports: T016's `.ai/logs/rossa-1.0-bench-baseline-*.log`, [T077 raw JSON](../../.ai/logs/T077/response-validation.json), and [T080 raw JSON](../../.ai/logs/T080/route-indexing.json). The `.log` benchmark stdout sometimes contains command/ephemeral localhost URL lines before the JSON; staged files contain the recorded JSON payload. T127 clean-checkout source output was captured in the temporary archive results directory during the run; see its linked report for commands, run metadata, and comparisons to the staged copies. Staged clean records add archive revision and lock hash, plus the per-workload metadata noted above. Any hostname value is replaced with `[redacted-hostname]`; originals remain untouched. Measurements and workload configuration values are unchanged.
+
+`test/load/results/` is local evidence and is git-ignored; retained artifacts are committed deliberately when a report depends on them.

@@ -376,7 +376,10 @@ export class req {
   get isEventStream(): boolean {
     if (this.request.method.toUpperCase() !== "GET") return false;
 
-    return (this.request.headers.get("accept") ?? "")
+    const accept = this.request.headers.get("accept");
+    if (!accept || accept === "*/*") return false;
+
+    return accept
       .split(",")
       .some((range) => {
         const [mediaType, ...parameters] = range.trim().split(";");

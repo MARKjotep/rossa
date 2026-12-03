@@ -29,6 +29,9 @@ residual risks; [focused security evidence](doc/security-boundaries.md) links
 selected controls to their repository test evidence. See the [qualified deployment and
 support matrix](doc/production-support.md) before choosing a production deployment.
 
+See the [v0.2.0 HTTP benchmarks](doc/benchmarks.md) for throughput, latency, CPU
+and memory measurements on the packaged candidate.
+
 ## Install
 
 The planned Rossa package release is 0.2.0. Its release qualification is still
@@ -92,7 +95,7 @@ any `basePath`, with parameter colons removed (for example `["/users/id"]`).
 | `dirPath`        | `"./src"`    | Anchor used to resolve a relative `clientPath`.                                                           |
 | `fileExtensions` | `[]`         | Additional extensions to recognize, with or without a leading dot. Built-in extensions remain recognized. |
 | `logError`       | `false`      | Log errors caught by the router pipeline.                                                                 |
-| `Encoding`       | `"br"`       | Response encoding; supports the `ContentEncodingType` values.                                             |
+| `Encoding`       | `"none"`     | Opt-in response encoding (`"br"`, `"gzip"`, `"deflate"`, `"zstd"`) negotiated against `Accept-Encoding`; automatic compression skips bodies under 2 KiB and non-textual types. |
 
 `app.serve(serverOptions, websocketOptions)` starts Bun's server. The first
 argument accepts Bun serve options plus an optional `fn(port, server)` ready

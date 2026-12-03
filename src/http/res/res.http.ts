@@ -50,6 +50,101 @@ const safeHeaders = (input: HeaderObject): HeaderObject => {
 };
 
 /**
+ * Whether the builder has any header entries queued. The identity fast path
+ * may only skip sanitization when there is nothing queued to sanitize.
+ */
+const hasHeaderEntries = (headers?: HeaderObject): boolean => {
+  if (!headers) return false;
+  for (const name in headers) {
+    if (Object.hasOwn(headers, name)) return true;
+  }
+  return false;
+};
+
+/**
+ * Resolves the default `Content-Type` for a generated body, appending the
+ * UTF-8 charset to textual types that do not already declare one.
+ */
+const defaultContentType = (contentType: string): string =>
+  (contentType.startsWith("text/") || contentType === "application/json") &&
+  !contentType.includes("charset=")
+    ? contentType + "; charset=utf-8"
+    : contentType;
+
+/**
+ * Uncompressed UTF-8 bodies smaller than this are sent identity when the
+ * request allows it. This is a fixed internal default, not a public option.
+ */
+const COMPRESSION_THRESHOLD = 2048;
+
+/** Non-`text/`, non-suffixed media types that still compress well as text. */
+const COMPRESSIBLE_TYPES = new Set([
+  "application/json",
+  "application/javascript",
+  "image/svg+xml",
+]);
+
+/**
+ * Whether automatic compression should consider a representation of this
+ * media type. Explicit `res.encode()` is not limited by this filter.
+ */
+const isCompressibleContentType = (contentType: string): boolean => {
+  const mediaType = contentType.split(";", 1)[0]!.trim().toLowerCase();
+  return (
+    mediaType.startsWith("text/") ||
+    mediaType.endsWith("+json") ||
+    mediaType.endsWith("+xml") ||
+    COMPRESSIBLE_TYPES.has(mediaType)
+  );
+};
+
+/**
+ * Finds a header entry by case-insensitive name. The builder preserves the
+ * caller's spelling for the first write, so lookups cannot assume `Vary` or
+ * `Content-Type` use canonical case.
+ */
+const findHeaderEntry = (
+  headers: HeaderObject | undefined,
+  name: string,
+): [string, string] | undefined => {
+  if (!headers) return undefined;
+  const target = name.toLowerCase();
+  let match: [string, string] | undefined;
+  for (const key in headers) {
+    // A later case-variant wins, matching what `new Headers(object)` keeps.
+    if (key.toLowerCase() === target) match = [key, headers[key]!];
+  }
+  return match;
+};
+
+/**
+ * Whether the request permits an identity representation. `identity;q=0` (or
+ * `*;q=0` without a more specific `identity` entry) forbids it, so automatic
+ * compression must still run even below the size threshold.
+ */
+const identityAllowed = (acceptEncoding: string | null): boolean => {
+  if (!acceptEncoding) return true;
+  let identity: number | undefined;
+  let wildcard: number | undefined;
+  for (const part of acceptEncoding.split(",")) {
+    const [name, ...parameters] = part.trim().toLowerCase().split(";");
+    if (!name) continue;
+    let q = 1;
+    for (const parameter of parameters) {
+      const match = parameter
+        .trim()
+        .match(/^q\s*=\s*(0(?:\.\d+)?|1(?:\.0+)?)$/);
+      if (match) q = Number(match[1]);
+    }
+    if (name === "identity") identity = q;
+    else if (name === "*") wildcard = q;
+  }
+  if (identity !== undefined) return identity > 0;
+  if (wildcard !== undefined) return wildcard > 0;
+  return true;
+};
+
+/**
  * Percent-decodes `value` up to three times so double/triple-encoded
  * authorities such as `/%252f%252fhost` cannot slip past the checks.
  */
@@ -303,10 +398,14 @@ export interface FileMeta {
 /** Builds HTTP responses while retaining status, headers, and encoding settings. */
 export class res {
   private _code: number = 200;
-  private _headers: HeaderObject = {};
-  private _cookies: string[] = [];
+  private _headers?: HeaderObject;
+  private _cookies?: string[];
   private _encoding?: ContentEncodingType;
   private _configuredEncoding?: ContentEncodingType;
+  /** Whether `_encoding` came from an explicit `res.encode()` call. */
+  private _encodingExplicit = false;
+  /** Whether the current `Content-Encoding` entry was written by the builder. */
+  private _autoContentEncoding = false;
 
   /**
    * Creates a response builder for the current request.
@@ -323,15 +422,64 @@ export class res {
     private readonly staticServer: StaticFileServer,
     private readonly server?: Bun.Server<undefined>,
   ) {
-    if (options.encoding) this._configuredEncoding = options.encoding;
     if (options.encoding) {
-      this.encode(
-        Compressor.negotiate(
+      this._configuredEncoding = options.encoding;
+      this._setEncoding(
+        Compressor.negotiateCached(
           options.encoding,
           req.headers.get("accept-encoding"),
         ) ?? "none",
+        false,
       );
     }
+  }
+
+  /**
+   * Applies an encoding and records whether the builder or the caller owns the
+   * `Content-Encoding` header, so an identity fallback can remove only the
+   * automatic value.
+   */
+  private _setEncoding(
+    type: ContentEncodingType,
+    explicit: boolean,
+  ): void {
+    this._encoding = type;
+    this._encodingExplicit = explicit;
+    if (type !== "none") {
+      (this._headers ??= {})["Content-Encoding"] = type;
+      this._autoContentEncoding = true;
+    } else {
+      delete this._headers?.["Content-Encoding"];
+      this._autoContentEncoding = false;
+    }
+  }
+
+  /**
+   * Merges `value` into the current `Vary` field case-insensitively, keeping
+   * existing members and leaving a wildcard untouched.
+   */
+  private _mergeVary(value: string): void {
+    const headers = (this._headers ??= {});
+    const entry = findHeaderEntry(headers, "vary");
+    if (!entry) {
+      headers.Vary = value;
+      return;
+    }
+
+    const existing = entry[1];
+    if (existing.trim() === "*") {
+      headers[entry[0]] = existing;
+      return;
+    }
+
+    const values = existing
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!values.some((item) => item.toLowerCase() === value.toLowerCase())) {
+      values.push(value);
+    }
+    headers[entry[0]] = values.join(", ");
   }
 
   /**
@@ -394,12 +542,7 @@ export class res {
    * @returns This response builder for chaining.
    */
   encode(type: ContentEncodingType): this {
-    this._encoding = type;
-    if (type && type !== "none") {
-      this._headers["Content-Encoding"] = type;
-    } else {
-      delete this._headers["Content-Encoding"];
-    }
+    this._setEncoding(type, true);
     return this;
   }
   // ---  ---------------------------------------------------------------
@@ -424,23 +567,19 @@ export class res {
     for (const [name, rawValue] of Object.entries(headers)) {
       if (!isHeaderName(name)) continue;
       const value = sanitizeHeaderValue(rawValue);
-      if (name.toLowerCase() === "vary" && this._headers.Vary) {
-        const existing = this._headers.Vary;
-        if (existing.trim() === "*") continue;
-        const varyValues = existing.split(",").map((item) => item.trim());
-        for (const item of value.split(",").map((entry) => entry.trim())) {
-          if (
-            !varyValues.some(
-              (current) => current.toLowerCase() === item.toLowerCase(),
-            )
-          ) {
-            varyValues.push(item);
-          }
+      const lowerName = name.toLowerCase();
+      if (lowerName === "vary") {
+        for (const item of value.split(",")) {
+          const member = item.trim();
+          if (member) this._mergeVary(member);
         }
-        this._headers.Vary = varyValues.join(", ");
-      } else {
-        this._headers[name] = value;
+        continue;
       }
+      if (lowerName === "content-encoding") {
+        // The caller now owns this field; an identity fallback must not strip it.
+        this._autoContentEncoding = false;
+      }
+      (this._headers ??= {})[name] = value;
     }
     return this;
   }
@@ -464,7 +603,7 @@ export class res {
    */
   setCookie(name: string, value: string, options: CookieOptions = {}): this {
     const resolved: CookieOptions = { path: "/", ...options };
-    this._cookies.push(
+    (this._cookies ??= []).push(
       sanitizeHeaderValue(serializeCookie(name, value, resolved)),
     );
     return this;
@@ -497,31 +636,79 @@ export class res {
    * separately so multiple cookies survive the trip to `Response#headers`.
    */
   private _buildHeaders(): Headers {
-    const headers = new Headers(safeHeaders(this._headers));
-    for (const cookie of this._cookies) {
-      headers.append("Set-Cookie", cookie);
+    const headers = new Headers(this._headers && safeHeaders(this._headers));
+    if (this._cookies) {
+      for (const cookie of this._cookies) {
+        headers.append("Set-Cookie", cookie);
+      }
     }
     return headers;
   }
 
   private _assemble(body: any, contentType: string): Response {
     const raw = Compressor.toUint8(body);
-    const { payload, encoding } = Compressor.handle(raw, this._encoding);
 
-    if (encoding) {
-      this._headers["Content-Encoding"] = encoding;
+    // Representation selection can vary by encoding whenever the app opts in,
+    // including identity responses that skipped compression. Recording it
+    // before the fast-path check also keeps the sanitized assembly in use.
+    const configured = this._configuredEncoding;
+    if (configured && configured !== "none") {
+      this._mergeVary("Accept-Encoding");
     }
 
-    const needsCharset =
-      (contentType.startsWith("text/") || contentType === "application/json") &&
-      !contentType.includes("charset=");
+    // Fast path: a provably identity body with no queued headers or cookies
+    // produces exactly the same fields as the sanitized assembly below, so
+    // the compressor result, sanitizer and `Headers` object can be skipped.
+    // Any queued header (including a guard-set one) or cookie keeps the
+    // sanitized path so its override, sanitization and ordering still apply.
+    const identity = this._encoding === undefined || this._encoding === "none";
+    if (
+      identity &&
+      !this._cookies?.length &&
+      !hasHeaderEntries(this._headers)
+    ) {
+      return markBufferedResponse(
+        new Response(raw as BodyInit, {
+          status: this._code,
+          headers: {
+            "Content-Type": defaultContentType(contentType),
+            "Content-Length": raw.length.toString(),
+          },
+        }),
+      );
+    }
+
+    // Automatic negotiation yields to identity for small or non-textual
+    // bodies when the request allows it. Explicit `res.encode()` always wins.
+    let requested = this._encoding;
+    if (requested && requested !== "none" && !this._encodingExplicit) {
+      const declaredType =
+        findHeaderEntry(this._headers, "content-type")?.[1] ?? contentType;
+      if (
+        raw.length < COMPRESSION_THRESHOLD ||
+        !isCompressibleContentType(declaredType)
+      ) {
+        if (identityAllowed(this.req.headers.get("accept-encoding"))) {
+          requested = undefined;
+        }
+      }
+    }
+
+    const { payload, encoding } = Compressor.handle(raw, requested);
+
+    // The emitted coding follows the payload. A negotiated coding that was not
+    // applied (threshold/type skip or compressor failure) must not survive,
+    // while a caller-supplied `Content-Encoding` is left untouched.
+    if (encoding) {
+      (this._headers ??= {})["Content-Encoding"] = encoding;
+      this._autoContentEncoding = true;
+    } else if (this._autoContentEncoding) {
+      delete this._headers?.["Content-Encoding"];
+    }
 
     const headers = this._buildHeaders();
     if (!headers.has("Content-Type")) {
-      headers.set(
-        "Content-Type",
-        needsCharset ? `${contentType}; charset=utf-8` : contentType,
-      );
+      headers.set("Content-Type", defaultContentType(contentType));
     }
     if (!headers.has("Content-Length")) {
       headers.set("Content-Length", payload.length.toString());
@@ -621,8 +808,11 @@ export class res {
    * `{"success":false,"error":"Invalid redirect target"}` and no `Location`.
    */
   private _invalidRedirect(): Response {
-    for (const name of Object.keys(this._headers)) {
-      if (name.toLowerCase() === "location") delete this._headers[name];
+    const headers = this._headers;
+    if (headers) {
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === "location") delete headers[name];
+      }
     }
     return this.error(400, {
       success: false,

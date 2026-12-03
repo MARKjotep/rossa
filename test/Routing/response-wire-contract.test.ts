@@ -11,6 +11,9 @@ class ResponseWire extends Methods {
         return res.json({ ok: true, value: 7 });
       case "text":
         return res.text("plain response");
+      case "large-text":
+        // Clears the 2 KiB automatic-compression threshold.
+        return res.text("l".repeat(2048));
       case "html":
         return res.html("<main>response</main>");
       case "redirect-local":
@@ -75,5 +78,37 @@ describe("response helper wire contract", () => {
     } finally {
       await server.stop(true);
     }
+  });
+});
+
+describe("default response encoding", () => {
+  it("serves identity responses when Encoding is omitted", async () => {
+    const app = new Rossa();
+    app.register(ResponseWire);
+
+    const response = await app.test(
+      new Request("http://localhost/response-wire/text", {
+        headers: { "Accept-Encoding": "br, gzip" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBeNull();
+    expect(response.headers.get("vary")).toBeNull();
+    expect(await response.text()).toBe("plain response");
+  });
+
+  it("still negotiates an explicitly configured Encoding", async () => {
+    const app = new Rossa({ Encoding: "br" });
+    app.register(ResponseWire);
+
+    const response = await app.test(
+      new Request("http://localhost/response-wire/large-text", {
+        headers: { "Accept-Encoding": "br" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-encoding")).toBe("br");
   });
 });

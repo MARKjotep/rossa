@@ -32,3 +32,7 @@ examples/mcp/data/
 # WebSocket example runtime data
 examples/ws-group-chat/data/
 examples/ws-direct-message/data/
+
+# Local benchmark evidence (generated runs, frozen tree copies, build output).
+# Keep on disk; commit deliberately with `git add -f` if a result must be retained.
+test/load/results/

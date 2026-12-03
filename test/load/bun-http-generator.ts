@@ -6,6 +6,8 @@ export type Workload = {
   expectedStatus?: number;
   expectedBody?: string;
   expectedContentType?: string;
+  requestHeaders?: Record<string, string>;
+  expectedHeaders?: Record<string, string>;
 };
 
 export type RequestRecord = {
@@ -19,6 +21,7 @@ type Input = {
   workload: Workload;
   total: number;
   concurrency: number;
+  connectionPolicy?: "keep-alive" | "close";
 };
 
 function percentile(values: number[], fraction: number): number | null {
@@ -27,21 +30,23 @@ function percentile(values: number[], fraction: number): number | null {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)]!;
 }
 
-async function requestOnce(url: string, workload: Workload): Promise<number> {
+async function requestOnce(url: string, workload: Workload, connectionPolicy: "keep-alive" | "close" = "close"): Promise<number> {
   const started = performance.now();
   const response = await fetch(`${url}${workload.path}`, {
     method: workload.method ?? "GET",
     headers: {
-      connection: "close",
+      connection: connectionPolicy,
       ...(workload.body === undefined ? {} : { "content-type": "application/json" }),
+      ...workload.requestHeaders,
     },
     ...(workload.body === undefined ? {} : { body: workload.body }),
   });
   const body = await response.text();
   const elapsed = performance.now() - started;
   const expectedBody = workload.expectedBody ?? workload.expected;
+  const headerMismatch = Object.entries(workload.expectedHeaders ?? {}).find(([name, value]) => response.headers.get(name) !== value);
   if (response.status !== (workload.expectedStatus ?? 200) || body !== expectedBody ||
-      (workload.expectedContentType !== undefined && response.headers.get("content-type") !== workload.expectedContentType)) {
+      (workload.expectedContentType !== undefined && response.headers.get("content-type") !== workload.expectedContentType) || headerMismatch !== undefined) {
     throw new Error(`Expected ${workload.expectedStatus ?? 200}/${workload.expectedContentType ?? "any content type"}/${expectedBody?.length ?? 0} bytes, got ${response.status}/${response.headers.get("content-type")}/${body.length} bytes`);
   }
   return elapsed;
@@ -60,7 +65,7 @@ async function main(input: Input): Promise<void> {
       if (requestIndex >= input.total) return;
       const started = performance.now();
       try {
-        const latencyMs = await requestOnce(input.url, input.workload);
+        const latencyMs = await requestOnce(input.url, input.workload, input.connectionPolicy ?? "close");
         records.push({ requestIndex, latencyMs });
       } catch (error) {
         records.push({
@@ -119,8 +124,9 @@ export async function runHttpGenerator(
   total: number,
   concurrency: number,
   timeoutMs: number,
+  connectionPolicy?: Input["connectionPolicy"],
 ): Promise<HttpGeneratorResult> {
-  const child = Bun.spawn([process.execPath, Bun.main, "--http-generator-child", JSON.stringify({ url, workload, total, concurrency })], {
+  const child = Bun.spawn([process.execPath, Bun.main, "--http-generator-child", JSON.stringify({ url, workload, total, concurrency, connectionPolicy })], {
     stdout: "pipe",
     stderr: "pipe",
   });

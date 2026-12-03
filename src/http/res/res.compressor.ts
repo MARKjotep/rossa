@@ -7,7 +7,25 @@ export type ContentEncodingType = "gzip" | "deflate" | "br" | "zstd" | "none";
 
 const ENCODINGS: ContentEncodingType[] = ["br", "gzip", "deflate", "zstd"];
 
+/** Stateless UTF-8 encoder, shared across conversions instead of re-allocated. */
+const TEXT_ENCODER = new TextEncoder();
+
+/**
+ * Upper bound on memoized negotiation results. Entries are only shared
+ * between requests that advertise exactly the same acceptable codings, so the
+ * cache stays small; a full cache is cleared rather than evicted piecemeal.
+ */
+const NEGOTIATION_CACHE_LIMIT = 64;
+
+const negotiationCache = new Map<string, ContentEncodingType | null>();
+
 export class Compressor {
+  /**
+   * Selects a coding for the client's `Accept-Encoding` value.
+   *
+   * This is the pure reference implementation: it allocates a map and array
+   * per call. Use {@link negotiateCached} on the request path.
+   */
   static negotiate(
     preferred: ContentEncodingType | undefined,
     acceptEncoding: string | null,
@@ -39,6 +57,26 @@ export class Compressor {
       candidates.find((item) => item.encoding === preferred)?.encoding ??
       candidates[0]?.encoding
     );
+  }
+
+  /**
+   * Memoized {@link negotiate}. The result is behavior-identical to the pure
+   * implementation for every header value; the cache only avoids re-parsing
+   * repeated `Accept-Encoding` strings.
+   */
+  static negotiateCached(
+    preferred: ContentEncodingType | undefined,
+    acceptEncoding: string | null,
+  ): ContentEncodingType | undefined {
+    const key = `${preferred ?? "none"}\u0000${acceptEncoding ?? ""}`;
+    const cached = negotiationCache.get(key);
+    if (cached !== undefined) return cached ?? undefined;
+    const result = Compressor.negotiate(preferred, acceptEncoding) ?? null;
+    if (negotiationCache.size >= NEGOTIATION_CACHE_LIMIT) {
+      negotiationCache.clear();
+    }
+    negotiationCache.set(key, result);
+    return result ?? undefined;
   }
 
   /**
@@ -95,6 +133,6 @@ export class Compressor {
 
     // Convert strings and JSON objects
     const str = typeof body === "string" ? body : JSON.stringify(body);
-    return new TextEncoder().encode(str);
+    return TEXT_ENCODER.encode(str);
   }
 }

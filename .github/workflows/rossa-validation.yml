@@ -36,6 +36,8 @@ jobs:
           test "$(uname -m)" = "${{ matrix.architecture }}"
       - name: Frozen install
         run: bun install --frozen-lockfile
+      - name: Install pinned HTTP benchmark peers
+        run: bun install --cwd=test/load/bench-deps/bun --frozen-lockfile --ignore-scripts
       - name: Verify TypeScript version
         run: bun pm ls typescript | grep -F 'typescript@5.9.3'
       - name: Dependency vulnerability scan

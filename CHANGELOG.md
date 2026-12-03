@@ -42,6 +42,18 @@ for the complete roadmap, migration, and release controls.
 
 ### Changed
 
+- Reduced HTTP request setup and added a packaged v0.2.0 comparison with Bun,
+  Elysia, Hono, and Next.js. See the [benchmark report](doc/benchmarks.md) for
+  workloads, measurements, and reproduction steps.
+- Response compression is now opt-in: the default `Encoding` is `"none"`
+  (identity) instead of `"br"`. Set `Encoding: "br"`, `"gzip"`, `"deflate"`
+  or `"zstd"` to restore negotiated compression. Negotiation priority is
+  unchanged. Automatic compression now skips bodies below a fixed internal
+  2 KiB threshold (raised from 1 KiB) and non-textual representations when the
+  request allows identity, derives the emitted `Content-Encoding` from the
+  actual payload, and merges `Vary: Accept-Encoding` into existing `Vary`
+  values. The threshold is not a public option; explicit `res.encode()`
+  bypasses it.
 - Credentialed CORS no longer reflects arbitrary origins for `origin: "*"`,
   callbacks, or arrays that resolve to a wildcard. Use an explicit origin or
   allowlist when credentials are required.

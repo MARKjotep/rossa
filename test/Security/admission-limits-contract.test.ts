@@ -156,6 +156,15 @@ describe("opt-in server admission limits", () => {
 
   it("caps HTTP work before guards and releases slots after responses and stream cancellation", async () => {
     const app = new Rossa({ Encoding: "none" });
+    const fileServer = app.fileServer;
+    const isFile = fileServer.isFile;
+    let detectorReads = 0;
+    Object.defineProperty(fileServer, "isFile", {
+      get() {
+        detectorReads += 1;
+        return isFile;
+      },
+    });
     let guardCalls = 0;
     app.use(createGuard<void>(async (_request, next) => {
       guardCalls += 1;
@@ -173,6 +182,7 @@ describe("opt-in server admission limits", () => {
     expect(rejected.status).toBe(503);
     expect(HeldController.entered).toBe(1);
     expect(guardCalls).toBe(1);
+    expect(detectorReads).toBe(1);
     HeldController.release.resolve();
     expect((await held).status).toBe(200);
 

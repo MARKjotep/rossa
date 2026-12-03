@@ -1,6 +1,7 @@
-import { Server, SocketAddress, BunFile, ServerWebSocket, WebSocketHandler, SQL } from 'bun';
-import { McpServer, McpRequestContext } from '@modelcontextprotocol/server';
+import { Server, SocketAddress, BunFile, RedisClient, ServerWebSocket, WebSocketHandler, SQL, RedisOptions } from 'bun';
+import { CallToolResult, InputRequiredResult, McpServer, McpRequestContext } from '@modelcontextprotocol/server';
 export { McpRequestContext, McpServer } from '@modelcontextprotocol/server';
+import * as _xyrah_u from '@xyrah/u';
 
 /** Options accepted by {@link req.autoBody}. */
 interface AutoBodyOptions {
@@ -21,11 +22,18 @@ interface AutoBodyResult<T = unknown> {
     /** How the body was interpreted. */
     parsedWith: "json" | "form" | "text" | "empty";
 }
+/** Optional byte cap for direct raw body readers. */
+interface RawBodyOptions {
+    /** Maximum accepted request-body size in bytes. Omit for legacy unbounded behavior. */
+    maxSize?: number;
+}
 declare class req {
     readonly request: Request;
     readonly server?: Server<unknown> | undefined;
     private readonly fileDetector;
     params: Record<string, string>;
+    /** Stable route identity captured before global guards run. */
+    readonly routePath: string;
     private _url?;
     private _query?;
     private _cookies?;
@@ -35,19 +43,25 @@ declare class req {
     private _autoBody?;
     constructor(request: Request, server?: Server<unknown> | undefined, fileDetector?: (path: string) => boolean);
     /**
-     * Caches the raw text.
+     * Caches the raw text. Pass `{ maxSize }` to cap the bytes read; omitting it
+     * preserves the legacy unbounded read. A cached string is checked by UTF-8
+     * byte size without rereading its already-consumed stream.
      * By resolving text first, we prevent Bun's "body stream already locked" error
      * if you attempt to read .text() and .json() in the same request lifecycle.
      */
-    text(): Promise<string>;
+    text(options?: RawBodyOptions): Promise<string>;
     /**
-     * Parses JSON from the cached text to prevent stream locks.
+     * Parses JSON from the cached text to prevent stream locks. An optional
+     * `{ maxSize }` is enforced while reading or against cached text.
      */
-    json<T extends Record<string, any>>(): Promise<T>;
+    json<T = unknown>(options?: RawBodyOptions): Promise<T>;
     /**
      * Parses FormData. Cannot be mixed with .text() or .json() for multipart binary uploads.
+     * An optional `{ maxSize }` caps bytes while this helper owns the stream.
+     * Existing FormData is reused because its original wire byte size cannot be
+     * recovered after parsing.
      */
-    form(): Promise<FormData>;
+    form(options?: RawBodyOptions): Promise<FormData>;
     /**
      * Reads the request body using its `Content-Type`.
      *
@@ -101,7 +115,7 @@ type HeaderObject$1 = Record<string, string>;
 
 declare class HeadBase {
     protected data: HeaderObject$1;
-    constructor(initialData?: HeaderObject$1);
+    constructor(initialData?: HeaderObject$1 | undefined);
     protected _add(key: string, value: string): this;
     add(key: string, value: string): this;
 }
@@ -296,11 +310,6 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
     isReadOnly: boolean;
     isFound: boolean;
     length: number;
-    /**
-     * Rotation hook supplied by the session service.
-     * @internal
-     */
-    private _rotator?;
     constructor(sid?: string, initialData?: Partial<TData>, readOnly?: boolean, isNew?: boolean, isFound?: boolean);
     /**
      * Generates the dynamic Proxy trapped instance.
@@ -309,21 +318,11 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
      */
     get session(): SessionInstance<TData>;
     /**
-     * Registers the service callback used by {@link ServerSide.rotate}.
-     * @internal
-     */
-    setRotator(rotator: () => Promise<void>): void;
-    /**
-     * Replaces this session's identifier in place.
-     * @internal
-     */
-    renewSid(sid: string): void;
-    /**
      * Rotates the session identifier (session-fixation defence).
      *
-     * The previous row is deleted and this session receives a freshly signed
-     * `sid`; the guard persists the new row and sends its cookie after the
-     * handler returns. Call it after a successful login:
+     * A fresh `sid` is staged. After the handler returns successfully, the guard
+     * atomically removes the old row, stores the final data, and sends the cookie.
+     * Call it after a successful login:
      *
      * ```ts
      * await ctx.session!.rotate();
@@ -331,7 +330,7 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
      * ```
      *
      * A readonly mount ignores rotation. Throws when the session was created
-     * without a session service (for example a hand-built `new ServerSide()`).
+     * without a writable session guard (for example a hand-built `new ServerSide()`).
      */
     rotate(): Promise<void>;
     /**
@@ -343,10 +342,9 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
      * await ctx.session!.reset({ userId: user.id, username: user.name });
      * ```
      *
-     * The previous row is deleted and a fresh `sid` is issued, so the old cookie
-     * is no longer usable. The guard persists the new row and sends its cookie
-     * after the handler returns. Pass an empty object to end with no data (the
-     * guard then deletes the new row and expires the cookie).
+     * A fresh `sid` is staged and all prior data is replaced. The guard commits
+     * that rotation after a successful response. Pass an empty object to end with
+     * no data; the guard revokes the original row and expires the cookie.
      *
      * A readonly mount ignores the reset.
      *
@@ -366,7 +364,7 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
     clear(): Promise<void>;
 }
 
-declare class ctx<Args extends Record<string, string> = Record<string, string>, SessionType = ServerSide, BodyType = unknown> {
+declare class ctx<Args extends Record<string, string> = Record<string, string>, SessionType = ServerSide, BodyType = unknown, QueryType = Record<string, string | string[] | undefined>, FormType = Record<string, any>, JwtDataType = Record<string, any>, DataType = Record<string, any>> {
     readonly res: res;
     params: Args;
     /**
@@ -374,12 +372,16 @@ declare class ctx<Args extends Record<string, string> = Record<string, string>, 
      */
     headr: Heder;
     url: URL;
-    data: Record<string, any>;
-    jwtData: Record<string, any>;
+    /** Application-owned request-local data. Its type is supplied explicitly. */
+    data: DataType;
+    /** Claims populated by JWT guards. Its type is supplied explicitly. */
+    jwtData: JwtDataType;
     session?: SessionType;
     body?: BodyType;
-    query: Record<string, string | string[] | undefined>;
-    form: Record<string, any>;
+    /** Query data after any validation/coercion guard has run. */
+    query: QueryType;
+    /** Form data after any validation/coercion guard has run. */
+    form: FormType;
     readonly req: req;
     method: string;
     methods: string[];
@@ -404,6 +406,12 @@ type ErrorConfig = {
     headers?: Record<string, string> | undefined;
     error?: (ctx: ctx) => Response;
     maxSize?: number | undefined;
+    /** Maximum container nesting depth accepted by `json()`. */
+    maxDepth?: number | undefined;
+    /** Maximum number of root and nested JSON values accepted by `json()`. */
+    maxNodes?: number | undefined;
+    /** Include code/path/message details for schema validation failures. */
+    includeIssues?: boolean | undefined;
 };
 /**
  * Builds a JSON error response (`{ success: false, error, details? }`).
@@ -539,10 +547,14 @@ declare class res {
     private readonly staticServer;
     private readonly server?;
     private _code;
-    private _headers;
-    private _cookies;
+    private _headers?;
+    private _cookies?;
     private _encoding?;
     private _configuredEncoding?;
+    /** Whether `_encoding` came from an explicit `res.encode()` call. */
+    private _encodingExplicit;
+    /** Whether the current `Content-Encoding` entry was written by the builder. */
+    private _autoContentEncoding;
     /**
      * Creates a response builder for the current request.
      *
@@ -553,6 +565,17 @@ declare class res {
      * Bun's request timeout for the long-lived connection.
      */
     constructor(options: RespoOptions | undefined, req: req, staticServer: StaticFileServer, server?: Bun.Server<undefined> | undefined);
+    /**
+     * Applies an encoding and records whether the builder or the caller owns the
+     * `Content-Encoding` header, so an identity fallback can remove only the
+     * automatic value.
+     */
+    private _setEncoding;
+    /**
+     * Merges `value` into the current `Vary` field case-insensitively, keeping
+     * existing members and leaving a wildcard untouched.
+     */
+    private _mergeVary;
     /**
      * The encoding configured for this response (before per-request negotiation).
      */
@@ -955,6 +978,165 @@ declare class Methods {
     event?({ req, res }: ctx): Promise<Response> | Response;
 }
 
+/** A detached snapshot of a live session row. */
+interface SessionStoreRecord<TData extends Record<string, any>> {
+    readonly version: string;
+    readonly data: Partial<TData>;
+    readonly expiresAtMs: number;
+}
+/** Opaque version fence for one observed row generation. */
+interface SessionStoreRef {
+    readonly sid: string;
+    readonly version: string;
+}
+/** Data and lifetime for a newly allocated SID. */
+interface SessionStoreWrite<TData extends Record<string, any>> {
+    readonly sid: string;
+    readonly data: Partial<TData>;
+    readonly ttlMs: number;
+}
+/** One atomic operation against the session namespace. */
+type SessionStoreMutation<TData extends Record<string, any>> = {
+    readonly kind: "create";
+    readonly next: SessionStoreWrite<TData>;
+} | {
+    readonly kind: "update";
+    readonly expected: SessionStoreRef;
+    readonly data: Partial<TData>;
+    readonly ttlMs: number;
+} | {
+    readonly kind: "rotate";
+    readonly expected: SessionStoreRef;
+    readonly next: SessionStoreWrite<TData>;
+} | {
+    readonly kind: "revoke";
+    readonly expected: SessionStoreRef;
+};
+/** Atomic, versioned storage required by SessionAuthInterface. */
+interface SessionStore<TData extends Record<string, any>> {
+    load(sid: string): Promise<SessionStoreRecord<TData> | undefined>;
+    commit(command: SessionStoreMutation<TData>): Promise<"applied" | "conflict">;
+}
+
+/** Create an atomic fixed-window store over an already connected Bun RedisClient. */
+declare function createRedisRateLimitStore(client: RedisClient, namespace?: string): AtomicRateLimitStore;
+/** Create an atomic versioned session store over a connected Bun RedisClient. */
+declare function createRedisSessionStore<TData extends Record<string, any>>(client: RedisClient, namespace?: string): SessionStore<TData>;
+/** Create a tenant/room presence lease store over a connected Bun RedisClient. */
+declare function createRedisPresenceStore(client: RedisClient, namespace?: string): PresenceStore;
+interface RedisBroadcastTransportOptions extends Partial<BroadcastTransportLimits> {
+    readonly maxIdBytes?: number;
+    readonly maxSubscriptions?: number;
+}
+/**
+ * Create a best-effort Redis Pub/Sub transport. The subscriber must be a
+ * separate connected Bun RedisClient from the publisher because subscribe()
+ * places its client in subscriber mode. Both clients remain caller-owned.
+ */
+declare function createRedisBroadcastTransport(publisher: RedisClient, subscriber: RedisClient, options?: RedisBroadcastTransportOptions): BroadcastTransport;
+
+/** A JSON value that can be safely represented by the adapter wire format. */
+type AdapterJSONValue = null | boolean | number | string | readonly AdapterJSONValue[] | {
+    readonly [key: string]: AdapterJSONValue;
+};
+type AdapterCapability = "rate-limit" | "session" | "presence" | "broadcast";
+/** Signals that an explicitly configured backend could not perform an operation. */
+declare class AdapterBackendUnavailableError extends Error {
+    readonly capability: AdapterCapability;
+    constructor(capability: AdapterCapability, options?: ErrorOptions);
+}
+/** One atomic fixed-window rate decision returned by the configured store. */
+interface RateLimitDecision {
+    readonly allowed: boolean;
+    readonly remaining: number;
+    /** Absolute reset time in Unix milliseconds, according to backend time. */
+    readonly resetAtMs: number;
+}
+/** Atomic per-key rate counter. TTL must be established by the same consume operation. */
+interface AtomicRateLimitStore {
+    consume(key: string, limit: number, windowMs: number): Promise<RateLimitDecision>;
+}
+/** The complete membership identity; instanceId identifies one process lifetime. */
+interface PresenceMembership {
+    readonly tenantId: string;
+    readonly roomId: string;
+    readonly memberId: string;
+    readonly instanceId: string;
+}
+interface PresenceLeaseInput extends PresenceMembership {
+    /** Requested lease duration. The backend applies expiration atomically. */
+    readonly leaseTtlMs: number;
+}
+interface PresenceLease extends PresenceMembership {
+    /** Expiration timestamp in Unix milliseconds, according to backend time. */
+    readonly expiresAtMs: number;
+}
+/** Expiring tenant/room presence indexed by member and process-instance lease. */
+interface PresenceStore {
+    /** Maximum declared delay after expiry before a stale lease can be reaped. */
+    readonly reaperToleranceMs: number;
+    renewLease(input: PresenceLeaseInput): Promise<PresenceLease>;
+    /** Removes only this exact instance's membership. */
+    removeInstanceMembership(membership: PresenceMembership): Promise<void>;
+    /** Returns the currently live memberships for this tenant and room. */
+    listRoomMembers(tenantId: string, roomId: string): Promise<readonly PresenceLease[]>;
+}
+interface BroadcastEnvelope<TPayload extends AdapterJSONValue = AdapterJSONValue> {
+    readonly version: 1;
+    readonly messageId: string;
+    readonly sourceInstanceId: string;
+    readonly tenantId: string;
+    readonly payload: TPayload;
+}
+interface BroadcastTransportLimits {
+    /** Maximum UTF-8 encoded size of an entire serialized envelope. */
+    readonly maxEnvelopeBytes: number;
+    /** Duplicate IDs are remembered only within this bounded time window. */
+    readonly duplicateWindowMs: number;
+    /** Maximum message IDs retained for duplicate suppression. */
+    readonly maxRememberedMessageIds: number;
+}
+/** Best-effort live tenant-scoped fan-out; it does not provide durable replay or total order. */
+interface BroadcastTransport {
+    readonly limits: BroadcastTransportLimits;
+    publish(envelope: BroadcastEnvelope): Promise<void>;
+    subscribe(tenantId: string, onEnvelope: (envelope: BroadcastEnvelope) => void | Promise<void>): Promise<() => void | Promise<void>>;
+}
+declare const BROADCAST_ENVELOPE_VERSION: 1;
+declare const DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES = 65536;
+declare const DEFAULT_BROADCAST_MAX_ID_BYTES = 256;
+declare class InvalidBroadcastEnvelopeError extends TypeError {
+    constructor(message: string);
+}
+interface BroadcastEnvelopeValidationOptions {
+    readonly maxEnvelopeBytes?: number;
+    readonly maxIdBytes?: number;
+}
+/** Strictly validate one version-1 envelope and its serialized byte bound. */
+declare function validateBroadcastEnvelope<TPayload extends AdapterJSONValue = AdapterJSONValue>(input: unknown, options?: BroadcastEnvelopeValidationOptions): BroadcastEnvelope<TPayload>;
+
+interface WssSharedStateOptions {
+    presenceStore: PresenceStore;
+    broadcastTransport: BroadcastTransport;
+    instanceId?: string;
+    leaseTtlMs?: number;
+    renewIntervalMs?: number;
+    /** Receives sanitized failures from shared presence and broadcast operations. */
+    onError?: (error: SharedWssBackendError) => void;
+}
+type SharedWssOperation = "subscribe" | "unsubscribe" | "members" | "broadcast" | "presence" | "renew";
+/** Sanitized failure from a configured shared WSS capability. */
+declare class SharedWssBackendError extends Error {
+    readonly operation: SharedWssOperation;
+    constructor(operation: SharedWssOperation);
+}
+interface SharedTopicMember extends PresenceLease {
+    id: string;
+}
+interface SharedBroadcastResult {
+    transport: "accepted";
+    local: TopicPublishResult[];
+}
 type TopicPublishStatus = "sent" | "backpressured" | "dropped" | "oversize";
 /**
  * Outcome of publishing one payload to one topic.
@@ -989,6 +1171,8 @@ interface TopicMember {
     nickname: string;
     /** Identity id from the guard (`contextData.user`/`chatUser`/`principal`). */
     userId?: string;
+    /** Process-lifetime ID included for shared topic membership only. */
+    instanceId?: string;
 }
 /** Topic presence event names emitted when `WssConfig.presence` is enabled. */
 type TopicPresenceEvent = "join" | "leave";
@@ -1005,6 +1189,11 @@ interface TopicPresenceFrame {
     member: TopicMember;
     members: TopicMember[];
 }
+/** Thrown before adding state for a new topic when the manager topic cap is full. */
+declare class TopicStateCapacityError extends Error {
+    readonly topic: string;
+    constructor(topic: string);
+}
 declare class subManager {
     private ws;
     id: string;
@@ -1012,6 +1201,7 @@ declare class subManager {
     subscribe(topic: string): void;
     unsubscribe(topic: string): void;
     cleanup(): void;
+    cleanupShared(): Promise<void>;
     unregister(): void;
     setAdmin(topic: string): void;
     isAdmin(topic: string): boolean;
@@ -1019,6 +1209,11 @@ declare class subManager {
     setTopicConfig(topic: string, config?: WssConfig): void;
     /** Typed member list for a topic; see {@link WssManager.members}. */
     members(topic: string): TopicMember[];
+    setSharedTopicConfig(tenantId: string, topic: string, config?: WssConfig): void;
+    subscribeShared(tenantId: string, topic: string): Promise<void>;
+    unsubscribeShared(tenantId: string, topic: string): Promise<void>;
+    membersShared(tenantId: string, topic: string): Promise<SharedTopicMember[]>;
+    broadcastShared(tenantId: string, topics: string[], frame: unknown, options?: TopicBroadcastOptions): Promise<SharedBroadcastResult>;
     /**
      * Publishes to unique topics and returns Bun's outcome for each topic.
      *
@@ -1039,7 +1234,43 @@ declare class WssManager {
     private roomAdmins;
     /** Last queued history write per topic; replay awaits it before reading. */
     private historySaves;
+    /** Number of running or queued history writes per topic. */
+    private pendingHistorySaves;
+    private maxTopics;
+    private maxPendingHistorySaves;
+    private shared?;
+    private sharedSubs;
+    private pendingTenantSubscriptions;
+    private sharedSockets;
+    private sharedLeases;
+    private pendingSharedSubscriptions;
+    private sharedTopicMetadata;
+    private leaseOperations;
+    private renewalRunning;
+    private renewalTimer?;
+    configureSharedState(options?: WssSharedStateOptions): void;
+    setSharedTopicConfig(tenantId: string, topic: string, config?: WssConfig): void;
+    private acquireTenant;
+    private releaseTenant;
+    private sharedError;
+    private withLeaseOperation;
+    private receiveSharedEnvelope;
+    private sharedTopicIsConfigured;
+    private emitSharedPresence;
+    subscribeShared(id: string, tenantId: string, topic: string): Promise<void>;
+    private subscribeSharedOnce;
+    private setTopicConfigIfAbsent;
+    unsubscribeShared(id: string, tenantId: string, topic: string): Promise<void>;
+    membersShared(tenantId: string, topic: string): Promise<SharedTopicMember[]>;
+    broadcastShared(ws: ServerWebSocket<any>, tenantId: string, topics: string[], frame: unknown, options?: TopicBroadcastOptions): Promise<SharedBroadcastResult>;
+    private renewSharedLeases;
     private defaultTopicConfig;
+    /** Replaces process-wide limits; omitted values restore unlimited behavior. */
+    configureResourceLimits(limits: WssResourceLimits): void;
+    private hasTopicState;
+    private assertTopicCapacity;
+    /** Returns the first new candidate topic that cannot fit within the topic-state cap. */
+    findTopicStateCapacity(topics: Iterable<string>): string | null;
     /** 1. Lifecycle: Register/Unregister Connections */
     register(ws: ServerWebSocket<any>, nickname?: string): string;
     /**
@@ -1110,11 +1341,14 @@ declare class WssManager {
      * persistence in `broadcast()` order.
      */
     broadcastToTopics(ws: ServerWebSocket<any>, topics: string[], data: unknown, options?: TopicBroadcastOptions): TopicPublishResult[];
-    /** Ensures all topics for a client are cleaned up on disconnect */
+    /** Synchronous process-local cleanup retained for existing callers. */
     cleanup(id: string): void;
+    /** Awaits shared lease removal before completing disconnect cleanup. */
+    cleanupShared(id: string): Promise<void>;
 }
-
+/** The process-wide manager used by the default WSS lifecycle. */
 declare const WSSMAN: WssManager;
+
 /** Default number of stored frames replayed when a topic does not set `limit`. */
 declare const DEFAULT_TOPIC_HISTORY_LIMIT = 50;
 /**
@@ -1207,6 +1441,13 @@ interface WssConfig {
      * Defaults to undefined: no persistence and no replay.
      */
     history?: WssHistoryConfig;
+}
+/** Process-wide limits for state retained by the singleton WSS manager. */
+interface WssResourceLimits {
+    /** Maximum distinct topics represented by config, membership, or admin state. */
+    maxTopics?: number;
+    /** Maximum queued or running history saves per topic; overflow skips persistence. */
+    maxPendingHistorySaves?: number;
 }
 /** Fixed-window incoming message limit applied independently to each socket. */
 interface WssMessageRateLimit {
@@ -1324,13 +1565,291 @@ declare class Websocket<TData extends Record<string, any> = Record<string, any>,
  * @param basePath - /url/:hello
  * @returns
  */
-declare function route(basePath?: string): <TTarget extends abstract new (...args: any[]) => Methods>(target: TTarget, context: ClassDecoratorContext<any>) => void | TTarget;
+declare function route(basePath?: string): <TTarget extends abstract new (...args: any[]) => Methods>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
 /**
  * Router entry
  * @param basePath - /url/:hello
  * @returns
  */
-declare function wss(basePath?: string): <TTarget extends abstract new (...args: any[]) => Websocket<Record<string, any>, Record<string, any>>>(target: TTarget, context: ClassDecoratorContext<any>) => void | TTarget;
+declare function wss(basePath?: string): <TTarget extends abstract new (...args: any[]) => Websocket<Record<string, any>, Record<string, any>>>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
+
+/**
+ * TypeScript types for the
+ * {@link https://standardschema.dev/ | Standard Schema} and
+ * Standard JSON Schema interfaces.
+ *
+ * They mirror the vendor-neutral contracts consumed by the MCP SDK. Keeping
+ * local copies avoids a runtime dependency on the SDK from the schema library.
+ */
+/** A single property key or named path segment in an issue path. */
+type StandardPathSegment = PropertyKey | {
+    readonly key: PropertyKey;
+};
+/** One validation problem in the Standard Schema shape. */
+interface StandardIssue {
+    /** Human-readable explanation of the failure. */
+    readonly message: string;
+    /** Location of the failing value inside nested data. */
+    readonly path?: ReadonlyArray<StandardPathSegment> | undefined;
+}
+/** Successful validation result. */
+interface StandardSuccessResult<Output> {
+    /** Parsed and normalized output value. */
+    readonly value: Output;
+    readonly issues?: undefined;
+}
+/** Failed validation result. */
+interface StandardFailureResult {
+    /** Every problem found while validating the input. */
+    readonly issues: ReadonlyArray<StandardIssue>;
+}
+/** Discriminated union returned by `~standard.validate`. */
+type StandardValidateResult<Output> = StandardSuccessResult<Output> | StandardFailureResult;
+/** Options passed to `~standard.validate`. */
+interface StandardValidateOptions {
+    /** Extra options for the producing library; unused by Rossa schemas. */
+    readonly libraryOptions?: Record<string, unknown> | undefined;
+}
+/** JSON Schema dialect requested by a consumer. */
+type StandardJSONSchemaTarget = "draft-2020-12" | "draft-07" | "openapi-3.0" | (object & string);
+/** Options passed to the `~standard.jsonSchema` converters. */
+interface StandardJSONSchemaOptions {
+    /** Target dialect. Rossa emits the same subset for every target. */
+    readonly target?: StandardJSONSchemaTarget | undefined;
+    /** Extra options for the producing library; unused by Rossa schemas. */
+    readonly libraryOptions?: Record<string, unknown> | undefined;
+}
+/** Converters that advertise a schema's wire shape as JSON Schema. */
+interface StandardJSONSchemaConverter {
+    /** JSON Schema describing accepted input values. */
+    readonly input: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
+    /** JSON Schema describing produced output values. */
+    readonly output: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
+}
+/** Phantom input/output type pair exposed through `~standard.types`. */
+interface StandardTypes<Input = unknown, Output = Input> {
+    readonly input: Input;
+    readonly output: Output;
+}
+/** Properties attached to every schema under the `~standard` key. */
+interface StandardSchemaProps<Input = unknown, Output = Input> {
+    readonly version: 1;
+    readonly vendor: string;
+    readonly types?: StandardTypes<Input, Output> | undefined;
+    readonly validate: (value: unknown, options?: StandardValidateOptions | undefined) => StandardValidateResult<Output>;
+    readonly jsonSchema: StandardJSONSchemaConverter;
+}
+/** Any value implementing the Standard Schema contract. */
+interface StandardSchema<Input = unknown, Output = Input> {
+    readonly "~standard": StandardSchemaProps<Input, Output>;
+}
+
+/** JSON-compatible schema data included in the public operation snapshot. */
+type OperationJSONSchema = Readonly<Record<string, unknown>>;
+/**
+ * A runtime validator paired with its public wire schema. Supply `wireSchema`
+ * when the validator's JSON Schema projection does not describe accepted
+ * input (for example, when parsing inserts defaults or strips unknown keys).
+ */
+interface OperationValidator<Output = unknown> {
+    readonly "~standard": {
+        readonly version: 1;
+        readonly vendor: string;
+        readonly validate: (value: unknown) => StandardValidateResult<Output> | Promise<StandardValidateResult<Output>>;
+        readonly jsonSchema?: StandardJSONSchemaConverter;
+        readonly types?: {
+            readonly input?: unknown;
+            readonly output: Output;
+        };
+    };
+}
+interface OperationSchema<S = StandardSchema | OperationValidator> {
+    readonly schema: S;
+    readonly wireSchema?: OperationJSONSchema;
+    readonly outputSchema?: OperationJSONSchema;
+}
+interface OperationQuery extends OperationSchema {
+    readonly fields: Readonly<Record<string, "scalar" | "repeat">>;
+}
+type OperationBodyMedia = (OperationSchema & {
+    readonly codec: "json" | "text";
+}) | {
+    readonly codec: "bytes" | "stream";
+};
+interface OperationBody {
+    readonly required?: boolean;
+    readonly maxBytes?: number;
+    readonly content: Readonly<Record<string, OperationBodyMedia>>;
+}
+interface OperationResponse {
+    readonly description: string;
+    readonly content?: Readonly<Record<string, OperationSchema>>;
+}
+/** An OpenAPI security requirement object keyed by declared scheme name. */
+type OperationSecurityRequirement = Readonly<Record<string, readonly string[]>>;
+interface OperationSpec {
+    /** Explicit, case-sensitive identifier suitable as a TypeScript name. */
+    readonly operationId: string;
+    readonly params?: OperationSchema;
+    readonly query?: OperationQuery;
+    readonly headers?: OperationSchema;
+    readonly body?: OperationBody;
+    /** Concrete status codes only; `default` and ranges are intentionally out. */
+    readonly responses: Readonly<Record<string, OperationResponse>>;
+    /** Required declaration. An empty array explicitly marks a public operation. */
+    readonly security: readonly OperationSecurityRequirement[];
+    readonly tags?: readonly string[];
+    readonly summary?: string;
+    readonly description?: string;
+    readonly deprecated?: boolean;
+    readonly examples?: Readonly<Record<string, unknown>>;
+    readonly components?: Readonly<Record<string, OperationJSONSchema>>;
+}
+interface OperationSchemaSnapshot {
+    readonly wire: OperationJSONSchema;
+    readonly output?: OperationJSONSchema;
+}
+/** HTTP methods supported by operation declarations. */
+type HttpOperationMethod = "GET" | "POST" | "PUT" | "HEAD" | "DELETE" | "PATCH" | "OPTIONS";
+interface HttpOperationDescriptor {
+    readonly operationId: string;
+    readonly method: HttpOperationMethod;
+    readonly path: string;
+    readonly params?: OperationSchemaSnapshot & {
+        readonly fields?: Readonly<Record<string, {
+            readonly required: true;
+        }>>;
+    };
+    readonly query?: OperationSchemaSnapshot & {
+        readonly fields?: Readonly<Record<string, "scalar" | "repeat">>;
+    };
+    readonly headers?: OperationSchemaSnapshot & {
+        readonly fields?: Readonly<Record<string, {
+            readonly required: boolean;
+        }>>;
+    };
+    readonly body?: {
+        readonly content: Readonly<Record<string, {
+            readonly codec: string;
+            readonly schema?: OperationSchemaSnapshot;
+        }>>;
+        readonly required: boolean;
+        readonly maxBytes: number;
+    };
+    readonly responses: Readonly<Record<string, {
+        readonly description: string;
+        readonly content?: Readonly<Record<string, OperationJSONSchema>>;
+    }>>;
+    readonly security: readonly OperationSecurityRequirement[];
+    readonly tags?: readonly string[];
+    readonly summary?: string;
+    readonly description?: string;
+    readonly deprecated?: boolean;
+    readonly examples?: Readonly<Record<string, unknown>>;
+    readonly components?: Readonly<Record<string, OperationJSONSchema>>;
+}
+/**
+ * Declares an HTTP operation on the method that handles the request.
+ * Existing routes remain undocumented unless explicitly annotated.
+ */
+declare function operation(spec: OperationSpec): <T extends (...args: any[]) => any>(target: T, context: ClassMethodDecoratorContext) => T | void;
+/** Resolve the validated output type described by an operation schema. */
+type SuccessfulOutput<R> = R extends {
+    readonly value: infer Output;
+} ? Output : never;
+type OperationOutput<S> = S extends {
+    readonly "~standard": {
+        readonly validate: (...args: any[]) => infer Result;
+    };
+} ? [SuccessfulOutput<Awaited<Result>>] extends [never] ? unknown : SuccessfulOutput<Awaited<Result>> : unknown;
+type SchemaOutput<C> = C extends {
+    readonly schema: infer S;
+} ? OperationOutput<S> : unknown;
+type BodyOutput<M, K extends PropertyKey> = K extends keyof M ? M[K] extends {
+    readonly codec: "bytes";
+} ? Uint8Array : M[K] extends {
+    readonly codec: "stream";
+} ? ReadableStream<Uint8Array> : SchemaOutput<M[K]> : never;
+type BodyEnvelopes<B> = B extends {
+    readonly content: infer M extends Record<string, unknown>;
+} ? {
+    readonly [K in keyof M]: Readonly<{
+        contentType: K;
+        value: BodyOutput<M, K>;
+    }>;
+}[keyof M] : never;
+type MayBeAbsent<S> = S extends {
+    readonly required?: infer R;
+} ? false extends R ? true : boolean extends R ? true : false : false;
+type InputField<S, K extends PropertyKey, V> = K extends keyof S ? {} extends Pick<S, K> ? {
+    readonly [P in K]?: V;
+} : {
+    readonly [P in K]: V;
+} : {};
+/** Input values available only while the matching annotated handler runs. */
+type OperationInput<S extends OperationSpec> = Readonly<(S extends {
+    readonly params?: infer P;
+} ? InputField<S, "params", SchemaOutput<NonNullable<P>>> : {}) & (S extends {
+    readonly query?: infer Q;
+} ? InputField<S, "query", SchemaOutput<NonNullable<Q>>> : {}) & (S extends {
+    readonly headers?: infer H;
+} ? InputField<S, "headers", SchemaOutput<NonNullable<H>>> : {}) & (S extends {
+    readonly body?: infer B;
+} ? InputField<S, "body", BodyEnvelopes<NonNullable<B>> | (MayBeAbsent<NonNullable<B>> extends true ? undefined : never)> : {})>;
+/** Retrieves an operation's decoded input during its own handler invocation. */
+declare function operationInput<const S extends OperationSpec>(context: object, spec: S): OperationInput<S>;
+type RuntimeSchema = {
+    readonly wire: OperationJSONSchema;
+    readonly validate: (value: unknown) => StandardValidateResult<unknown> | Promise<StandardValidateResult<unknown>>;
+};
+type RuntimeBodyMedia = {
+    readonly codec: "json" | "text" | "bytes" | "stream";
+    readonly wire?: OperationJSONSchema;
+    readonly validate?: RuntimeSchema["validate"];
+};
+interface OperationRuntimeConfig {
+    readonly operationId: string;
+    readonly params?: RuntimeSchema;
+    readonly query?: RuntimeSchema & {
+        readonly fields: Readonly<Record<string, "scalar" | "repeat">>;
+    };
+    readonly headers?: RuntimeSchema;
+    readonly body?: {
+        readonly required: boolean;
+        readonly maxBytes: number;
+        readonly content: Readonly<Record<string, RuntimeBodyMedia>>;
+    };
+}
+/** Runtime-only declaration binding. This is never returned by RouterManager. */
+interface OperationBinding {
+    readonly spec: OperationSpec;
+    readonly runtime: OperationRuntimeConfig;
+    readonly paramNames: readonly string[];
+}
+
+interface HttpRouteFact {
+    readonly path: string;
+    readonly methods: readonly string[];
+}
+interface OpenAPIRouterSnapshot {
+    readonly operations: readonly HttpOperationDescriptor[];
+    readonly routes: readonly HttpRouteFact[];
+}
+interface OpenAPIDocumentOptions {
+    readonly title: string;
+    readonly version: string;
+    readonly description?: string;
+    readonly servers?: readonly {
+        readonly url: string;
+        readonly description?: string;
+    }[];
+    readonly securitySchemes?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+}
+type JsonObject = Record<string, unknown>;
+/** Generate a deterministic OpenAPI 3.1 document and reject invalid routing or schema references. */
+declare function generateOpenAPIDocument(snapshot: OpenAPIRouterSnapshot, options: OpenAPIDocumentOptions): JsonObject;
+/** Return an explicit HTML shell for caller-hosted OpenAPI UI assets. */
+declare function openAPIDocsHTML(specUrl: string, uiAssetUrl: string): Response;
 
 type GuardFactoryHandler<TOptions = void, ExtraCfg = Record<string, any>> = (ctx: ctx, next: () => Promise<Response> | Response, options: TOptions, Config: ErrorConfig & ExtraCfg) => Promise<Response>;
 type GuardConfig = ErrorConfig & {
@@ -1359,6 +1878,28 @@ type GuardReturnType = {
  * @returns A guard factory accepting `(options?, overrideConfig?)`.
  */
 declare function createGuard<TOptions = void, ExtraCfg = Record<string, unknown>>(handler: GuardFactoryHandler<TOptions, ExtraCfg>, defaultConfig?: GuardConfig): (options?: TOptions, overrideConfig?: BaseConfig) => GuardReturnType;
+
+interface McpToolOutcomeEvent {
+    readonly type: "mcp.tool.outcome";
+    readonly correlationId: string;
+    readonly routeId: string;
+    readonly toolName: string;
+    readonly durationMs: number;
+    readonly outcome: "success" | "tool_error" | "error" | "cancelled" | "input_required";
+}
+type ObservabilityEvent = McpToolOutcomeEvent;
+type ObservabilitySink = (event: ObservabilityEvent) => void | Promise<void>;
+interface ObservabilityOptions {
+    readonly sink: ObservabilitySink;
+    readonly trustIncomingCorrelationId?: boolean;
+}
+/** @internal Per-Rossa bounded sink state. */
+interface ObservabilityRuntime {
+    readonly options: ObservabilityOptions;
+    inFlight: number;
+}
+/** Observe one SDK tool callback while preserving its value or exception. */
+declare function observeMcpTool<T extends CallToolResult | InputRequiredResult>(context: ctx, toolName: string, run: () => T | PromiseLike<T>, signal?: AbortSignal): Promise<T>;
 
 /**
  * Base class for decorator-driven MCP endpoints.
@@ -1421,7 +1962,7 @@ interface McpOptions {
  * @param options - Optional MCP endpoint settings such as allowed origins.
  * @returns A class decorator, used as `@mcp("/mcp")`.
  */
-declare function mcp(path?: string, options?: McpOptions): <TTarget extends abstract new (...args: any[]) => McpController>(target: TTarget, context: ClassDecoratorContext<any>) => void | TTarget;
+declare function mcp(path?: string, options?: McpOptions): <TTarget extends abstract new (...args: any[]) => McpController>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
 
 type Class = new (...args: any[]) => any;
 type RouteHandler = (ctx: ctx) => Promise<Response> | Response;
@@ -1444,11 +1985,13 @@ interface HttpRouteConfig {
     methods: methodGuards;
     methodKeys: string[];
     paramNames: string[];
+    operations?: Readonly<Partial<Record<methodsKeys, HttpOperationDescriptor>>>;
 }
 interface HttpRouteMatch extends Partial<handlerGuard> {
     controller?: Class;
     methodKeys?: string[];
     params: Record<string, string>;
+    operation?: HttpOperationDescriptor;
 }
 declare class RouterManager {
     protected globalBasePath: string;
@@ -1457,13 +2000,26 @@ declare class RouterManager {
     protected globalGuards: any[];
     private registeredSignatures;
     private programmaticRoutes;
+    private httpOperations;
+    private operationBindings;
+    private httpIndex;
+    private httpIndexDirty;
+    private httpIndexRouteCount;
     constructor(globalBasePath?: string);
+    /** @internal Rossa overrides this to share one bounded sink across its MCP mounts. */
+    protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
     use(...guards: GuardReturnType[]): void;
     private fullRoutePath;
     private compiler;
-    private checkSignature;
+    private assertSignatureAvailable;
     registerWSS(...ControllerClass: (typeof Websocket<{}>)[]): void;
     register(...ControllerClass: (typeof Methods)[]): void;
+    /** Returns the immutable HTTP operation snapshot registered on this router. */
+    getHttpOperations(): readonly HttpOperationDescriptor[];
+    /** Returns contract descriptors and dispatch-order facts from one synchronous router read. */
+    getOpenAPISnapshot(): OpenAPIRouterSnapshot;
+    /** @internal Resolve the private validator binding for matched dispatch only. */
+    protected getOperationBinding(operationId: string): OperationBinding | undefined;
     /**
      * Registers decorated MCP controller classes using their `@mcp` metadata.
      * Each class mounts its own path, Origin policy, and class-level `@use`
@@ -1483,13 +2039,109 @@ declare class RouterManager {
         replace?: boolean;
         guards?: readonly GuardReturnType[];
     }): void;
+    private stripQuery;
     protected matchWSS(url: string): Partial<WssRouteConfig & {
         params: HttpRouteMatch["params"];
     }>;
+    private ensureHttpIndex;
+    private buildHttpIndex;
+    private findDynamicMatch;
+    private buildRouteMatch;
     protected match(method: methodsKeys, url: string): HttpRouteMatch;
+    /** Linear registration-order scan retained as the differential oracle. */
+    protected matchLinear(method: methodsKeys, url: string): HttpRouteMatch;
     printRoutes(): void;
     /** Returns registered HTTP paths, including the base path, with parameter colons removed. */
     getPaths(): string[];
+}
+
+/** Lifecycle state for one managed Rossa server. */
+type ServiceState = "starting" | "ready" | "draining" | "stopped";
+interface ShutdownOptions {
+    /** Maximum time to let accepted requests and sockets finish. Defaults to 10s. */
+    timeoutMs?: number;
+}
+type ReadinessCheck = () => boolean;
+type ForceClose = () => void | Promise<void>;
+interface WorkLease {
+    release(): void;
+    onForceClose(close: ForceClose): () => void;
+}
+/**
+ * Small per-app lifecycle controller. It deliberately installs no process
+ * signal handlers: applications decide when to call `shutdown`.
+ */
+declare class ManagedLifecycle {
+    private _state;
+    private server;
+    private checks;
+    private active;
+    private generation;
+    private idleWaiters;
+    private forceClosers;
+    private shutdownPromise;
+    private shutdownCleanup;
+    private startupStop;
+    get state(): ServiceState;
+    /** Whether the service is ready and every explicitly registered check passes. */
+    isReady(): boolean;
+    /** Register a synchronous dependency check. Returns an unregister function. */
+    registerReadinessCheck(check: ReadinessCheck): () => void;
+    /** @internal Called by Rossa when a new listener is bound. */
+    start(server: Bun.Server<any>): void;
+    /** @internal Rolls a failed bind or ready callback back to stopped. */
+    failStartup(server?: Bun.Server<any>): void;
+    /** @internal Used by plugin-backed startup to wait for listener rollback. */
+    waitForStartupStop(): Promise<void>;
+    /** @internal Install the per-app plugin disposer after a successful startup. */
+    setShutdownCleanup(cleanup: () => void | Promise<void>): void;
+    /** @internal Rejects new framework work after draining begins. */
+    acceptsWork(): boolean;
+    /** @internal Tracks a request/response body until completion or cancellation. */
+    trackWork(): WorkLease;
+    /** @internal Counts accepted WebSockets as active work. */
+    trackSocket(socket: {
+        terminate?: () => void;
+        close?: (code?: number, reason?: string) => void;
+    }): () => void;
+    /**
+     * Stop accepting requests, drain active work up to one deadline, then force
+     * remaining streams/sockets closed. Concurrent calls share the same promise.
+     */
+    shutdown({ timeoutMs }?: ShutdownOptions): Promise<void>;
+    private notifyIdle;
+}
+
+declare const serviceTokenBrand: unique symbol;
+/** A typed identity used to store and retrieve an app-scoped plugin service. */
+interface RossaServiceToken<T> {
+    readonly description: string;
+    /** Type-only marker; tokens are matched by object identity. */
+    readonly __serviceType?: (value: T) => T;
+    readonly [serviceTokenBrand]: true;
+}
+declare function createServiceToken<T>(description: string): RossaServiceToken<T>;
+interface RossaPluginContext {
+    registerController(...controllers: (typeof Methods)[]): void;
+    useGuard(...guards: GuardReturnType[]): void;
+    registerMCP(...controllers: (new () => McpController)[]): void;
+    provide<T>(token: RossaServiceToken<T>, service: T): void;
+    require<T>(token: RossaServiceToken<T>): T;
+}
+type RossaPluginDisposer = () => void | Promise<void>;
+interface RossaPlugin {
+    readonly id: string;
+    readonly dependencies?: readonly string[];
+    initialize(context: RossaPluginContext): void | RossaPluginDisposer | Promise<void | RossaPluginDisposer>;
+}
+declare class PluginStartupError extends Error {
+    readonly cause: unknown;
+    readonly cleanupErrors: readonly unknown[];
+    constructor(cause: unknown, cleanupErrors?: readonly unknown[]);
+}
+declare class PluginCleanupError extends Error {
+    readonly errors: readonly unknown[];
+    constructor(errors: readonly unknown[]);
 }
 
 interface dev {
@@ -1500,6 +2152,8 @@ interface dev {
 }
 interface serverOptions {
     server: Partial<Bun.Serve.Options<any, never>> & dev & {
+        /** Maximum number of in-flight HTTP requests accepted by this server. */
+        maxConcurrentRequests?: number;
         /**
          * Called after Bun has bound the server, so `port` is the port actually
          * in use (including an OS-assigned ephemeral port when `port: 0`).
@@ -1514,6 +2168,14 @@ interface serverOptions {
 type RossaWebSocketOptions = Partial<WebSocketHandler<any>> & {
     /** Optional fixed-window incoming message limit applied separately per socket. */
     messageRateLimit?: WssMessageRateLimit;
+    /** Maximum number of pending upgrades and open sockets accepted by this server. */
+    maxConnections?: number;
+    /** Process-wide maximum distinct topic state entries in the WSS manager. */
+    maxTopics?: number;
+    /** Process-wide maximum queued/running history saves per topic. Overflow skips the history copy. */
+    maxPendingHistorySaves?: number;
+    /** Explicit Redis-compatible shared presence and live broadcast capabilities. */
+    sharedState?: WssSharedStateOptions;
 };
 interface RossaOptions {
     basePath?: string;
@@ -1523,16 +2185,30 @@ interface RossaOptions {
     fileExtensions?: string[];
     logError?: boolean | undefined;
     Encoding?: ContentEncodingType;
+    /** Optional best-effort sink for sanitized framework outcome events. */
+    observability?: ObservabilityOptions;
 }
 declare class Rossa extends RouterManager {
-    protected options: Omit<Required<RossaOptions>, "fileExtensions">;
+    /** Explicit readiness and bounded shutdown controls for the current server. */
+    readonly lifecycle: ManagedLifecycle;
+    protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
     fileServer: StaticFileServer;
+    private fileDetector?;
     private clientRoot;
+    private readonly observabilityRuntime;
+    private readonly plugins;
+    private pluginStartAttempted;
     constructor(options?: RossaOptions);
+    protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
+    /** Register an app-scoped plugin before serving or starting the app. */
+    registerPlugin(plugin: RossaPlugin): this;
+    /** Initialize registered plugins, then bind and return the Bun server. */
+    start(server?: serverOptions["server"], wss?: serverOptions["wss"]): Promise<Bun.Server<any>>;
     private get getClientRoot();
     private pipeline;
     private processRouter;
     private processWSS;
+    private boundFileDetector;
     test(req: Request, encoding?: ContentEncodingType): Promise<Response>;
     /**
      * Starts a Bun server for the app.
@@ -1547,9 +2223,27 @@ declare class Rossa extends RouterManager {
      * @param wss - Optional WebSocket handler options and message rate limit.
      * @returns The bound `Bun.Server` instance.
      */
-    serve(server?: serverOptions["server"], wss?: serverOptions["wss"]): Bun.Server<undefined>;
+    serve(server?: serverOptions["server"], wss?: serverOptions["wss"]): Bun.Server<any>;
+    private serveInternal;
     protected errorHandler(res: res, error: any): Response;
 }
+
+type ClientSecurityScheme = {
+    readonly type: "apiKey";
+    readonly in: "header" | "query";
+    readonly name: string;
+} | {
+    readonly type: "http";
+    readonly scheme: "bearer" | "basic";
+};
+interface FetchClientGeneratorOptions {
+    /** Security declarations use OpenAPI's API-key and HTTP bearer/basic shapes. */
+    readonly securitySchemes?: Readonly<Record<string, ClientSecurityScheme>>;
+}
+/** Generate deterministic, dependency-free TypeScript Fetch client source for an immutable router snapshot. */
+declare function generateFetchClient(snapshot: OpenAPIRouterSnapshot, options?: FetchClientGeneratorOptions): string;
+/** Compatibility alias with the OpenAPI-oriented naming used by Rossa tooling. */
+declare const generateTypeScriptFetchClient: typeof generateFetchClient;
 
 type ColumnType = "text" | "integer" | "bigint" | "boolean" | "json" | "timestamp" | "serial" | "numeric";
 /** Logical column definition interpreted by the selected database dialect. */
@@ -1719,6 +2413,11 @@ declare class DbRepository<T extends Record<string, any>> {
     private get table();
     private joinSql;
     private buildWhere;
+    /**
+     * Insert one bounded batch into SQLite and return its direct insert count.
+     * The operation is atomic: a failed or incomplete statement rolls back.
+     */
+    insertMany(rows: readonly Partial<T>[]): Promise<number>;
     insert(data: T): Promise<T | undefined>;
     upsert(data: T, conflictColumn: keyof T): Promise<T | undefined>;
     find(where: Where<T>): Promise<T | null>;
@@ -1745,7 +2444,52 @@ declare class DbRepository<T extends Record<string, any>> {
     private handleDbError;
 }
 
+type DbRowOperation = "find" | "findAll" | "findMany" | "paginate" | "insert" | "upsert" | "update" | "delete";
+/** Sanitized failure raised when a mapped row cannot be decoded. */
+declare class DbRowDecodeError extends Error {
+    readonly operation: DbRowOperation;
+    readonly rowIndex?: number | undefined;
+    constructor(operation: DbRowOperation, rowIndex?: number | undefined);
+}
+type SyncResult<T> = T extends PromiseLike<unknown> ? never : T;
+type DbRowDecoder<TDomain> = (row: Readonly<Record<string, unknown>>) => SyncResult<TDomain>;
+/** CRUD/query surface whose returned rows are decoded into TDomain. */
+interface MappedDbRepository<TRaw extends Record<string, any>, TDomain> {
+    find(where: Where<TRaw>): Promise<TDomain | null>;
+    findAll(where?: Where<TRaw>): Promise<TDomain[]>;
+    findMany(options?: FindManyOptions<TRaw>): Promise<TDomain[]>;
+    paginate(page: number, limit: number, where?: Where<TRaw>): Promise<TDomain[]>;
+    insert(data: TRaw): Promise<TDomain | undefined>;
+    upsert(data: TRaw, conflictColumn: keyof TRaw): Promise<TDomain | undefined>;
+    update(where: Where<TRaw>, data: Partial<TRaw>): Promise<TDomain[]>;
+    delete(where: Where<TRaw>): Promise<TDomain[]>;
+    count(where?: Where<TRaw>): Promise<number>;
+    exists(where: Where<TRaw>): Promise<boolean>;
+}
+interface MappedDbRepositoryWithTransaction<TRaw extends Record<string, any>, TDomain> extends MappedDbRepository<TRaw, TDomain> {
+    transaction<R>(callback: (repository: MappedDbRepository<TRaw, TDomain>) => Promise<R>): Promise<R>;
+}
+/** Build an opt-in SQLite repository view that decodes returned rows. */
+declare function mapDbRepository<TRaw extends Record<string, any>, TDomain>(raw: DbRepository<TRaw>, decode: (row: Readonly<Record<string, unknown>>) => SyncResult<TDomain>): MappedDbRepositoryWithTransaction<TRaw, TDomain>;
+
 declare function getDialect(name: DbDialectName): DbDialectAdapter;
+
+/** Bun RedisClient options forwarded by createRedisClient(). */
+type RedisConnectionOptions = RedisOptions;
+/** A connected native Bun Redis client with an idempotent close hook. */
+interface RedisConnection {
+    readonly client: RedisClient;
+    readonly connected: boolean;
+    close(): void;
+}
+/**
+ * Connect to Redis using Bun's native client, verify readiness with PING, and
+ * return the client for direct commands or composition with adapter ports.
+ *
+ * When url is omitted, Bun uses VALKEY_URL, REDIS_URL, or its localhost
+ * default. The URL and credentials are deliberately not copied to the result.
+ */
+declare function createRedisClient(url?: string, options?: RedisConnectionOptions): Promise<RedisConnection>;
 
 declare const postgresDialect: DbDialectAdapter;
 
@@ -1872,6 +2616,8 @@ declare const authorize: (options?: ((ctx: ctx) => Promise<boolean> | boolean) |
 
 interface CacheOptions {
     ttlMs: number;
+    /** Maximum encoded response body size to retain in the process-wide cache. */
+    maxEntryBytes?: number;
 }
 /**
  * Caches public, successful GET responses by their full URL for the configured
@@ -2094,77 +2840,6 @@ type IpOptions = {
 declare const ipFilter: (options?: IpOptions | undefined, overrideConfig?: BaseConfig) => GuardReturnType;
 
 /**
- * TypeScript types for the
- * {@link https://standardschema.dev/ | Standard Schema} and
- * Standard JSON Schema interfaces.
- *
- * They mirror the vendor-neutral contracts consumed by the MCP SDK. Keeping
- * local copies avoids a runtime dependency on the SDK from the schema library.
- */
-/** A single property key or named path segment in an issue path. */
-type StandardPathSegment = PropertyKey | {
-    readonly key: PropertyKey;
-};
-/** One validation problem in the Standard Schema shape. */
-interface StandardIssue {
-    /** Human-readable explanation of the failure. */
-    readonly message: string;
-    /** Location of the failing value inside nested data. */
-    readonly path?: ReadonlyArray<StandardPathSegment> | undefined;
-}
-/** Successful validation result. */
-interface StandardSuccessResult<Output> {
-    /** Parsed and normalized output value. */
-    readonly value: Output;
-    readonly issues?: undefined;
-}
-/** Failed validation result. */
-interface StandardFailureResult {
-    /** Every problem found while validating the input. */
-    readonly issues: ReadonlyArray<StandardIssue>;
-}
-/** Discriminated union returned by `~standard.validate`. */
-type StandardValidateResult<Output> = StandardSuccessResult<Output> | StandardFailureResult;
-/** Options passed to `~standard.validate`. */
-interface StandardValidateOptions {
-    /** Extra options for the producing library; unused by Rossa schemas. */
-    readonly libraryOptions?: Record<string, unknown> | undefined;
-}
-/** JSON Schema dialect requested by a consumer. */
-type StandardJSONSchemaTarget = "draft-2020-12" | "draft-07" | "openapi-3.0" | (object & string);
-/** Options passed to the `~standard.jsonSchema` converters. */
-interface StandardJSONSchemaOptions {
-    /** Target dialect. Rossa emits the same subset for every target. */
-    readonly target?: StandardJSONSchemaTarget | undefined;
-    /** Extra options for the producing library; unused by Rossa schemas. */
-    readonly libraryOptions?: Record<string, unknown> | undefined;
-}
-/** Converters that advertise a schema's wire shape as JSON Schema. */
-interface StandardJSONSchemaConverter {
-    /** JSON Schema describing accepted input values. */
-    readonly input: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
-    /** JSON Schema describing produced output values. */
-    readonly output: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
-}
-/** Phantom input/output type pair exposed through `~standard.types`. */
-interface StandardTypes<Input = unknown, Output = Input> {
-    readonly input: Input;
-    readonly output: Output;
-}
-/** Properties attached to every schema under the `~standard` key. */
-interface StandardSchemaProps<Input = unknown, Output = Input> {
-    readonly version: 1;
-    readonly vendor: string;
-    readonly types?: StandardTypes<Input, Output> | undefined;
-    readonly validate: (value: unknown, options?: StandardValidateOptions | undefined) => StandardValidateResult<Output>;
-    readonly jsonSchema: StandardJSONSchemaConverter;
-}
-/** Any value implementing the Standard Schema contract. */
-interface StandardSchema<Input = unknown, Output = Input> {
-    readonly "~standard": StandardSchemaProps<Input, Output>;
-}
-
-/**
  * A single validation problem found while parsing a value.
  *
  * `path` identifies the failing location in nested data (for example
@@ -2172,6 +2847,8 @@ interface StandardSchema<Input = unknown, Output = Input> {
  * explanation written for API consumers.
  */
 type Issue = {
+    /** Stable machine-readable category for built-in validation failures. */
+    code?: string;
     path: (string | number)[];
     message: string;
 };
@@ -2426,6 +3103,20 @@ declare class ObjectSchema<TShape extends Shape> extends Schema<InferShape<TShap
     protected _validate(value: unknown, path: (string | number)[], issues: Issue[]): InferShape<TShape> | undefined;
 }
 
+/** The output type of a union of schema instances. */
+type InferUnion<Schemas extends readonly AnySchema[]> = InferSchema<Schemas[number]>;
+interface UnionOptions {
+    state?: SchemaState;
+}
+/** Schema that tries branches in order and returns the first successful output. */
+declare class UnionSchema<Schemas extends readonly [AnySchema, ...AnySchema[]]> extends Schema<InferUnion<Schemas>> {
+    private readonly _schemas;
+    constructor(schemas: Schemas, options?: UnionOptions);
+    protected _clone(): this;
+    protected _jsonSchema(options: StandardJSONSchemaOptions): Record<string, unknown>;
+    protected _validate(value: unknown, path: (string | number)[], issues: Issue[]): InferUnion<Schemas> | undefined;
+}
+
 /** Create a text schema. */
 declare const string: () => StringSchema;
 /** Create a numeric schema. */
@@ -2436,6 +3127,8 @@ declare const boolean: () => BooleanSchema;
 declare const array: <Item extends AnySchema>(item: Item) => ArraySchema<Item>;
 /** Create an object schema with a fixed shape. */
 declare const object: <TShape extends Shape>(shape: TShape) => ObjectSchema<TShape>;
+/** Create a union schema that tries its non-empty list of branches in order. */
+declare const union: <const Schemas extends readonly [AnySchema, ...AnySchema[]]>(schemas: Schemas) => UnionSchema<Schemas>;
 /**
  * Coercing variants that convert raw query/form strings before validation.
  * Non-string inputs pass through to the underlying type checks.
@@ -2467,8 +3160,9 @@ declare const z_d_coerce: typeof coerce;
 declare const z_d_number: typeof number;
 declare const z_d_object: typeof object;
 declare const z_d_string: typeof string;
+declare const z_d_union: typeof union;
 declare namespace z_d {
-  export { z_d_array as array, z_d_boolean as boolean, z_d_coerce as coerce, z_d_number as number, z_d_object as object, z_d_string as string };
+  export { z_d_array as array, z_d_boolean as boolean, z_d_coerce as coerce, z_d_number as number, z_d_object as object, z_d_string as string, z_d_union as union };
   export type { Infer as infer };
 }
 
@@ -2754,6 +3448,8 @@ interface MultipartOptions {
      * @default 1048576 (1 MiB, same default as `json()`)
      */
     maxSize?: number;
+    /** Maximum number of fields and files accepted after FormData parsing. */
+    maxParts?: number;
 }
 /**
  * Parses a multipart request and stores its fields and uploaded files in
@@ -2805,6 +3501,8 @@ interface RateLimitOptions {
     windowMs?: number;
     /** Whether to attach X-RateLimit-* headers to responses. @default true */
     expose?: boolean;
+    /** Optional atomic shared store. Without one, counters stay local to this process. */
+    store?: AtomicRateLimitStore;
 }
 /**
  * Limits requests by client IP, HTTP method, and URL path.
@@ -2813,6 +3511,26 @@ interface RateLimitOptions {
  * @returns A guard factory that accepts rate-limit settings and optional error config.
  */
 declare const rateLimit: (options?: RateLimitOptions | undefined, overrideConfig?: BaseConfig) => GuardReturnType;
+
+/** A schema supported by Rossa's native or Standard Schema validation API. */
+type ResponseSchema = {
+    safeParse(value: unknown): unknown;
+} | {
+    readonly "~standard": {
+        validate(value: unknown): unknown;
+    };
+};
+interface ResponseSchemaOptions {
+    /** Maximum response body size in bytes. Defaults to 1 MiB. */
+    maxSize?: number;
+}
+/**
+ * Assert that selected handler responses match their JSON schemas.
+ *
+ * This guard is opt-in and validates only Rossa-buffered JSON responses whose
+ * status appears in `statusSchemas`. Valid responses are returned by identity.
+ */
+declare function responseSchema(statusSchemas: Record<number, ResponseSchema>, options?: ResponseSchemaOptions): GuardReturnType;
 
 interface SanitizeOptions {
     /** Custom string sanitizer. Defaults to escaping HTML-sensitive characters. */
@@ -2898,34 +3616,27 @@ interface AuthConfig {
     SESSION_LIFETIME?: number;
 }
 type newSession = {
-    sid?: string | undefined;
     readonly?: boolean | undefined;
-    isFound?: boolean;
 };
 /**
- * Abstract session service: signing, cookie serialization, expiration, and
- * identifier rotation. Subclasses implement the storage hooks.
+ * Session service for signing, cookie serialization, and a versioned store.
  *
  * @typeParam TData - Shape of the data stored on the session. It types the
  * resolved session (see {@link SessionInstance}) without casts.
  */
-declare abstract class SessionAuthInterface<TData extends Record<string, any> = Record<string, any>> extends SidGenerator {
+declare class SessionAuthInterface<TData extends Record<string, any> = Record<string, any>> extends SidGenerator {
     config: Required<AuthConfig>;
-    constructor(config: AuthConfig, salt?: string);
+    readonly store: SessionStore<TData>;
+    constructor(config: AuthConfig, salt: string, store: SessionStore<TData>);
     init(): Promise<void>;
     /**
      * Verifies the cryptographic signature and opens the session.
      */
     openSession(sid?: string, readonly?: boolean): Promise<SessionInstance<TData>>;
-    /** To be implemented by child class: Retrieve from DB */
-    fetchSession(sid: string, readonly?: boolean): Promise<SessionInstance<TData>>;
-    abstract fetchData(sid: string, readonly?: boolean): Promise<any | undefined>;
-    /** To be implemented by child class: Save to DB */
-    abstract saveSession(session: ServerSide, headers: Headers): Promise<void>;
-    /** To be implemented by child class: Save to DB */
-    abstract deleteSession(session: ServerSide, headers: Headers): Promise<void>;
-    /** Instantiates a fresh, writable session */
-    new({ sid, isFound, readonly, }: newSession): SessionInstance<TData>;
+    /** Loads a verified SID from the versioned store. */
+    private fetchSession;
+    /** Instantiates a fresh session with a framework-generated SID. */
+    new({ readonly }: newSession): SessionInstance<TData>;
     /** Instantiates a read-only session */
     get readonly(): SessionInstance<TData>;
     /**
@@ -2934,21 +3645,13 @@ declare abstract class SessionAuthInterface<TData extends Record<string, any> = 
      */
     protected materialize(session: ServerSide<TData>): SessionInstance<TData>;
     /**
-     * Mints a new signed `sid` for the session and deletes the previous row.
-     *
-     * The guard persists the new row (and sends its cookie) after the handler
-     * returns because the session is marked modified. Used by
+     * Stages a freshly signed `sid`; the guard commits the final data atomically.
+     * Used by
      * {@link ServerSide.rotate}; call that instead of this method directly.
      *
      * @param session - Session to re-key. Must not be readonly.
      */
     rotateSession(session: ServerSide<TData>): Promise<void>;
-    /**
-     * Deletes a stored row without emitting a cookie for the new session.
-     * A store that fails after deleting the row (for example while serializing
-     * the removal cookie) is still treated as successful.
-     */
-    private removeStoredSession;
     /**
      * Calculates the exact Date object when this session expires.
      *
@@ -2970,7 +3673,7 @@ declare abstract class SessionAuthInterface<TData extends Record<string, any> = 
     /**
      * Builds the raw standard HTTP Set-Cookie string.
      */
-    buildCookieString(session: ServerSide, expirationOverride?: Date | number, sameSiteOverride?: AuthConfig["COOKIE_SAMESITE"]): string;
+    buildCookieString(session: Pick<ServerSide, "sid">, expirationOverride?: Date | number, sameSiteOverride?: AuthConfig["COOKIE_SAMESITE"]): string;
     setCookie(session: ServerSide, headers: Headers): void;
     removeCookie(session: ServerSide, headers: Headers): void;
     /**
@@ -3225,5 +3928,5 @@ interface ScopeStatic {
 type Scope = _Scope;
 declare const Scope: ScopeStatic;
 
-export { ArraySchema, BooleanSchema, Column, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbSchema, Field, ForeignKeyError, JWTAuthService, JwtEngine, McpController, Methods, NumberSchema, ObjectSchema, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, StringSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createSqliteDatabase, csrf, ctx, deny, errorHandler, getDialect, header, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mariadbDialect, mcp, multipart, mysqlDialect, postgresDialect, rateLimit, requireSession, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateForm, validateQuery, validateUrl, wss, z_d as z };
-export type { AnySchema, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, CacheOptions, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbSchemaIndex, DbSchemaOptions, DenyConfig, ErrorConfig, ErrorGuardOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpRouteConfig, HttpRouteMatch, InferSchema, InferShape, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, McpOptions, McpServerFactory, MultipartOptions, QueryValidationOptions, RateLimitOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, RossaOptions, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionValidator, Shape, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssRouteConfig, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };
+export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, McpController, Methods, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
+export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DenyConfig, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };

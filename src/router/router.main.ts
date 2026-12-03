@@ -64,6 +64,54 @@ export interface HttpRouteMatch extends Partial<handlerGuard> {
   operation?: HttpOperationDescriptor;
 }
 
+interface HttpRouteIndexEntry {
+  route: HttpRouteConfig;
+  /** Position in `httpRoutes`; lower wins when eligible candidates overlap. */
+  ordinal: number;
+}
+
+interface HttpDynamicBucket {
+  /** Patterns whose first segment is a literal, keyed by that literal. */
+  literalFirstSegment: Map<string, HttpRouteIndexEntry[]>;
+  /** Patterns whose first segment is a parameter (or otherwise not a safe literal). */
+  parameterFirstSegment: HttpRouteIndexEntry[];
+}
+
+interface HttpRouteIndex {
+  /** Method -> routePath key (registered path with zero or one trailing slash). */
+  staticByMethod: Map<string, Map<string, HttpRouteIndexEntry>>;
+  /** Method -> segment count -> dynamic candidates in registration order. */
+  dynamicByMethod: Map<string, Map<number, HttpDynamicBucket>>;
+}
+
+/** Segment count of a normalized path; `/` has zero segments. Allocation-free. */
+function routeSegmentCount(path: string): number {
+  const start = path.startsWith("/") ? 1 : 0;
+  if (start >= path.length) return 0;
+  let count = 1;
+  for (let index = start; index < path.length; index += 1) {
+    if (path.charCodeAt(index) === 47) count += 1;
+  }
+  return count;
+}
+
+/**
+ * Segment count of a request path as seen by the matcher. The route regex
+ * admits at most one optional trailing slash, so trimming exactly one mirrors
+ * the optional trailing-slash suffix without widening the alias set.
+ */
+function requestSegmentCount(path: string): number {
+  const trimmed = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+  return routeSegmentCount(trimmed);
+}
+
+/** First path segment, or `""` when the path is not slash-prefixed or is root. */
+function firstRouteSegment(path: string): string {
+  if (!path.startsWith("/")) return "";
+  const end = path.indexOf("/", 1);
+  return end === -1 ? path.slice(1) : path.slice(1, end);
+}
+
 //-- Router Manager
 
 export class RouterManager {
@@ -75,6 +123,12 @@ export class RouterManager {
   private programmaticRoutes = new Set<string>();
   private httpOperations: readonly HttpOperationDescriptor[] = Object.freeze([]);
   private operationBindings = new Map<string, OperationBinding>();
+  private httpIndex: HttpRouteIndex = {
+    staticByMethod: new Map(),
+    dynamicByMethod: new Map(),
+  };
+  private httpIndexDirty = true;
+  private httpIndexRouteCount = 0;
 
   // ---  ---------------------------------------------------------------
 
@@ -292,6 +346,7 @@ export class RouterManager {
     }
     for (const signature of pending) this.registeredSignatures.add(signature);
     this.httpRoutes.push(...planned);
+    this.httpIndexDirty = true;
     this.httpOperations = Object.freeze([...this.httpOperations, ...plannedOperations]);
     for (const [operationId, binding] of plannedBindings) {
       this.operationBindings.set(operationId, binding);
@@ -432,6 +487,7 @@ export class RouterManager {
       this.programmaticRoutes.delete(fullPath);
     }
     this.httpRoutes.push(config);
+    this.httpIndexDirty = true;
     this.registeredSignatures.add(`http:${fullPath}`);
     this.programmaticRoutes.add(fullPath);
   }
@@ -471,44 +527,176 @@ export class RouterManager {
 
     return { params: {} };
   }
+  private ensureHttpIndex(): HttpRouteIndex {
+    if (this.httpIndexDirty || this.httpIndexRouteCount !== this.httpRoutes.length) {
+      this.httpIndex = this.buildHttpIndex();
+      this.httpIndexDirty = false;
+      this.httpIndexRouteCount = this.httpRoutes.length;
+    }
+    return this.httpIndex;
+  }
+
+  private buildHttpIndex(): HttpRouteIndex {
+    const staticByMethod = new Map<string, Map<string, HttpRouteIndexEntry>>();
+    const dynamicByMethod = new Map<string, Map<number, HttpDynamicBucket>>();
+
+    this.httpRoutes.forEach((route, ordinal) => {
+      const entry: HttpRouteIndexEntry = { route, ordinal };
+      const dynamic = route.paramNames.length > 0;
+      const segmentCount = dynamic ? routeSegmentCount(route.path) : 0;
+      const firstSegment = dynamic ? firstRouteSegment(route.path) : "";
+
+      for (const method of Object.keys(route.methods)) {
+        if (!dynamic) {
+          let byPath = staticByMethod.get(method);
+          if (!byPath) {
+            byPath = new Map();
+            staticByMethod.set(method, byPath);
+          }
+          // The matcher admits exactly the registered path and one extra trailing slash.
+          for (const alias of [route.path, `${route.path}/`]) {
+            const existing = byPath.get(alias);
+            if (!existing || ordinal < existing.ordinal) byPath.set(alias, entry);
+          }
+          continue;
+        }
+
+        // Parameters capture non-empty, slash-free text and literal `*` is
+        // escaped, so patterns with different segment counts cannot overlap.
+        let bySegmentCount = dynamicByMethod.get(method);
+        if (!bySegmentCount) {
+          bySegmentCount = new Map();
+          dynamicByMethod.set(method, bySegmentCount);
+        }
+        let bucket = bySegmentCount.get(segmentCount);
+        if (!bucket) {
+          bucket = { literalFirstSegment: new Map(), parameterFirstSegment: [] };
+          bySegmentCount.set(segmentCount, bucket);
+        }
+        if (firstSegment.startsWith(":")) {
+          bucket.parameterFirstSegment.push(entry);
+        } else {
+          let candidates = bucket.literalFirstSegment.get(firstSegment);
+          if (!candidates) {
+            candidates = [];
+            bucket.literalFirstSegment.set(firstSegment, candidates);
+          }
+          candidates.push(entry);
+        }
+      }
+    });
+
+    return { staticByMethod, dynamicByMethod };
+  }
+
+  private findDynamicMatch(
+    bucket: HttpDynamicBucket,
+    cleanUrl: string,
+    ordinalLimit: number,
+  ): { entry: HttpRouteIndexEntry; match: RegExpMatchArray } | undefined {
+    const literal = bucket.literalFirstSegment.get(firstRouteSegment(cleanUrl));
+    const parameter = bucket.parameterFirstSegment;
+    let literalIndex = 0;
+    let parameterIndex = 0;
+
+    // Both lists are in registration order; walk them together to keep the earliest match.
+    while (
+      (literal !== undefined && literalIndex < literal.length) ||
+      parameterIndex < parameter.length
+    ) {
+      const takeLiteral =
+        literal !== undefined &&
+        literalIndex < literal.length &&
+        (parameterIndex >= parameter.length ||
+          literal[literalIndex]!.ordinal < parameter[parameterIndex]!.ordinal);
+      const entry = takeLiteral
+        ? literal![literalIndex++]!
+        : parameter[parameterIndex++]!;
+      // The merged walk yields ascending ordinals: nothing later can beat the caller's cutoff.
+      if (entry.ordinal >= ordinalLimit) break;
+      const match = cleanUrl.match(entry.route.regex);
+      if (match) return { entry, match };
+    }
+
+    return undefined;
+  }
+
+  private buildRouteMatch(
+    route: HttpRouteConfig,
+    method: methodsKeys,
+    match: RegExpMatchArray | undefined,
+  ): HttpRouteMatch {
+    const rm = route.methods[method];
+    if (!rm) return { params: {} };
+
+    const params: Record<string, string> = {};
+    route.paramNames.forEach((name, index) => {
+      params[name] = match?.[index + 1] ?? "";
+    });
+
+    try {
+      return {
+        ...rm,
+        ...(route.operations?.[method] ? { operation: route.operations[method] } : {}),
+        methodKeys: route.methodKeys,
+        controller: route.controller,
+        params,
+      };
+    } catch (error) {
+      console.error(
+        `Route Execution Error [${route.controller.name}]:`,
+        error,
+      );
+      return { params };
+    }
+  }
+
   protected match(method: methodsKeys, url: string): HttpRouteMatch {
+    const cleanUrl = this.stripQuery(url);
+    const index = this.ensureHttpIndex();
+    const staticEntry = index.staticByMethod.get(method)?.get(cleanUrl);
+
+    let dynamicMatch:
+      | { entry: HttpRouteIndexEntry; match: RegExpMatchArray }
+      | undefined;
+    const dynamicForMethod = index.dynamicByMethod.get(method);
+    if (dynamicForMethod) {
+      const bucket = dynamicForMethod.get(requestSegmentCount(cleanUrl));
+      if (bucket) {
+        // A dynamic route can only win if it was registered before the static hit.
+        const ordinalLimit = staticEntry
+          ? staticEntry.ordinal
+          : Number.POSITIVE_INFINITY;
+        dynamicMatch = this.findDynamicMatch(bucket, cleanUrl, ordinalLimit);
+      }
+    }
+
+    // Equal priority: whichever eligible route was registered first wins.
+    if (dynamicMatch) {
+      return this.buildRouteMatch(dynamicMatch.entry.route, method, dynamicMatch.match);
+    }
+    if (staticEntry) {
+      return this.buildRouteMatch(staticEntry.route, method, undefined);
+    }
+
+    return { params: {} };
+  }
+
+  /** Linear registration-order scan retained as the differential oracle. */
+  protected matchLinear(method: methodsKeys, url: string): HttpRouteMatch {
     const cleanUrl = this.stripQuery(url);
 
     for (const route of this.httpRoutes) {
       const match = cleanUrl.match(route.regex);
-
       if (!match) continue;
 
       const rm = route.methods[method];
-
       if (!rm) continue;
 
-      const params: Record<string, string> = {};
-
-      route.paramNames.forEach((name, index) => {
-        params[name] = match[index + 1] ?? "";
-      });
-
-      try {
-        return {
-          ...rm,
-          ...(route.operations?.[method] ? { operation: route.operations[method] } : {}),
-          methodKeys: route.methodKeys,
-          controller: route.controller,
-          params,
-        };
-      } catch (error) {
-        console.error(
-          `Route Execution Error [${route.controller.name}]:`,
-          error,
-        );
-        return { params };
-      }
+      return this.buildRouteMatch(route, method, match);
     }
 
-    return {
-      params: {},
-    };
+    return { params: {} };
   }
 
   // ---  ---------------------------------------------------------------
