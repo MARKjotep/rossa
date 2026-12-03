@@ -93,10 +93,9 @@ add package-specific and release-control evidence to that item-by-item work.
   inventory entry. Include API, validation, SQLite persistence and shutdown
   parity for the matched Rossa and Hono notes apps.
 
-    - 🟢 Source-bound archive SHA-256
-      `2bf70a8dfe6adc7e91138f9abf17955d9325660a0f98ea0032a79448741bceb2`,
-      recorded in `.ai/reports/T479.md`, passed clean TypeScript 5.9.3 and
-      7.0.2 consumers against identical bytes. All 15
+    - 🟢 The source-bound archive's SHA-256, build metadata, and exact source
+      identity are recorded in `.ai/reports/T479.md`. That same archive passed
+      clean TypeScript 5.9.3 and 7.0.2 consumers against identical bytes. All 15
       packed entrypoints/runtime fixtures, official-client MCP smoke, matched
       practical Rossa/Hono smoke, telemetry behavior smoke, API comparison,
       and two-artifact rollback passed against that archive. The strengthened
