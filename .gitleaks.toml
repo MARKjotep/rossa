@@ -13,3 +13,10 @@ condition = "AND"
 paths = ['''(^|/)examples/guard-layers/README\.md$''']
 regexTarget = "secret"
 regexes = ['''^partner-(gold|silver)-key$''']
+
+[[allowlists]]
+description = "The RFC 6455 sample key in the packed WebSocket handshake probe is public test data."
+condition = "AND"
+paths = ['''(^|/)scripts/release/smoke-packed-examples\.ts$''']
+regexTarget = "secret"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

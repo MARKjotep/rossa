@@ -86,10 +86,11 @@ app.registerWSS(controller);
 const server = app.serve({ hostname: "127.0.0.1", port: 0 });
 try {
   const port = Number(server.port);
+  const wsKey = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const status = await new Promise<string>((resolve, reject) => {
     const socket = createConnection({ host: "127.0.0.1", port }, () => socket.write([
       "GET /chat HTTP/1.1", "Host: 127.0.0.1:" + port, "Upgrade: websocket", "Connection: Upgrade",
-      "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13", "", "",
+      "Sec-WebSocket-Key: " + wsKey, "Sec-WebSocket-Version: 13", "", "",
     ].join("\\r\\n")));
     let data = "";
     const timeout = setTimeout(() => { socket.destroy(); reject(new Error("Packed WSS auth probe timed out")); }, 2000);
