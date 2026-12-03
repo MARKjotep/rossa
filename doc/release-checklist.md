@@ -63,9 +63,9 @@ add package-specific and release-control evidence to that item-by-item work.
       TypeScript 5.9.3/7.0.2 consumers, 15 packed examples, official MCP smoke,
       and secret scans. The branch push correctly skipped default-branch
       attestation. T504's bounded compiler timeout and 1 ms Redis timing
-      tolerance resolved the e6 PR-only failures. The final documentation
-      candidate is re-running the hosted matrix; exact archive and run details
-      are in `.ai/reports/T479.md`.
+      tolerance resolved the e6 PR-only failures. The final candidate archive,
+      full source identity, and latest exact-SHA hosted results are recorded in
+      `.ai/reports/T479.md`.
 
 ## Security, package, and advertised behavior
 
@@ -150,8 +150,8 @@ add package-specific and release-control evidence to that item-by-item work.
       The probe verified the applied write and the subsequent explicit retry.
       T501 synchronizes the WSS broadcast on both process IDs in shared
       presence and passed twice locally; see `.ai/reports/T501.md` and
-      `.ai/reports/T500.md`. The final documentation candidate is re-running
-      the hosted Redis gates; details are in `.ai/reports/T479.md`.
+      `.ai/reports/T500.md`. The latest exact-SHA Redis integration and process
+      results are recorded in `.ai/reports/T479.md`.
 
 - [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
