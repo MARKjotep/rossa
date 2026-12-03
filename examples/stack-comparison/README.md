@@ -41,8 +41,8 @@ from the packed release artifact.
 Use Bun 1.4.5. From the repository root, install each app's pinned dependencies:
 
 ```sh
-bun install --cwd examples/stack-comparison/rossa
-bun install --cwd examples/stack-comparison/hono
+bun install --cwd examples/stack-comparison/rossa --frozen-lockfile
+bun install --cwd examples/stack-comparison/hono --frozen-lockfile
 ```
 
 Start either server (in separate terminals):

@@ -41,9 +41,9 @@ hashes, configuration and fixture hashes, lockfile and peer manifest hashes,
 tool versions, host identity), `practical-config.json`, `results.json`, and raw
 failure details if a run stops. Results include requests, latency percentiles,
 wall-time RPS, failures/drops/unfinished counts, server CPU/RSS deltas, and
-connection-reuse evidence. The Hono example has no separate committed lockfile;
-its pinned direct package versions are in its captured manifest and the root
-`bun.lock` hash captures the resolved workspace dependency set.
+connection-reuse evidence. The Hono fixture has its own committed `bun.lock`
+under `examples/stack-comparison/hono/`; the runner records the peer manifest
+and lockfile hashes alongside the root and Rossa fixture lock hashes.
 
 These runs are local diagnostics and emit `scored: false`. Do not use one run
 as a release performance claim. T479/T480 must select the frozen candidate,
