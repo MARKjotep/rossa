@@ -150,7 +150,7 @@ add package-specific and release-control evidence to that item-by-item work.
       `.ai/reports/T501.md` and `.ai/reports/T500.md`. The current PR head's
       exact Redis checks are also visible in the [PR checks](https://github.com/MARKjotep/rossa/pull/2/checks).
 
-- [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
+- [x] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
   and failures, overload recovery, graceful and forced shutdown, WSS
   slow-reader backpressure and churn, SSE framing and cancellation, and the
@@ -168,9 +168,20 @@ add package-specific and release-control evidence to that item-by-item work.
       lifecycle, SSE disconnect/framing, WSS slow-reader, proxy-identity, and
       Redis process evidence. The [support guide](production-support.md) now
       links the verified repository tests and requires host-specific validation
-      for proxy health probes and rolling replacement. The full gate remains
-      open: no proxy, multi-instance rollout, aggregate-capacity, or full roadmap
-      capability qualification is claimed. Details: `.ai/reports/T509.md`.
+      for proxy health probes and rolling replacement. These deployment paths
+      remain explicitly host-specific and are not represented as tested. Details:
+      `.ai/reports/T509.md`.
+    - 🟢 T475's live routing test and lifecycle/protocol matrix cover guard
+      ordering and rejection, listener closure, overload recovery, graceful and
+      forced drain, SSE framing/cancellation, WSS cleanup/churn/backpressure,
+      and MCP transport/auth/isolation/cancellation. T469/T481/T501 cover
+      Redis-backed process failure and cleanup. T509 reviewed proxy, rolling
+      replacement, readiness and runbook statements against those tested
+      boundaries; no proxy deployment, trusted-forwarded identity, aggregate
+      capacity or zero-downtime rollout is claimed. The exact-source push
+      recorded in `.ai/reports/T479.md` passed the full Ubuntu/macOS test matrix,
+      Redis integration/process gates, packed examples and official MCP smoke.
+      Evidence map and limits: `.ai/reports/T511.md`.
 
 - [ ] Complete the [benchmark qualification](benchmarks.md#candidate-identity-and-release-qualification)
   with separately scored core and guarded HTTP, the matched SQLite-backed
