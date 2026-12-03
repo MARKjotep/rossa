@@ -47,6 +47,14 @@ jobs:
         run: |
           bun install --cwd=examples/stack-comparison/rossa --frozen-lockfile --ignore-scripts
           bun install --cwd=examples/stack-comparison/hono --frozen-lockfile --ignore-scripts
+      - name: Install disposable Redis test tools on Ubuntu
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes redis-server redis-tools
+      - name: Install disposable Redis test tools on macOS
+        if: runner.os == 'macOS'
+        run: brew install redis
       - name: Verify TypeScript version
         run: bun pm ls typescript | grep -F 'typescript@5.9.3'
       - name: Dependency vulnerability scan
