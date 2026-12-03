@@ -14,11 +14,11 @@ add package-specific and release-control evidence to that item-by-item work.
 
 ## Candidate and same-revision qualification
 
-- [x] Freeze the candidate source revision. The exact Git SHA is embedded in
-  the packed archive's `build-info.json`; verify the archive SHA-256 using its
-  adjacent `.sha256` file. The external freeze report (`.ai/reports/T479.md`)
-  binds those values and records qualification evidence without making the
-  package checksum self-referential.
+- [x] Freeze the candidate source revision. The exact Git SHA is recorded in
+  the `build-info.json` sidecar generated alongside the packed archive; verify
+  the archive SHA-256 using its adjacent `.sha256` file. The external freeze
+  report (`.ai/reports/T479.md`) binds those values and records qualification
+  evidence without making the package checksum self-referential.
 
 - [x] Link the evidence inventory for all 153 roadmap rows to the frozen
   candidate SHA and tarball SHA-256. Reconcile each unchecked or yellow row
