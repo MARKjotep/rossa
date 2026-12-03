@@ -41,14 +41,15 @@ add package-specific and release-control evidence to that item-by-item work.
   declaration, and contract checks on the exact candidate. Record commands,
   results, and evidence in the external freeze report (`.ai/reports/T479.md`).
 
-    - 🟢 On implementation source `b0fc9871948515d3f929d1b27697131e86e18677`
-      (the final `0c1bd95` changes are documentation-only),
+    - 🟢 On implementation source `b0fc9871948515d3f929d1b27697131e86e18677`,
       `REDIS_URL=redis://127.0.0.1:16389 bun test` passed 964 tests across
       158 files (24,039 assertions, zero failures),
       `bun run typecheck`, `bun run contracts:check`, build/package smoke with
       TypeScript 5.9.3, `bun audit` (53 packages, no vulnerabilities), and
       `git diff --check` all passed. The full source SHA, archive digest,
-      commands, and exact-SHA results are in `.ai/reports/T479.md`.
+      commands, and exact-SHA results are in `.ai/reports/T479.md`. The current
+      candidate's exact-SHA hosted push and PR suites also passed the full test
+      job; subsequent changes here only reconcile release evidence.
 
 - [x] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
@@ -56,17 +57,18 @@ add package-specific and release-control evidence to that item-by-item work.
   run and job links.
 
     - 🟢 Exact-SHA push run
-      [`47120026193`](https://github.com/MARKjotep/rossa/actions/runs/47120026193)
+      [`47129310821`](https://github.com/MARKjotep/rossa/actions/runs/47129310821)
       and PR run
-      [`47120038524`](https://github.com/MARKjotep/rossa/actions/runs/47120038524)
-      passed on `0c1bd9558aded66d54f9044c54ab0a572af14384`: Ubuntu 24.04 x64,
+      [`47129329130`](https://github.com/MARKjotep/rossa/actions/runs/47129329130)
+      passed on `a79a34052059b020601109eba4cf2ae96243977f`: Ubuntu 24.04 x64,
       macOS 15 arm64, frozen install, audit, typecheck, tests, package build,
       TypeScript 5.9.3/7.0.2 consumers, 15 packed examples, official MCP smoke,
       and secret scans. The branch push correctly skipped default-branch
-      attestation. T504's bounded compiler timeout and 1 ms Redis timing
-      tolerance resolved the e6 PR-only failures. The final candidate archive,
-      full source identity, and latest exact-SHA hosted results are recorded in
-      `.ai/reports/T479.md`.
+      attestation. The [current PR head checks](https://github.com/MARKjotep/rossa/pull/2/checks)
+      show validation for any later checklist-only commit. T504's bounded
+      compiler timeout and 1 ms Redis timing tolerance resolved the e6 PR-only
+      failures. The final candidate archive, full source identity, and latest
+      exact-SHA hosted results are recorded in `.ai/reports/T479.md`.
 
 ## Security, package, and advertised behavior
 
@@ -91,8 +93,10 @@ add package-specific and release-control evidence to that item-by-item work.
   inventory entry. Include API, validation, SQLite persistence and shutdown
   parity for the matched Rossa and Hono notes apps.
 
-    - 🟢 The source-bound archive recorded in `.ai/reports/T479.md` passed clean
-      TypeScript 5.9.3 and 7.0.2 consumers against identical bytes. All 15
+    - 🟢 Source-bound archive SHA-256
+      `2bf70a8dfe6adc7e91138f9abf17955d9325660a0f98ea0032a79448741bceb2`,
+      recorded in `.ai/reports/T479.md`, passed clean TypeScript 5.9.3 and
+      7.0.2 consumers against identical bytes. All 15
       packed entrypoints/runtime fixtures, official-client MCP smoke, matched
       practical Rossa/Hono smoke, telemetry behavior smoke, API comparison,
       and two-artifact rollback passed against that archive. The strengthened
@@ -140,19 +144,19 @@ add package-specific and release-control evidence to that item-by-item work.
   Redis, OS and packed-package results for the same SHA.
 
     - 🟢 T469/T481/T501 passed locally, and the exact-SHA push and PR runs
-      [`47120026193`](https://github.com/MARKjotep/rossa/actions/runs/47120026193)
+      [`47129310821`](https://github.com/MARKjotep/rossa/actions/runs/47129310821)
       and
-      [`47120038524`](https://github.com/MARKjotep/rossa/actions/runs/47120038524)
+      [`47129329130`](https://github.com/MARKjotep/rossa/actions/runs/47129329130)
       passed the Redis integration and process gates on
-      `0c1bd9558aded66d54f9044c54ab0a572af14384`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
+      `a79a34052059b020601109eba4cf2ae96243977f`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
       with zero skips. T481 verified distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
       The probe verified the applied write and the subsequent explicit retry.
       T501 synchronizes the WSS broadcast on both process IDs in shared
       presence and passed twice locally; see `.ai/reports/T501.md` and
-      `.ai/reports/T500.md`. The latest exact-SHA Redis integration and process
-      results are recorded in `.ai/reports/T479.md`.
+      `.ai/reports/T500.md`. The current PR head's exact Redis checks are also
+      visible in the [PR checks](https://github.com/MARKjotep/rossa/pull/2/checks).
 
 - [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
@@ -237,15 +241,17 @@ add package-specific and release-control evidence to that item-by-item work.
     - 🟢 T473 passed the local packed CLI commands, both generated tests, and
       TypeScript 5.9.3 compilation of the generated files. The explicit
       registration decision is recorded in the [CLI guide](cli.md#discovery-decision).
-    - 🟢 Exact-SHA PR run
-      [`47127417932`](https://github.com/MARKjotep/rossa/actions/runs/47127417932)
+    - 🟢 Exact-SHA push run
+      [`47129310821`](https://github.com/MARKjotep/rossa/actions/runs/47129310821)
+      and PR run
+      [`47129329130`](https://github.com/MARKjotep/rossa/actions/runs/47129329130)
       passed the packed CLI consumer and watch smoke on Ubuntu 24.04 x64 and
-      macOS 15 arm64 for source `54a206cfeb81ba21546c1e7ade8dd0d835d6623b`.
+      macOS 15 arm64 for source `a79a34052059b020601109eba4cf2ae96243977f`.
       The smoke observed `v1` → `v2` restart on the same port, old-listener
       release, SIGTERM delivery during reload, and async disposer completion
       on Ctrl-C. Reload does not qualify async cleanup. Scope and limits are
-      documented in the [CLI guide](cli.md#development-watch-mode); exact push
-      workflow results are tracked in `.ai/reports/T500.md`.
+      documented in the [CLI guide](cli.md#development-watch-mode); current PR
+      head results remain visible from the [PR checks](https://github.com/MARKjotep/rossa/pull/2/checks).
 
 ## Release controls
 
