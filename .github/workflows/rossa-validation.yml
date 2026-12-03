@@ -30,6 +30,8 @@ jobs:
           bun-version: 1.4.5
       - name: Verify tool versions
         run: bun --version | grep -Fx '1.4.5'
+      - name: CLI development watch smoke
+        run: bun run scripts/release/smoke-cli-watch.ts
       - name: Verify runner architecture
         run: |
           uname -sm
