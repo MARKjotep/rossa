@@ -102,8 +102,9 @@ add package-specific and release-control evidence to that item-by-item work.
       inventory checked package resolution, server routes, SQLite retry, SSE,
       WSS authorization, and MCP health. T487 verified shared HTTP/MCP
       correlation IDs. T474's live parity and SIGTERM tests passed (2 tests,
-      14 assertions). Hosted same-SHA qualification and retained default-branch
-      artifact verification remain open.
+      14 assertions). Exact-SHA push and PR validation passed for the frozen
+      source recorded in `.ai/reports/T479.md`; retained default-branch artifact
+      verification remains open.
 
 - [x] Document intentional changes and migration steps from published
   `rossa@0.1.7`, including the session adapter and signing-secret changes.
@@ -113,8 +114,9 @@ add package-specific and release-control evidence to that item-by-item work.
 
     - 🟢 T478 documented and reviewed intentional changes and migration steps
       from the published baseline. See the [0.2.0 release notes](release-notes-0.2.0.md)
-      and T478 evidence (`.ai/reports/T478.md`). Same-SHA hosted and retained-
-      artifact checks remain open.
+      and T478 evidence (`.ai/reports/T478.md`). Exact-SHA hosted validation
+      passed for the frozen source recorded in `.ai/reports/T479.md`;
+      retained default-branch artifact verification remains open.
 
 - [x] Compare the packed v0.2.0 public API and documented behavior directly
   with the published `rossa@0.1.7` artifact; record intentional removals,
@@ -127,13 +129,14 @@ add package-specific and release-control evidence to that item-by-item work.
   `npm view rossa@0.1.7 dist.integrity --json`, `npm pack rossa@0.1.7 --ignore-scripts --pack-destination "$ROSSA_RELEASE_TMP"`,
   and `bun run scripts/release/compare-0.1.7.ts "$ROSSA_RELEASE_TMP/rossa-0.1.7.tgz" "$ROSSA_PACKAGE_TARBALL"`.
 
-    - 🟢 The frozen archive was compared with the verified published baseline
-      archive (SHA-256
+    - 🟢 The exact frozen archive recorded in `.ai/reports/T479.md` was
+      compared with the verified published baseline archive (SHA-256
       `7aacb4280b7545b751c6e75597b878294f58279341bfea9ef69132222cda6ec8`)
-      against the frozen archive digest recorded in `.ai/reports/T479.md`.
+      against the exact frozen archive.
       The packed root exports are 184 prior and 282 candidate, with 98 additions
       and zero removals; the session constructor/storage change is documented.
-      See `.ai/reports/T479.md` and `.ai/reports/T484.md`.
+      The exact-archive comparison and output are recorded in `.ai/reports/T479.md`;
+      see `.ai/reports/T484.md` for the inventory comparison.
 
 - [x] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
@@ -142,12 +145,12 @@ add package-specific and release-control evidence to that item-by-item work.
   and reconnect probes. Link Redis version, commands, and passing hosted
   Redis, OS and packed-package results for the same SHA.
 
-    - 🟢 T469/T481/T501 passed locally, and the exact-SHA push and PR runs
-      [`47129310821`](https://github.com/MARKjotep/rossa/actions/runs/47129310821)
-      and
-      [`47129329130`](https://github.com/MARKjotep/rossa/actions/runs/47129329130)
-      passed the Redis integration and process gates on
-      `a79a34052059b020601109eba4cf2ae96243977f`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
+    - 🟢 T469/T481/T501 passed locally, and exact-SHA push run
+      [`47134174410`](https://github.com/MARKjotep/rossa/actions/runs/47134174410)
+      and PR run
+      [`47134193057`](https://github.com/MARKjotep/rossa/actions/runs/47134193057)
+      passed the Redis integration and process gates on final source
+      `5960a7260778b8acf7b6a98cdaadf88ae3f35296`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
       with zero skips. T481 verified distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
