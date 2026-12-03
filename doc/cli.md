@@ -55,10 +55,9 @@ Bun restarts the application process when the watched source changes. The app
 must still own cleanup for resources it opens. For plugin-backed apps, handle
 `SIGINT` and `SIGTERM` and call `await app.lifecycle.shutdown()` so plugin
 disposers close databases, clients, and other external resources before the
-process exits. The [SQLite plugin example](../examples/plugins/sqlite.ts)
-shows this lifecycle pattern. The packed CLI inspection commands remain
-listener-free and should point at an entry module that does not start a server
-as a side effect.
+process exits. The [plugin guide](plugins.md) shows this lifecycle pattern.
+The packed CLI inspection commands remain listener-free and should point at an
+entry module that does not start a server as a side effect.
 
 On macOS with Bun 1.4.5, a local loopback smoke observed a `v1` listener restart
 as `v2`, confirmed the previous listener was closed before the new one served,
