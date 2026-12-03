@@ -14,10 +14,11 @@ add package-specific and release-control evidence to that item-by-item work.
 
 ## Candidate and same-revision qualification
 
-- [x] Freeze the candidate source revision and record its full Git SHA in the
-  external freeze report (`.ai/reports/T479.md`): the pushed draft candidate
-  is `c34161acc216f0226b3d5b5dad9bb8f86afe06af`. Its matching source-bound
-  archive digest is recorded there to avoid a self-referential package hash.
+- [x] Freeze the candidate source revision. The exact Git SHA is embedded in
+  the packed archive's `build-info.json`; verify the archive SHA-256 using its
+  adjacent `.sha256` file. The external freeze report (`.ai/reports/T479.md`)
+  binds those values and records qualification evidence without making the
+  package checksum self-referential.
 
 - [x] Link the evidence inventory for all 153 roadmap rows to the frozen
   candidate SHA and tarball SHA-256. Reconcile each unchecked or yellow row
@@ -26,8 +27,8 @@ add package-specific and release-control evidence to that item-by-item work.
   review links.
 
     - 🟢 All 153 roadmap rows have evidence; none are unchecked and 23 remain
-      yellow/partial with limits recorded. The inventory is bound to the frozen
-      SHA and archive digest in `.ai/reports/T479.md`.
+      yellow/partial with limits recorded. The source SHA and archive digest
+      associated with this inventory are recorded in `.ai/reports/T479.md`.
 - [x] On that exact SHA, reconcile `package.json`, the public API snapshot,
   README, changelog, examples, and production-support claims. Do not claim an
   unqualified capability; if any in-scope item fails, hold the entire release.
