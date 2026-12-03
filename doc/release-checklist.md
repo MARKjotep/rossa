@@ -39,7 +39,7 @@ add package-specific and release-control evidence to that item-by-item work.
 
 - [x] Run the agreed core correctness suite and required TypeScript, build,
   declaration, and contract checks on the exact candidate. Record commands,
-  results, and evidence links: `TBD`.
+  results, and evidence in the external freeze report (`.ai/reports/T479.md`).
 
     - 🟢 On the frozen source SHA, `REDIS_URL=redis://127.0.0.1:16389 bun test`
       passed 964 tests across 158 files (24,038 assertions, zero failures),
@@ -159,12 +159,12 @@ add package-specific and release-control evidence to that item-by-item work.
   attempts. Base comparative and capacity claims on reproducible qualified
   evidence.
 
-    - 🟢 The T476 retry completed two fixed-JSON sessions and the shared-client
+    - 🟢 The T476 retry completed two fixed-JSON sessions and a shared-client
       matrix on an earlier local QA tarball (140 trials total, zero request
-      errors); noisy shared rows remain unscored. T482/T483 package-bound
-      workload smokes now pass on v6, but do not provide timing scores. The v3
-      continuation stopped mid fixed-JSON session 2 at the owner's request
-      and is not scored. V4 has not been timed. Defer timing until it is the
+      errors); noisy shared rows remain unscored. Practical and telemetry
+      behavior smokes pass on the frozen archive, but they do not provide
+      timing scores. The v3 continuation stopped mid fixed-JSON session 2 at
+      the owner's request and is not scored. Defer full timing until it is the
       only remaining release work. [Per-trial results](benchmarks-v0.2.0-final.json)
 
 ## Observability and developer tooling
