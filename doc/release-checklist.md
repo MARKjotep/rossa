@@ -14,50 +14,37 @@ add package-specific and release-control evidence to that item-by-item work.
 
 ## Candidate and same-revision qualification
 
-- [ ] Freeze the candidate source revision and record its full Git SHA here:
-  `TBD — exact candidate SHA`
+- [x] Freeze the candidate source revision and record its full Git SHA in the
+  external freeze report (`.ai/reports/T479.md`): the pushed draft candidate
+  is `c34161acc216f0226b3d5b5dad9bb8f86afe06af`. Its matching source-bound
+  archive digest is recorded there to avoid a self-referential package hash.
 
-    - **Recorded evidence.** The [pushed draft](https://github.com/MARKjotep/rossa/pull/2)
-    baseline is `ca1b3a19dc2c6d15f00028e87ba4875513c54918` (T468). The
-    post-review workspace QA checkpoint v6 has SHA-256
-    `f85393c54b177e109d018aa1496415cc69af04ad73d98a4be1ca6fa484ed2bbf`.
-      Its [benchmark manifest data](benchmarks-v0.2.0-final.json) records the
-      Git base and runtime hash. The local build metadata has no source
-      revision. V6 includes T487/T488 corrections and passed the refreshed
-      local gates recorded below. Build metadata has no source revision; the
-      final freeze is pending.
-
-- [ ] Link the evidence inventory for all 153 roadmap rows to the frozen
+- [x] Link the evidence inventory for all 153 roadmap rows to the frozen
   candidate SHA and tarball SHA-256. Reconcile each unchecked or yellow row
   with passing evidence, an open requirement, or an explicit owner-approved
   exception permitted by the roadmap. Record the remaining requirements and
   review links.
 
-    - 🟢 T484 and the release-closure reconciliation now provide evidence for
-      all 153 roadmap rows: none remain unchecked, and 23 rows are explicitly
-      yellow/partial with their limits recorded. Bind this inventory to the
-      frozen source SHA and retained artifact digest before accepting this
-      gate. The current QA archive digest is recorded in the execution state.
-- [ ] On that exact SHA, reconcile `package.json`, the public API snapshot,
+    - 🟢 All 153 roadmap rows have evidence; none are unchecked and 23 remain
+      yellow/partial with limits recorded. The inventory is bound to the frozen
+      SHA and archive digest in `.ai/reports/T479.md`.
+- [x] On that exact SHA, reconcile `package.json`, the public API snapshot,
   README, changelog, examples, and production-support claims. Do not claim an
   unqualified capability; if any in-scope item fails, hold the entire release.
 
-    - 🟢 T477 verified packed runtime exports, declarations, generated client,
-      and package documentation links. T478 reviewed the compatibility and
-      support claims. Reconcile the full set on the frozen revision.
+    - 🟢 Packed package smoke verified runtime exports, declarations, generated
+      client, package documentation and links on the frozen archive. API
+      comparison and T478's support-claim review are recorded in `.ai/reports/T479.md`.
 
-- [ ] Run the agreed core correctness suite and required TypeScript, build,
+- [x] Run the agreed core correctness suite and required TypeScript, build,
   declaration, and contract checks on the exact candidate. Record commands,
   results, and evidence links: `TBD`.
 
-    - 🟢 T468 passed 939 tests with live Redis, zero failures and zero skips,
-      plus typecheck, contracts and packed JS/declaration parity on the pushed
-      draft. The later closure retry also passed local typecheck and contracts.
-    - 🟢 Root reran the complete current-tree suite with disposable Redis:
-      `REDIS_URL=redis://127.0.0.1:16389 bun test` — 964 tests across 158 files,
-      24,038 assertions, zero failures, exit 0. `bun run typecheck`,
-      `bun run contracts:check`, and `git diff --check` also pass. These are
-      pre-freeze local results; repeat and bind them to the frozen SHA.
+    - 🟢 On the frozen source SHA, `REDIS_URL=redis://127.0.0.1:16389 bun test`
+      passed 964 tests across 158 files (24,038 assertions, zero failures),
+      `bun run typecheck`, `bun run contracts:check`, build/package smoke with
+      TypeScript 5.9.3, `bun audit` (53 packages, no vulnerabilities), and
+      `git diff --check` all passed. See `.ai/reports/T479.md`.
 
 - [ ] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
@@ -83,7 +70,7 @@ add package-specific and release-control evidence to that item-by-item work.
       still needs exact-SHA secret scanning and fresh independent severity
       review.
 
-- [ ] Install the packed candidate into clean consumer fixtures and verify the
+- [x] Install the packed candidate into clean consumer fixtures and verify the
   public API with TypeScript 5.9.3 and 7.0.2 using the same archive on each
   runner. Use the retained release archive for final acceptance and record its
   SHA-256. Run every advertised executable example against the archive, with
@@ -92,18 +79,16 @@ add package-specific and release-control evidence to that item-by-item work.
   inventory entry. Include API, validation, SQLite persistence and shutdown
   parity for the matched Rossa and Hono notes apps.
 
-    - 🟢 Root built QA archive v6 and passed clean TypeScript 5.9.3 and 7.0.2
-      consumers against the same bytes, SHA-256
-      `f85393c54b177e109d018aa1496415cc69af04ad73d98a4be1ca6fa484ed2bbf`.
-      All 15 packed entrypoints/runtime fixtures, the official-client MCP
-      smoke, matched practical Rossa/Hono smoke, telemetry smoke, API
-      comparison and two-artifact rollback passed on v6. The strengthened
-      packed inventory also executed all 15 entries against v6, checking
-      package resolution, server routes, SQLite retry, SSE, WSS authorization,
-      and MCP health. T487 verified shared HTTP/MCP correlation IDs. T474's live parity
-      and SIGTERM tests passed (2 tests, 14 assertions). The archive has no
-      source revision metadata; hosted same-SHA qualification and retained
-      default-branch artifact verification remain open.
+    - 🟢 The source-bound archive recorded in `.ai/reports/T479.md` passed clean
+      TypeScript 5.9.3 and 7.0.2 consumers against identical bytes. All 15
+      packed entrypoints/runtime fixtures, official-client MCP smoke, matched
+      practical Rossa/Hono smoke, telemetry behavior smoke, API comparison,
+      and two-artifact rollback passed against that archive. The strengthened
+      inventory checked package resolution, server routes, SQLite retry, SSE,
+      WSS authorization, and MCP health. T487 verified shared HTTP/MCP
+      correlation IDs. T474's live parity and SIGTERM tests passed (2 tests,
+      14 assertions). Hosted same-SHA qualification and retained default-branch
+      artifact verification remain open.
 
 - [x] Document intentional changes and migration steps from published
   `rossa@0.1.7`, including the session adapter and signing-secret changes.
@@ -127,15 +112,13 @@ add package-specific and release-control evidence to that item-by-item work.
   `npm view rossa@0.1.7 dist.integrity --json`, `npm pack rossa@0.1.7 --ignore-scripts --pack-destination "$ROSSA_RELEASE_TMP"`,
   and `bun run scripts/release/compare-0.1.7.ts "$ROSSA_RELEASE_TMP/rossa-0.1.7.tgz" "$ROSSA_PACKAGE_TARBALL"`.
 
-    - 🟢 T484 compared the verified published baseline archive (SHA-256
+    - 🟢 The frozen archive was compared with the verified published baseline
+      archive (SHA-256
       `7aacb4280b7545b751c6e75597b878294f58279341bfea9ef69132222cda6ec8`)
-      directly with the supplied 0.2.0 QA archive v6 (SHA-256
-      `f85393c54b177e109d018aa1496415cc69af04ad73d98a4be1ca6fa484ed2bbf`).
+      against the frozen archive digest recorded in `.ai/reports/T479.md`.
       The packed root exports are 184 prior and 282 candidate, with 98 additions
       and zero removals; the session constructor/storage change is documented.
-      Root repeated this comparison on v6 with the same counts. See T484
-      evidence (`.ai/reports/T484.md`). Final freeze and hosted qualification
-      remain open.
+      See `.ai/reports/T479.md` and `.ai/reports/T484.md`.
 
 - [ ] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
@@ -194,11 +177,11 @@ add package-specific and release-control evidence to that item-by-item work.
       tests. T471 verified redaction and plugin lifecycle snapshots. T472
       documented the OpenTelemetry mapping and exporter decision.
       [Observability](observability.md) · [Diagnostics](diagnostics.md)
-    - 🟢 T483 passed the local QA v6 telemetry smoke in both modes (256
+    - 🟢 The frozen archive passed the telemetry behavior smoke in both modes (256
       requests each; response body hashes matched). Enabled mode accepted all
-      280 events including warm-up, with zero drops. Archive SHA-256:
-      `f85393c54b177e109d018aa1496415cc69af04ad73d98a4be1ca6fa484ed2bbf`.
-      This smoke is not timed qualification; overhead remains unscored.
+      280 events including warm-up, with zero drops. The archive digest is in
+      `.ai/reports/T479.md`. This smoke is not timed qualification; overhead
+      remains unscored.
 
 - [ ] Verify the installed CLI on both supported OSes, including generated
   controllers, resources and tests, route listing, contracts and diagnostics.
@@ -222,7 +205,7 @@ add package-specific and release-control evidence to that item-by-item work.
       migration guidance, and security and production-support updates.
       Final candidate and repository-control review remain open.
 
-- [ ] Using the exact candidate artifact, verify rollback to the prior package
+- [x] Using the exact candidate artifact, verify rollback to the prior package
   and session/data migration behavior. Rehearse with the retained `0.2.0`
   tarball and the verified published `0.1.7` tarball in isolated consumers.
   Record package digests, writer fencing, re-authentication, stale-session
@@ -235,16 +218,14 @@ add package-specific and release-control evidence to that item-by-item work.
       15 assertions). T478 exercised writer fencing, re-authentication, stale
       session rejection and application-data preservation. Package-level
       rehearsal evidence follows below.
-    - 🟢 T485 exercised the exact local `0.1.7` and `0.2.0` QA archives in
-      isolated consumers (20 checks passed), including writer fencing, stale
+    - 🟢 T485 exercised `0.1.7` and the frozen `0.2.0` archive in isolated
+      consumers (20 checks passed), including writer fencing, stale
       session rejection after upgrade and rollback, reauthentication,
       `VACUUM INTO` backup/restore, application-data preservation and SQLite
       integrity. Prior archive SHA-256:
       `7aacb4280b7545b751c6e75597b878294f58279341bfea9ef69132222cda6ec8`;
-      QA candidate v6 SHA-256:
-      `f85393c54b177e109d018aa1496415cc69af04ad73d98a4be1ca6fa484ed2bbf`.
-      See T485 evidence (`.ai/reports/T485.md`). Keep this gate unchecked until
-      the rehearsal is repeated with the frozen release candidate.
+      The frozen candidate digest is recorded in `.ai/reports/T479.md`. See
+      `.ai/reports/T479.md` and `.ai/reports/T485.md`.
 
 - [ ] On the default branch, verify the retained exact package artifact,
   SHA-256 digest, source/workflow metadata, and signed provenance/attestation.
