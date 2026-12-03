@@ -20,3 +20,9 @@ condition = "AND"
 paths = ['''(^|/)scripts/release/smoke-packed-examples\.ts$''']
 regexTarget = "secret"
 regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']
+
+[[allowlists]]
+description = "The RFC 6455 sample nonce occurred as public test data in this one historical commit."
+condition = "AND"
+commits = ["c34161acc216f0226b3d5b5dad9bb8f86afe06af"]
+paths = ['''(^|/)scripts/release/smoke-packed-examples\.ts$''']

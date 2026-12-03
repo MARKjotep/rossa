@@ -1,7 +1,10 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { McpController, Rossa, mcp, z } from "../../src/index";
+import { loadBenchmarkRuntime } from "./candidate-package-runtime";
 import { getFreePort } from "../helpers";
 import { cpus, hostname, release } from "node:os";
+
+const candidateRuntime = await loadBenchmarkRuntime();
+const { McpController, Rossa, mcp, z } = candidateRuntime.exports as typeof import("../../src/index");
 
 type ServerMode = "raw-bun-sdk" | "rossa-sdk-route";
 const protocolVersion = "2025-06-18";
@@ -459,6 +462,7 @@ async function runMain(): Promise<void> {
       processPlacement: "Each peer server and its load generator run in separate Bun child processes. Server CPU and RSS snapshots exclude the load-generator process; warm-up uses a separate load-generator child.",
       clientFetch: "Short-lived load-generator requests send Connection: close to disable connection reuse. This reproducibility profile is not production-representative.",
       limitation: "This compares raw Bun routing with the Rossa route/context wrapper, not different MCP implementations or independent-client performance. Server CPU is sampled as a process CPU delta around each load-generator batch; RSS records before/after points.",
+      ...candidateRuntime.metadata,
     },
     reports,
   });

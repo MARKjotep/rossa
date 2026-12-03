@@ -12,6 +12,11 @@ for (let i = 2; i < Bun.argv.length; i++) {
 const archive = resolve(args.get("archive") ?? process.env.ROSSA_CANDIDATE_TARBALL ?? "");
 const output = resolve(args.get("output") ?? "");
 const smoke = args.has("smoke");
+const firstImplementation = process.env.PRACTICAL_FIRST_IMPLEMENTATION ?? "rossa";
+if (firstImplementation !== "rossa" && firstImplementation !== "hono") {
+  throw new Error("PRACTICAL_FIRST_IMPLEMENTATION must be rossa or hono");
+}
+const implementationOrder = firstImplementation === "rossa" ? ["rossa", "hono"] as const : ["hono", "rossa"] as const;
 if (!archive || !output || !await Bun.file(archive).exists()) {
   console.error("Usage: bun run scripts/bench/practical/run.ts --archive <rossa.tgz> --output <new-directory> [--smoke]");
   process.exit(2);
@@ -51,7 +56,7 @@ try {
   const manifest = {
     createdAt: new Date().toISOString(), candidateTarball: archive, candidateTarballSha256: await hashFile(archive),
     packageJavaScriptSha256: await hashFile(join(packedRoot, "dist/index.js")),
-    configuration: { mode: smoke ? "smoke" : "timed", warmupRequests: smoke ? 0 : 1000, measuredRequests: smoke ? 48 : 50000, concurrency: smoke ? 4 : 8, seedRows: 16, connection: "HTTP keep-alive; same-origin fetch pool", sqlite: "journal_mode=DELETE; synchronous=FULL; foreign_keys=ON" },
+    configuration: { mode: smoke ? "smoke" : "timed", warmupRequests: smoke ? 0 : 1000, measuredRequests: smoke ? 48 : 50000, concurrency: smoke ? 4 : 8, seedRows: 16, connection: "HTTP keep-alive; same-origin fetch pool", sqlite: "journal_mode=DELETE; synchronous=FULL; foreign_keys=ON", implementationOrder },
     configurationSha256: "written-after-config", fixtureSha256: await hashFile("test/load/http-performance/practical/server.ts"),
     peerPackageManifestSha256: await hashFile("examples/stack-comparison/hono/package.json"),
     runnerSha256: await hashFile("scripts/bench/practical/run.ts"),
@@ -65,7 +70,7 @@ try {
   await writeFile(join(output, "run-manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
   const runs = [];
-  for (const implementation of ["rossa", "hono"] as const) {
+  for (const implementation of implementationOrder) {
     const db = join(databaseDir, `${implementation}.sqlite`);
     const port = await freePort();
     child = Bun.spawn(["bun", "run", server], { cwd: workspace, env: { ...process.env, IMPLEMENTATION: implementation, DB_FILE: db, PORT: String(port), SEED_ROWS: "16" }, stdout: "pipe", stderr: "pipe" });
@@ -124,7 +129,7 @@ try {
     const exitCode = await child.exited;
     childStderr = await new Response(child.stderr as ReadableStream<Uint8Array>).text();
     if (exitCode !== 0) throw new Error(`${implementation} exited ${exitCode}: ${childStderr}`);
-    if (failures.length || latencies.length !== measured || connectionIds.size >= latencies.length) throw new Error(`${implementation} acceptance failed: ${JSON.stringify(runs.at(-1))}`);
+    if (failures.length || latencies.length !== measured || connectionIds.size === 0 || connectionIds.size >= latencies.length) throw new Error(`${implementation} acceptance failed: ${JSON.stringify(runs.at(-1))}`);
     await rm(db, { force: true });
     child = undefined;
   }

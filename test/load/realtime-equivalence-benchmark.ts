@@ -1,7 +1,11 @@
-import { Methods, Rossa, Websocket, route, wss } from "../../src/index";
-import type { ctx, wssMessage } from "../../src/index";
+import { loadBenchmarkRuntime } from "./candidate-package-runtime";
 import { getFreePort } from "../helpers";
 import { cpus, hostname, release } from "node:os";
+
+const candidateRuntime = await loadBenchmarkRuntime();
+const { Methods, Rossa, Websocket, route, wss } = candidateRuntime.exports as typeof import("../../src/index");
+type ctx = import("../../src/index").ctx;
+type wssMessage = import("../../src/index").wssMessage;
 
 type ServerKind = "raw-bun" | "rossa";
 type RealtimeWorkload = "sse" | "wss-echo" | "wss-broadcast";
@@ -482,6 +486,7 @@ console.log(JSON.stringify({
       "Raw Bun uses native ServerWebSocket.send for echo and sender-excluding broadcast; Rossa routes preserve the received JSON text and use its topic broadcast API.",
       "Each sample starts a fresh server and client set. WSS warm-up defaults to one second of target messages, is delivered before measurement, and is excluded from measured counters and resource samples.",
     ],
+    ...candidateRuntime.metadata,
   }, results: resultRows,
 }, null, 2));
 }

@@ -28,6 +28,71 @@ JSON peer rows need more trials where the matching raw baseline exceeds the
 predeclared variance limit. Do not combine the clean 0.1.7 source archive,
 dirty T016 WSS records, and T464 package SHA into one baseline.
 
+## Current package-bound qualification
+
+The latest full qualification ran on 2026-12-03 against source revision
+`f38f6a77d99169cb3b807cfb6eeea9ae1e252ff9`, archive SHA-256
+`6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839`, and
+runtime JavaScript SHA-256
+`9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768`.
+It used Bun 1.4.5 on an Apple M1 Pro with 8 logical CPUs. Full per-trial
+measurements, workload and lock hashes, host checks, and exact commands are in
+[`benchmarks-v0.2.0-qualification.json`](benchmarks-v0.2.0-qualification.json).
+
+The fixed-JSON run completed two sessions with five 100,000-request trials per
+peer in each session. All trials passed response, body, and connection checks
+with zero errors. Rossa measured 39,143 RPS in session 1 and 38,550 RPS in
+session 2 (p95 0.288 and 0.296 ms). Raw Bun fetch measured 39,910–40,047 RPS;
+Elysia measured 39,053–40,018 RPS; Hono measured 39,909–40,048 RPS. Rossa's
+per-session RPS CV stayed below 1%. The separate five-round shared-client
+matrix also had zero request errors and low Rossa variance:
+
+| Server | Plain text RPS | Fixed JSON RPS | Dynamic JSON RPS | Fixed JSON p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Raw Bun fetch | 37,323 | 37,340 | 37,404 | 0.292 |
+| Raw Bun native routes | 37,670 | 37,417 | 37,365 | 0.292 |
+| **Rossa 0.2.0** | **36,582** | **36,409** | **36,595** | **0.285** |
+| Elysia | 37,647 | 37,337 | 37,372 | 0.290 |
+| Hono | 37,767 | 37,335 | 37,353 | 0.287 |
+| Next.js App Router on Node | 4,169 | 4,644 | 4,322 | 2.273 |
+
+These values are local measurements of the stated stacks, not production
+capacity promises. Rossa's throughput is close to Bun, Elysia, and Hono for
+these simple routes, while the fixed-JSON server CPU cost remains higher. One
+Elysia fixed-JSON p99 row exceeded the 15% CV limit and needs more samples
+before that peer tail value is scored.
+
+The matched guarded JSON and SQLite notes fixture completed three serial
+50,000-request samples per implementation with zero failures and verified
+keep-alive reuse. The runner alternated which implementation started first.
+Median RPS was 20,138 for Rossa and 32,746 for Hono; median p95 was 0.842 ms
+and 0.334 ms respectively. Both rows' RPS, p95, and p99 CV values stayed below
+the T016 thresholds. The harness retains `scored: false`, so these remain
+local diagnostics until the release scoring review.
+
+The SQLite repository benchmark used WAL, `synchronous=NORMAL`, a 250 ms busy
+timeout, foreign keys, and four operations per cycle. Across three samples,
+repository median throughput was 8,495 cycles/s (range 7,837–8,561) versus
+8,523 cycles/s (8,497–8,615) for parameterized Bun SQL, with zero errors. The
+repository first-sample cold-start variance is retained in the linked data.
+
+The realtime run delivered every expected SSE and WSS event with zero errors
+across three samples. With five SSE clients, observed delivery was 4.96–4.97
+events/s for both peers. With 20 WSS clients at a 50-message/s target, echo
+delivery medians were 44.92/s for Rossa and 44.96/s for raw Bun; sender-excluding
+broadcast medians were 851.69/s and 852.18/s. These are controlled local
+workloads, not connection-capacity claims. MCP's three 1,000-request samples
+also had zero warm-up or measured errors: median throughput was 1,109 req/s
+for Rossa and 1,080 req/s for raw Bun.
+
+The telemetry pair completed three 100,000-request trials per mode at
+concurrency 64, with matching response hashes, zero request errors, 64 reused
+sockets, and no dropped events. Median throughput was 39,485 RPS with
+telemetry disabled and 38,096 RPS enabled (3.5% lower); enabled mode accepted
+all 105,000 events including warm-up. This delta is within the predeclared 10%
+threshold. Process CPU/RSS combined server and generator in this harness, so
+those values are not isolated server resource measurements.
+
 The v0.2.0 benchmark exercises the JavaScript exported by a package built from the release candidate. Rossa registers three public, unguarded controllers and serves them through `Rossa.serve()` with identity encoding. The workloads are a two-byte plain text response, serialization of a fixed JSON object on each request, and JSON serialization with a captured route parameter. The server and load generator run on the same Mac over loopback with HTTP keep-alive and concurrency 8.
 
 The fixed JSON comparison uses separate server and generator processes, two quiet-host sessions, five trials per variant per session, and 100,000 measured requests per trial. Each trial warms up for at least 3,000 requests and one second. It uses two equivalent raw `Bun.serve()` fetch controls to show normal run variation. The client verifies status, body, media type, and sampled connection reuse. Reported CPU is measured server CPU per completed request. Peak RSS is the highest server RSS observed inside each measurement window and includes the shared fixture code loaded by the server. The tables report medians across trials.

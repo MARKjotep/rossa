@@ -159,17 +159,27 @@ add package-specific and release-control evidence to that item-by-item work.
   attempts. Base comparative and capacity claims on reproducible qualified
   evidence.
 
-    - 🟢 The T476 retry completed two fixed-JSON sessions and a shared-client
-      matrix on an earlier local QA tarball (140 trials total, zero request
-      errors); noisy shared rows remain unscored. Practical and telemetry
-      behavior smokes pass on the frozen archive, but they do not provide
-      timing scores. The v3 continuation stopped mid fixed-JSON session 2 at
-      the owner's request and is not scored. Defer full timing until it is the
-      only remaining release work. [Per-trial results](benchmarks-v0.2.0-final.json)
+    - 🟢 Full package-bound local workloads now cover the fixed/shared HTTP
+      comparison, guarded JSON and SQLite notes, SQLite repository versus raw
+      SQL, SSE/WSS, MCP, telemetry disabled/enabled, and the Next.js/Node group.
+      Archive SHA-256 is
+      `6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839`;
+      runtime SHA-256 is
+      `9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768`.
+      All measured workloads completed with zero errors. The practical paired
+      fixture used three alternating-order 50,000-request samples; its RPS,
+      p95 and p99 CVs stayed below the T016 thresholds. Full measurements and
+      commands are in
+      [`benchmarks-v0.2.0-qualification.json`](benchmarks-v0.2.0-qualification.json).
+    - 🟡 Keep this gate open: practical outputs remain marked `scored: false`,
+      the Elysia shared-matrix fixed-JSON p99 CV exceeded 15% and needs more
+      trials, and no production-capacity claim is supported. Root must finish
+      the explicit T016 scoring review on the final retained artifact before
+      checking the gate.
 
 ## Observability and developer tooling
 
-- [ ] Verify structured HTTP and MCP events, stable error identification,
+- [x] Verify structured HTTP and MCP events, stable error identification,
   trusted correlation and trace context, bounded metrics and sink delivery,
   and redacted route, guard and plugin diagnostics. Link contract tests, the
   disabled-overhead result and the documented OpenTelemetry evaluation.
@@ -181,8 +191,16 @@ add package-specific and release-control evidence to that item-by-item work.
     - 🟢 The frozen archive passed the telemetry behavior smoke in both modes (256
       requests each; response body hashes matched). Enabled mode accepted all
       280 events including warm-up, with zero drops. The archive digest is in
-      `.ai/reports/T479.md`. This smoke is not timed qualification; overhead
-      remains unscored.
+      `.ai/reports/T479.md`. This smoke verifies parity and delivery; timed
+      overhead evidence is recorded below.
+    - 🟢 On archive SHA-256
+      `6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839`,
+      three 100,000-request trials per mode completed with matching body hashes,
+      zero request failures, 64 reused sockets, and zero dropped events. The
+      enabled sink accepted all 105,000 events per trial including warm-up.
+      Median throughput was 39,485 RPS disabled and 38,096 enabled (3.5%
+      lower, within the 10% threshold). Timed results and workload hashes are
+      in [`benchmarks-v0.2.0-qualification.json`](benchmarks-v0.2.0-qualification.json).
 
 - [ ] Verify the installed CLI on both supported OSes, including generated
   controllers, resources and tests, route listing, contracts and diagnostics.
@@ -193,6 +211,12 @@ add package-specific and release-control evidence to that item-by-item work.
       TypeScript 5.9.3 compilation of the generated files. The explicit
       registration decision is recorded in the [CLI guide](cli.md#discovery-decision).
       Hosted OS and watch evidence remain open.
+    - 🟢 macOS Bun 1.4.5 watch smoke served `v1`, restarted to `v2` after a
+      source edit, and closed the old listener before replacement. The
+      plugin probe received `SIGTERM` on reload but the async disposer did not
+      finish before Bun started the replacement; a normal Ctrl-C did run it.
+      Scope and limits are documented in the [CLI guide](cli.md#development-watch-mode).
+      Hosted macOS/Linux CLI checks remain open.
 
 ## Release controls
 

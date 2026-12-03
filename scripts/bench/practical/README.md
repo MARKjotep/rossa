@@ -28,6 +28,10 @@ bun run scripts/bench/practical/run.ts \
   --output /private/tmp/rossa-practical-session-1
 ```
 
+Set `PRACTICAL_FIRST_IMPLEMENTATION=hono` to run Hono before Rossa. Alternate
+the first implementation across repeated sessions to reduce fixed-order bias;
+the selected order is recorded in the run manifest.
+
 The full mode warms each server with 1,000 requests, then runs 50,000 requests
 at concurrency 8, alternating the guarded validated JSON POST and seeded
 SQLite notes query. It starts and stops Rossa and Hono sequentially. Each
@@ -47,7 +51,7 @@ and lockfile hashes alongside the root and Rossa fixture lock hashes.
 
 These runs are local diagnostics and emit `scored: false`. Do not use one run
 as a release performance claim. T479/T480 must select the frozen candidate,
-run sessions serially on the approved host, collect at least three baselines,
-apply the release plan's CV and delta gates, and retain persistently noisy rows
-as unscored. This fixture covers practical HTTP and SQLite only; it makes no
-telemetry-enabled/disabled comparison.
+run sessions serially on the approved host, alternate the first implementation,
+collect at least three samples, apply the release plan's CV and delta gates,
+and retain persistently noisy rows as unscored. This fixture covers practical
+HTTP and SQLite only; it makes no telemetry-enabled/disabled comparison.

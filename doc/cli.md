@@ -42,6 +42,34 @@ module. Diagnostics use the framework's redacted snapshot contract and output
 stable JSON. Generated contract output contains `openapi.json` and
 `fetch-client.ts` and is written without overwriting existing files.
 
+## Development watch mode
+
+Run an executable server entry point with Bun's watcher during local
+development:
+
+```sh
+bun --watch src/server.ts
+```
+
+Bun restarts the application process when the watched source changes. The app
+must still own cleanup for resources it opens. For plugin-backed apps, handle
+`SIGINT` and `SIGTERM` and call `await app.lifecycle.shutdown()` so plugin
+disposers close databases, clients, and other external resources before the
+process exits. The [SQLite plugin example](../examples/plugins/sqlite.ts)
+shows this lifecycle pattern. The packed CLI inspection commands remain
+listener-free and should point at an entry module that does not start a server
+as a side effect.
+
+On macOS with Bun 1.4.5, a local loopback smoke observed a `v1` listener restart
+as `v2`, confirmed the previous listener was closed before the new one served,
+and confirmed Ctrl-C closed the final listener. A second probe with a Rossa
+plugin disposer received `SIGTERM` during the watch restart, but Bun started the
+replacement before the asynchronous disposer completed; the disposer did
+complete on Ctrl-C. Treat watch reload as a development convenience, not as a
+graceful-shutdown test for async resources. Verify plugin cleanup separately
+with a supervisor or test that waits for `app.lifecycle.shutdown()`. Hosted
+macOS/Linux CLI checks also remain necessary.
+
 ## Discovery decision
 
 Controller and resource discovery is intentionally not enabled. Bun supports

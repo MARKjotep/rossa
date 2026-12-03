@@ -189,6 +189,15 @@ The separate Node group uses Node v24.22.3, Fastify 5.12.8, and NestJS 12.6.3 wi
 
 ## R06-04 equivalent SQL and protocol workloads
 
+The SQLite CRUD, SSE/WSS realtime, and MCP equivalence runners accept
+`ROSSA_CANDIDATE_TARBALL=/path/to/rossa-0.2.0.tgz`. They install that local
+archive into an isolated temporary package directory and use its `dist/index.js`
+for every Rossa peer. Output metadata then includes
+`benchmarkTarballSha256`, `benchmarkRuntimePath`, and
+`benchmarkRuntimeSha256`. The temporary install is removed when the runner
+exits, including failed setup. With the variable unset, each runner keeps using
+the checked-out `src/index` as before.
+
 These comparisons pair Rossa with raw Bun paths in the same runtime while preserving operation and delivery semantics. They are independent workload observations, not cross-protocol scores. Source was dirty at run time. The original SQL result retains the [120-file source manifest](results/2026-12-01/r06-04-source-manifest.json) captured for that run (source-tree SHA-256 `94952eb58d9b56eb7277b976be47771627a39dbe9f9d1424cfb8951d23b90690`; manifest SHA-256 `87bfaf0b5237ef7537aff22122c664eb8662d9d0ae8caff1f2a57a48b7c07439`). The refreshed MCP/realtime runs use a separate [120-file rerun source manifest](results/2026-12-01/r06-04-rerun-source-manifest.json) (source-tree SHA-256 `8d758ccfb64228737a535cc31525206bb201eeead760357f292c751598d8426e`; manifest SHA-256 `145370d86c8c3747fef369ffaf454b41720993d4344cf6a97f07cdbad59694a6`), which both result records reference. Git HEAD `3a1cbb037d894096a19624f034a5bf38589ed285` is only the base revision. The shared root `bun.lock` SHA-256 is `4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb`. Result hostnames are redacted.
 
 ### SQLite CRUD
