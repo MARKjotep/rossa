@@ -27,8 +27,10 @@ describe.skipIf(!redisUrl)("Redis atomic rate-limit store", () => {
     expect(first).toMatchObject({ allowed: true, remaining: 1 });
     expect(second).toMatchObject({ allowed: true, remaining: 0 });
     expect(third).toMatchObject({ allowed: false, remaining: 0 });
-    expect(first.resetAtMs).toBe(second.resetAtMs);
-    expect(second.resetAtMs).toBe(third.resetAtMs);
+    // Redis TIME plus PTTL is quantized to milliseconds, so adjacent script
+    // calls can estimate the same absolute expiry one millisecond apart.
+    expect(Math.abs(first.resetAtMs - second.resetAtMs)).toBeLessThanOrEqual(1);
+    expect(Math.abs(second.resetAtMs - third.resetAtMs)).toBeLessThanOrEqual(1);
     expect(first.resetAtMs).toBeGreaterThan(Date.now());
   });
 

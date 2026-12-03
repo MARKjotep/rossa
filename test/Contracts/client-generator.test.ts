@@ -221,7 +221,7 @@ void [accepted, missingQuery, missingHeaders, rejectedRequest, rejectedQuery, mi
       const optionalCheck = Bun.spawnSync([...typeScriptCompiler, "--noEmit", "--strict", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler", "--lib", "ES2022,DOM", "optional.ts", "optional-consumer.ts"], { cwd: dir, stdout: "pipe", stderr: "pipe" });
       expect(optionalCheck.exitCode, new TextDecoder().decode(optionalCheck.stderr) + new TextDecoder().decode(optionalCheck.stdout)).toBe(0);
     } finally { await rm(dir, { recursive: true, force: true }); }
-  });
+  }, 30_000);
 
   it("runs against a loopback server with encoded paths, prefixes, repeated query, headers, media, auth, statuses, and aborts", async () => {
     const dir = await mkdtemp(join(tmpdir(), "rossa-client-runtime-"));

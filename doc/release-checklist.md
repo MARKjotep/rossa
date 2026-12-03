@@ -49,17 +49,16 @@ add package-specific and release-control evidence to that item-by-item work.
       `git diff --check` all passed. The full source SHA, archive digest,
       commands, and exact-SHA results are in `.ai/reports/T479.md`.
 
-- [x] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
+- [ ] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
   consumers, advertised example smokes, and secret scanning. Record workflow
   run and job links.
 
-    - 🟢 The exact-SHA push and PR runs completed with Ubuntu, macOS, Redis
-      integration, Redis process
-      fault, package/example and secret-scan jobs successful. The attestation
-      job is correctly skipped for this non-default branch; default-branch
-      artifact retention and provenance remain open. Exact source SHA and run
-      links are in `.ai/reports/T479.md`.
+    - 🟡 The push run for `e6a0ea957ca21e3eda71e2e2dfd9505e3504bd73` passed,
+      but the PR run failed one macOS generated-client compile timeout and one
+      Redis reset-time assertion that differed by 1 ms. T504 adjusts the test
+      precision and timeout; leave the gate open until both exact-SHA workflows
+      pass. Run links and eventual final SHA are in `.ai/reports/T479.md`.
 
 ## Security, package, and advertised behavior
 
@@ -125,18 +124,19 @@ add package-specific and release-control evidence to that item-by-item work.
       and zero removals; the session constructor/storage change is documented.
       See `.ai/reports/T479.md` and `.ai/reports/T484.md`.
 
-- [x] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
+- [ ] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
   distinct worker PIDs, outage and recovery behavior, process termination and
   cleanup, and the exact scope of the native-client lost-reply, explicit retry
   and reconnect probes. Link Redis version, commands, and passing hosted
   Redis, OS and packed-package results for the same SHA.
 
-    - 🟢 On the exact candidate SHA, hosted push and PR runs passed the Redis
-      service-container integration and the standalone Redis process fault
-      gate. Locally, T469/T481/T501 passed the Redis 8.12.0 process suite (4
-      process tests and 49 nested contract tests, zero skips). T481 verified
-      distinct worker
+    - 🟡 T469/T481/T501 passed locally and the exact-SHA hosted push and Redis
+      integration jobs passed. The PR process gate's nested rate-limit
+      assertion failed by 1 ms; T504 relaxes only that precision boundary.
+      Recheck both exact-SHA runs before marking this gate complete. The local
+      Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
+      with zero skips. T481 verified distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
       The probe verified the applied write and the subsequent explicit retry.
