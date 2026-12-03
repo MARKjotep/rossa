@@ -168,6 +168,13 @@ add package-specific and release-control evidence to that item-by-item work.
       four optional Redis skips that later passed with live Redis. T477 passed
       the packed MCP tool flow with the official client. Proxy and production
       capacity qualification remain outside these results.
+    - 🟢 T509 reconciled the production-support guidance with managed HTTP/SSE/WSS
+      lifecycle, SSE disconnect/framing, WSS slow-reader, proxy-identity, and
+      Redis process evidence. The [support guide](production-support.md) now
+      links the verified repository tests and requires host-specific validation
+      for proxy health probes and rolling replacement. The full gate remains
+      open: no proxy, multi-instance rollout, aggregate-capacity, or full roadmap
+      capability qualification is claimed. Details: `.ai/reports/T509.md`.
 
 - [ ] Complete the [benchmark qualification](benchmarks.md#candidate-identity-and-release-qualification)
   with separately scored core and guarded HTTP, the matched SQLite-backed
@@ -222,7 +229,7 @@ add package-specific and release-control evidence to that item-by-item work.
       lower, within the 10% threshold). Timed results and workload hashes are
       in [`benchmarks-v0.2.0-qualification.json`](benchmarks-v0.2.0-qualification.json).
 
-- [ ] Verify the installed CLI on both supported OSes, including generated
+- [x] Verify the installed CLI on both supported OSes, including generated
   controllers, resources and tests, route listing, contracts and diagnostics.
   Record the explicit-registration decision and verify the documented
   Bun `--watch` restart and startup cleanup behavior at its supported scope.
@@ -230,13 +237,15 @@ add package-specific and release-control evidence to that item-by-item work.
     - 🟢 T473 passed the local packed CLI commands, both generated tests, and
       TypeScript 5.9.3 compilation of the generated files. The explicit
       registration decision is recorded in the [CLI guide](cli.md#discovery-decision).
-      Hosted OS and watch evidence remain open.
-    - 🟢 macOS Bun 1.4.5 watch smoke served `v1`, restarted to `v2` after a
-      source edit, and closed the old listener before replacement. The
-      plugin probe received `SIGTERM` on reload but the async disposer did not
-      finish before Bun started the replacement; a normal Ctrl-C did run it.
-      Scope and limits are documented in the [CLI guide](cli.md#development-watch-mode).
-      Hosted macOS/Linux CLI checks remain open.
+    - 🟢 Exact-SHA PR run
+      [`47127417932`](https://github.com/MARKjotep/rossa/actions/runs/47127417932)
+      passed the packed CLI consumer and watch smoke on Ubuntu 24.04 x64 and
+      macOS 15 arm64 for source `54a206cfeb81ba21546c1e7ade8dd0d835d6623b`.
+      The smoke observed `v1` → `v2` restart on the same port, old-listener
+      release, SIGTERM delivery during reload, and async disposer completion
+      on Ctrl-C. Reload does not qualify async cleanup. Scope and limits are
+      documented in the [CLI guide](cli.md#development-watch-mode); exact push
+      workflow results are tracked in `.ai/reports/T500.md`.
 
 ## Release controls
 
