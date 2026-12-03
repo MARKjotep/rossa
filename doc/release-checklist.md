@@ -46,29 +46,22 @@ add package-specific and release-control evidence to that item-by-item work.
       158 files (24,039 assertions, zero failures),
       `bun run typecheck`, `bun run contracts:check`, build/package smoke with
       TypeScript 5.9.3, `bun audit` (53 packages, no vulnerabilities), and
-      `git diff --check` all passed. The full source SHA, archive digest,
-      commands, and exact-SHA results are in `.ai/reports/T479.md`. The current
-      candidate's exact-SHA hosted push and PR suites also passed the full test
-      job; subsequent changes here only reconcile release evidence.
+      `git diff --check` all passed. The full-suite run is attributed to that
+      implementation SHA; the exact frozen candidate's hosted test result and
+      identity are recorded in `.ai/reports/T479.md`.
 
 - [x] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
   consumers, advertised example smokes, and secret scanning. Record workflow
   run and job links.
 
-    - 🟢 Exact-SHA push run
-      [`47129310821`](https://github.com/MARKjotep/rossa/actions/runs/47129310821)
-      and PR run
-      [`47129329130`](https://github.com/MARKjotep/rossa/actions/runs/47129329130)
-      passed on `a79a34052059b020601109eba4cf2ae96243977f`: Ubuntu 24.04 x64,
-      macOS 15 arm64, frozen install, audit, typecheck, tests, package build,
-      TypeScript 5.9.3/7.0.2 consumers, 15 packed examples, official MCP smoke,
-      and secret scans. The branch push correctly skipped default-branch
-      attestation. The [current PR head checks](https://github.com/MARKjotep/rossa/pull/2/checks)
-      show validation for any later checklist-only commit. T504's bounded
-      compiler timeout and 1 ms Redis timing tolerance resolved the e6 PR-only
-      failures. The final candidate archive, full source identity, and latest
-      exact-SHA hosted results are recorded in `.ai/reports/T479.md`.
+    - 🟢 The exact-source push run recorded in `.ai/reports/T479.md` passed
+      Ubuntu 24.04 x64 and macOS 15 arm64, including frozen install, audit,
+      typecheck, tests, package build, TypeScript consumers, packed examples,
+      MCP smoke and secret scanning. The report binds the run to the full source
+      SHA and archive identity. Attestation was skipped because this is not a
+      default-branch run. The [current PR head checks](https://github.com/MARKjotep/rossa/pull/2/checks)
+      show supplemental validation; any pending PR job is recorded in T479.
 
 ## Security, package, and advertised behavior
 
@@ -78,11 +71,10 @@ add package-specific and release-control evidence to that item-by-item work.
 
     - 🟢 T478's bounded source review found no critical or high issue in its
       reviewed ingress, session, CLI and telemetry paths. `bun audit` passed
-      for 53 packages. The exact candidate passed hosted Gitleaks secret scans
-      in both runs; the full-SHA allowlist is restricted to the RFC 6455
-      sample value in its historical commit and release-smoke path. V105
-      independently reviewed the current candidate and recorded no code or
-      security blocker. This scoped review is not a general third-party audit.
+      for 53 packages. The exact-source push run recorded in T479 passed the
+      hosted Gitleaks secret scan; the full-SHA allowlist is restricted to the RFC 6455
+      sample value in its historical commit and release-smoke path. This scoped
+      review is not a general third-party audit.
 
 - [x] Install the packed candidate into clean consumer fixtures and verify the
   public API with TypeScript 5.9.3 and 7.0.2 using the same archive on each
@@ -102,8 +94,8 @@ add package-specific and release-control evidence to that item-by-item work.
       inventory checked package resolution, server routes, SQLite retry, SSE,
       WSS authorization, and MCP health. T487 verified shared HTTP/MCP
       correlation IDs. T474's live parity and SIGTERM tests passed (2 tests,
-      14 assertions). Exact-SHA push and PR validation passed for the frozen
-      source recorded in `.ai/reports/T479.md`; retained default-branch artifact
+      14 assertions). The exact-source push matrix and candidate identity are
+      recorded in `.ai/reports/T479.md`; retained default-branch artifact
       verification remains open.
 
 - [x] Document intentional changes and migration steps from published
@@ -114,9 +106,9 @@ add package-specific and release-control evidence to that item-by-item work.
 
     - 🟢 T478 documented and reviewed intentional changes and migration steps
       from the published baseline. See the [0.2.0 release notes](release-notes-0.2.0.md)
-      and T478 evidence (`.ai/reports/T478.md`). Exact-SHA hosted validation
-      passed for the frozen source recorded in `.ai/reports/T479.md`;
-      retained default-branch artifact verification remains open.
+      and T478 evidence (`.ai/reports/T478.md`). Exact-source hosted validation
+      is linked from `.ai/reports/T479.md`; retained default-branch artifact
+      verification remains open.
 
 - [x] Compare the packed v0.2.0 public API and documented behavior directly
   with the published `rossa@0.1.7` artifact; record intentional removals,
@@ -130,13 +122,14 @@ add package-specific and release-control evidence to that item-by-item work.
   and `bun run scripts/release/compare-0.1.7.ts "$ROSSA_RELEASE_TMP/rossa-0.1.7.tgz" "$ROSSA_PACKAGE_TARBALL"`.
 
     - 🟢 The exact frozen archive recorded in `.ai/reports/T479.md` was
-      compared with the verified published baseline archive (SHA-256
+      compared the candidate against the verified published baseline archive
+      (SHA-256
       `7aacb4280b7545b751c6e75597b878294f58279341bfea9ef69132222cda6ec8`)
-      against the exact frozen archive.
-      The packed root exports are 184 prior and 282 candidate, with 98 additions
-      and zero removals; the session constructor/storage change is documented.
-      The exact-archive comparison and output are recorded in `.ai/reports/T479.md`;
-      see `.ai/reports/T484.md` for the inventory comparison.
+      using the exact frozen archive. The packed root exports are 184 prior and
+      282 candidate, with 98 additions and zero removals; the session
+      constructor/storage change is documented. The exact-archive comparison
+      and output are recorded in `.ai/reports/T479.md`; see `.ai/reports/T484.md`
+      for the inventory comparison.
 
 - [x] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
@@ -145,20 +138,17 @@ add package-specific and release-control evidence to that item-by-item work.
   and reconnect probes. Link Redis version, commands, and passing hosted
   Redis, OS and packed-package results for the same SHA.
 
-    - 🟢 T469/T481/T501 passed locally, and exact-SHA push run
-      [`47134174410`](https://github.com/MARKjotep/rossa/actions/runs/47134174410)
-      and PR run
-      [`47134193057`](https://github.com/MARKjotep/rossa/actions/runs/47134193057)
-      passed the Redis integration and process gates on final source
-      `5960a7260778b8acf7b6a98cdaadf88ae3f35296`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
-      with zero skips. T481 verified distinct worker
-      PIDs, fail-closed outage behavior, same-client reconnect, and a native
-      `INCR` whose first reply was lost with automatic reconnect disabled.
-      The probe verified the applied write and the subsequent explicit retry.
-      T501 synchronizes the WSS broadcast on both process IDs in shared
-      presence and passed twice locally; see `.ai/reports/T501.md` and
-      `.ai/reports/T500.md`. The current PR head's exact Redis checks are also
-      visible in the [PR checks](https://github.com/MARKjotep/rossa/pull/2/checks).
+    - 🟢 T469/T481/T501 passed locally, and the exact-source push run linked
+      from `.ai/reports/T479.md` passed the Redis integration and process gates.
+      Its full source SHA and archive binding are recorded there. The local Redis
+      8.12.0 suite passed 4 process tests and 49 nested contract tests with zero
+      skips. T481 verified distinct worker PIDs, fail-closed outage behavior,
+      same-client reconnect, and a native `INCR` whose first reply was lost
+      with automatic reconnect disabled. The probe verified the applied write
+      and subsequent explicit retry. T501 synchronizes the WSS broadcast on
+      both process IDs in shared presence and passed twice locally; see
+      `.ai/reports/T501.md` and `.ai/reports/T500.md`. The current PR head's
+      exact Redis checks are also visible in the [PR checks](https://github.com/MARKjotep/rossa/pull/2/checks).
 
 - [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
