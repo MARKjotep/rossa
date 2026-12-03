@@ -261,8 +261,15 @@ describe.skipIf(!redisUrl)("shared WSS over Redis", () => {
       return child.stdout.getReader();
     };
     const [readerA, readerB] = [launch(), launch()];
-    const readyA = JSON.parse(await readLine(readerA)) as { url: string; instanceId: string };
-    const readyB = JSON.parse(await readLine(readerB)) as { url: string; instanceId: string };
+    const readyA = JSON.parse(await readLine(readerA)) as { url: string; instanceId: string; pid: number };
+    const readyB = JSON.parse(await readLine(readerB)) as { url: string; instanceId: string; pid: number };
+    expect(children[0]!.exitCode).toBe(null);
+    expect(children[1]!.exitCode).toBe(null);
+    expect(readyA.pid).toBe(children[0]!.pid);
+    expect(readyB.pid).toBe(children[1]!.pid);
+    expect(readyA.pid).not.toBe(readyB.pid);
+    expect(readyA.instanceId).not.toBe(readyB.instanceId);
+    console.log(`Redis WSS process workers: pid ${readyA.pid} (${readyA.instanceId}), pid ${readyB.pid} (${readyB.instanceId})`);
     const a = new WebSocket(readyA.url); const b = new WebSocket(readyB.url); sockets.push(a, b);
     await Promise.all([new Promise<void>((resolve, reject) => { a.onopen = () => resolve(); a.onerror = () => reject(new Error("socket A failed")); }), new Promise<void>((resolve, reject) => { b.onopen = () => resolve(); b.onerror = () => reject(new Error("socket B failed")); })]);
     const delivered = new Promise<string>((resolve, reject) => {

@@ -35,3 +35,18 @@ forwarded-IP configuration.
 See the [qualified deployment page](doc/production-support.md) for tested
 behavior and known limits. The detailed engineering threat-model record is
 maintained separately from the published package.
+
+## 0.2.0 release review scope
+
+The T478 source review covered request ingress and proxy identity, session
+signing and store trust, CLI output creation, and observability/diagnostics
+redaction. It found no critical/high issue in the reviewed paths at the staged
+candidate, but this is not an independent audit or a final-artifact result.
+The review is limited by the existing qualification gaps: session-store JSON
+is trusted application data, signing-key entropy is not enforced in code,
+forwarded client-IP identity is unsupported, and telemetry/diagnostic access
+control is application-owned. CLI output creation checks containment and uses
+exclusive file creation; filesystem permissions remain the operator's
+responsibility. Re-run the review and security scans on the exact release
+candidate before publication. See the [release notes](doc/release-notes-0.2.0.md)
+and [support matrix](doc/production-support.md).

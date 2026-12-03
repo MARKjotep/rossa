@@ -22,6 +22,7 @@ import { GUARD_KEY } from "@/guard/@/@.guard";
 import { Websocket } from "@/wss/websocket.wss";
 import type { ctx } from "@/http/ctx";
 import type { ObservabilityRuntime } from "@/observability";
+import { safeDiagnosticId, type DiagnosticsRoute } from "@/observability/diagnostics";
 import {
   createMcpControllerFactory,
   createMcpRoute,
@@ -365,6 +366,44 @@ export class RouterManager {
       methods: Object.freeze(Object.keys(route.methods)),
     })));
     return Object.freeze({ operations: this.httpOperations, routes });
+  }
+
+  /** Returns registered route templates and explicitly named guards for diagnostics. */
+  getDiagnosticsRoutes(): readonly DiagnosticsRoute[] {
+    const routes: DiagnosticsRoute[] = this.httpRoutes.map((route) => {
+      const guards: Record<string, readonly string[]> = {};
+      for (const [method, entry] of Object.entries(route.methods)) {
+        guards[method] = Object.freeze((entry?.guards ?? [])
+          .map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id))
+          .filter((id): id is string => id !== undefined));
+      }
+      return Object.freeze({
+        transport: "http" as const,
+        path: route.path,
+        methods: Object.freeze([...route.methodKeys]),
+        guards: Object.freeze(guards),
+      });
+    });
+    for (const route of this.wssRoutes) {
+      routes.push(Object.freeze({
+        transport: "websocket" as const,
+        path: route.path,
+        methods: Object.freeze(["open", "message", "close"].filter((method) =>
+          typeof (route.instance.prototype as unknown as Record<string, unknown>)[method] === "function",
+        )),
+        guards: Object.freeze({ websocket: Object.freeze(route.guards
+          .map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id))
+          .filter((id): id is string => id !== undefined)) }),
+      }));
+    }
+    return Object.freeze(routes);
+  }
+
+  /** Returns the current global guard chain in request execution order. */
+  getDiagnosticsGlobalGuards(): readonly string[] {
+    return Object.freeze([...this.globalGuards]
+      .map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id))
+      .filter((id): id is string => id !== undefined));
   }
 
   /** @internal Resolve the private validator binding for matched dispatch only. */

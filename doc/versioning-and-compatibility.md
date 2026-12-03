@@ -11,6 +11,20 @@ listed in the [v0.2 release checklist](release-checklist.md). The session
 adapter and signing-secret changes are intentional migration steps; see the
 [session migration guide](session-auth.md) and [changelog](../CHANGELOG.md).
 
+T478 fetched the npm archive and checked its integrity metadata. The recorded
+baseline is SHA-256
+`7aacb4280b7545b751c6e75597b878294f58279341bfea9ef69132222cda6ec8`, with
+registry integrity
+`sha512-tAqqmxQq8ZWj3M90VsvJA8ioDe+t0x76blUU0w+cXntJVHTGTIcTe8PtcEtSkNVv6Ni7HO6qqaOtkZxaNkrbNQ==`.
+The T478 isolated packed archive comparison found no removed named root
+exports and 98 additions (184 baseline names, 282 candidate names). This does
+not establish signature or behavior compatibility: the session constructor
+changes from an optional salt and subclass hooks to an explicit secret plus
+atomic store, and documented defaults and response behavior also change. The
+exact final archive must be compared again; see the [release comparison
+notes](release-notes-0.2.0.md). Candidate artifact identity is retained in the
+task evidence record rather than embedded in the package documentation.
+
 After publication, the exact `rossa@0.2.0` artifact establishes the comparison
 baseline for later 0.2.x releases. Record its source commit and tarball
 SHA-256. A 0.x package does not carry a 1.0 compatibility promise; compatibility

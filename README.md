@@ -40,6 +40,9 @@ target. The [v0.2 release checklist](doc/release-checklist.md) defines the
 required gates and the complete 153-item release roadmap. The published `rossa@0.1.7` package is
 the migration comparison; after publication, the exact `rossa@0.2.0` artifact
 will be the baseline for later 0.2.x releases.
+Read the [planned 0.2.0 release notes](doc/release-notes-0.2.0.md) before
+upgrading; session adapters, signing secrets, compression defaults, and
+credentialed CORS have intentional migration requirements.
 The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
 build Rossa from source or typecheck its declarations. Applications running the
 published JavaScript do not need TypeScript installed. The hosted CI
@@ -52,6 +55,14 @@ its public API from `rossa`:
 
 ```sh
 bun add rossa
+```
+
+TypeScript applications should use Bun's type definitions (Bun-created
+projects include them by default). For a hand-written project that does not
+already declare them, add `@types/bun` as a development dependency:
+
+```sh
+bun add -d @types/bun@1.4.5
 ```
 
 The published package ships bundled JavaScript and TypeScript declarations under

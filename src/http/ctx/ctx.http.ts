@@ -31,6 +31,12 @@ export class ctx<
   /** Form data after any validation/coercion guard has run. */
   public form: FormType = {} as FormType;
   public readonly req: Req;
+  /** Trusted or server-generated request correlation ID when observability is enabled. */
+  public correlationId?: string;
+  /** Validated W3C trace context from configured trusted ingress. */
+  public traceContext?: Readonly<{ traceparent: string; tracestate?: string }> | undefined;
+  /** @internal Matched, registered route template used by outcome events. */
+  public observabilityRouteId?: string;
   public method: string = "GET";
   public methods: string[] = [];
   public clientDirectory: string = "";

@@ -48,4 +48,4 @@ const server = app.serve(
   },
 );
 
-console.log(JSON.stringify({ url: `ws://127.0.0.1:${server.port}/shared-wss`, instanceId }));
+console.log(JSON.stringify({ url: `ws://127.0.0.1:${server.port}/shared-wss`, instanceId, pid: process.pid }));

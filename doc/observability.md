@@ -1,0 +1,25 @@
+# Observability
+
+`new Rossa({ observability: { sink } })` enables best-effort, per-app outcome events. The sink receives frozen events synchronously or as a promise. At most 64 sink deliveries per app may be outstanding; saturation drops later events. Thrown errors, rejected promises, and sink thenable inspection errors are swallowed and never alter an HTTP response or MCP result.
+
+HTTP requests receive a `correlationId` on `ctx` when observability is enabled. MCP callbacks use the same ID policy and `observeMcpTool` continues to report tool outcomes. By default, `x-request-id` is untrusted and ignored. Set `trustIncomingCorrelationId: true` only when the app is behind ingress that removes caller supplied IDs and writes its own. Accepted IDs must match `[A-Za-z0-9_-]{1,64}`; otherwise Rossa generates a UUID. This policy applies equally to HTTP and MCP.
+
+Set `trustIncomingTraceContext: true` only at trusted ingress to expose validated W3C `traceparent` and `tracestate` on `ctx.traceContext`. The implementation accepts version `00`, nonzero 32 digit trace IDs, nonzero 16 digit span IDs, and flags `00` through `0f`. State is limited to 512 printable ASCII characters and 32 comma-separated members. Invalid context is ignored. Context is exposed to application code and is not propagated to outbound requests by Rossa.
+
+Each served HTTP exchange emits at most one `http.request.outcome` event, after a response has been selected. It contains the correlation ID, registered route template (or a fixed fallback), status, duration through response selection, and outcome (`success`, `short_circuit`, `unmatched_route`, `malformed_input`, `admission_rejected`, or `error`). Admission and lifecycle rejection are recorded before context creation. Guard returns are classified as short circuits for common authorization, throttling, and availability statuses; other 4xx responses are classified as malformed input. Caught pipeline and handler failures use the framework's resulting 500 response and are classified as errors.
+
+For streamed responses, this event marks response selection and does not measure body delivery or stream lifetime. A stream read or cancellation failure after selection does not create another HTTP outcome. The disabled path does not generate IDs, read the clock, or create HTTP telemetry state. `Rossa.test()` does not emit HTTP completion events because it does not represent a bound server exchange.
+
+Events exclude raw URLs, request and response bodies, headers, cookies, and application identity data. Route IDs come from registered route templates; unmatched and pre-routing exits use fixed labels.
+
+## Optional bounded metrics
+
+Set `observability.metrics: true` to enable per-app in-process aggregation. `app.getMetrics()` returns app outcome counters and fixed latency histogram buckets, plus WebSocket gauges. HTTP and MCP use the existing completion events. Counters aggregate only by protocol and finite outcome; route templates, tool names and correlation IDs are deliberately not metric labels. Histograms use the exported `METRIC_HISTOGRAM_BOUNDS_MS` bounds (plus an overflow bucket). The internal series cap is 256; excess new series are dropped and counted.
+
+`app.observeDatabase("read" | "write" | "transaction", run)` explicitly measures a database operation whose lifetime the app owns. It records only the finite operation and success/error outcome. It cannot infer SQL statements or instrument arbitrary database clients automatically. The standalone `observeDatabase` helper accepts a `MetricsRegistry` for integrations that own their own registry.
+
+Sink delivery remains best effort and has a per-app maximum of 64 outstanding promises. New events are dropped at that limit; completion frees capacity. Shutdown does not flush or wait for pending sink work. A sink promise may therefore still be outstanding after app shutdown, but the retained work is bounded by the same cap.
+
+WSS gauges are process-wide because the default manager is the process singleton. `activeConnections`, `rooms`, and `queuedHistorySaves` are read from that manager and must not be interpreted as per-app values. Room names and socket identities are never exposed. Queue pressure is the number of pending/running history saves; it is not Bun socket write-buffer bytes.
+
+The event contract maps naturally to OpenTelemetry semantic signals: HTTP outcomes can populate `http.server.request.duration` and `http.server.request.count`, MCP and database operations can use bounded custom duration/count instruments, and WSS gauges can use observable gauges. The current mapping intentionally uses framework-neutral names and excludes route/tool labels to keep cardinality bounded. No OpenTelemetry SDK/exporter dependency or public exporter adapter is added: applications can consume the sink or the bounded snapshot and map it to their chosen SDK. This avoids SDK initialization, resource configuration, exporter queues and network/export work in the framework's disabled/default path. A future first-party adapter needs a separate public-interface decision.

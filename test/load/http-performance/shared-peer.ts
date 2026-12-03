@@ -25,7 +25,15 @@ const workloads = [
 
 const frameworks = ["raw-bun-fetch", "rossa", "elysia", "hono", "next-app-router", "raw-bun-native"] as const;
 type Framework = typeof frameworks[number];
-const configuration = { concurrency: 8, warmupRequests: 3_000, requests: 12_000, samples: 5, connectionPolicy: "keep-alive" } as const;
+const requestedSamples = Number(process.env.ROSSA_SHARED_SAMPLES ?? 5);
+const sampleOffset = Number(process.env.ROSSA_SHARED_SAMPLE_OFFSET ?? 0);
+if (!Number.isSafeInteger(requestedSamples) || requestedSamples < 1 || requestedSamples > 20) {
+  throw new Error("ROSSA_SHARED_SAMPLES must be an integer from 1 through 20.");
+}
+if (!Number.isSafeInteger(sampleOffset) || sampleOffset < 0) {
+  throw new Error("ROSSA_SHARED_SAMPLE_OFFSET must be a non-negative integer.");
+}
+const configuration = { concurrency: 8, warmupRequests: 3_000, requests: 12_000, samples: requestedSamples, sampleOffset, connectionPolicy: "keep-alive" } as const;
 
 async function startNext() {
   const host = "127.0.0.1";
@@ -87,7 +95,9 @@ const metadata = {
 };
 const rows = [];
 for (let round = 0; round < configuration.samples; round++) {
-  for (const framework of [...frameworks.slice(round), ...frameworks.slice(0, round)]) {
+  const absoluteRound = round + configuration.sampleOffset;
+  const orderOffset = absoluteRound % frameworks.length;
+  for (const framework of [...frameworks.slice(orderOffset), ...frameworks.slice(0, orderOffset)]) {
     const startLoad = loadavg();
     const server = await start(framework);
     try {
@@ -95,13 +105,13 @@ for (let round = 0; round < configuration.samples; round++) {
         const input = { ...workload, method: "GET", expectedStatus: 200 } as const;
         const warmup = await generate(server.url, input, configuration.warmupRequests);
         const measured = await generate(server.url, input, configuration.requests);
-        rows.push({ round: round + 1, framework, workload: name, warmup, measured, startLoad, endLoad: loadavg() });
+        rows.push({ round: absoluteRound + 1, framework, workload: name, warmup, measured, startLoad, endLoad: loadavg() });
       }
     } finally {
       await server.stop();
     }
     await Bun.write(output, JSON.stringify({ metadata, rows }, null, 2) + "\n");
-    console.log(`Round ${round + 1}/${configuration.samples}: ${framework}`);
+    console.log(`Round ${absoluteRound + 1}: ${framework}`);
   }
 }
 if (rows.some(({ warmup, measured }) => warmup.errors || measured.errors)) process.exitCode = 1;

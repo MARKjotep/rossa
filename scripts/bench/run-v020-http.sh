@@ -32,6 +32,11 @@ wait_for_quiet_host() {
   return 1
 }
 
+if [[ ${BENCH_HOST_CHECK_ONLY:-0} == 1 ]]; then
+  wait_for_quiet_host
+  exit 0
+fi
+
 if [[ ! -f test/load/bench-deps/next/.next/BUILD_ID ]]; then
   log "A production build of test/load/bench-deps/next is required."
   exit 1
@@ -46,13 +51,22 @@ ln -s "$root/node_modules" "$build_dir/node_modules"
 (
   cd "$build_dir"
   bun run build
-  bun pm pack --ignore-scripts --destination "$output"
+  if [[ -n ${ROSSA_CANDIDATE_TARBALL:-} ]]; then
+    cp -- "$ROSSA_CANDIDATE_TARBALL" "$output/rossa-0.2.0.tgz"
+  else
+    bun pm pack --ignore-scripts --destination "$output"
+  fi
 ) >"$output/build.log" 2>&1 || { cat "$output/build.log" >&2; exit 1; }
 
 archive="$output/rossa-0.2.0.tgz"
 tar -xzf "$archive" -C "$output"
 package="$output/package"
-cmp "$build_dir/dist/index.js" "$package/dist/index.js"
+# Bun embeds dependency paths in source-map comments. Normalize only those
+# generated comment paths so the comparison checks executable bytes rather
+# than the checkout path used for the same locked dependency.
+sed -E 's|^// .*node_modules/|// node_modules/|' "$build_dir/dist/index.js" > "$output/build-index.normalized.js"
+sed -E 's|^// .*node_modules/|// node_modules/|' "$package/dist/index.js" > "$output/package-index.normalized.js"
+cmp "$output/build-index.normalized.js" "$output/package-index.normalized.js"
 cmp "$build_dir/dist/index.d.ts" "$package/dist/index.d.ts"
 ln -s "$root/node_modules" "$package/node_modules"
 mkdir -p "$package/test/load/http-performance"
@@ -80,6 +94,28 @@ git rev-parse HEAD >"$output/source-base.txt"
   find src -type f ! -name .DS_Store -print0 | xargs -0 shasum -a 256 | sort -k2
 ) >"$output/source.sha256"
 
+# Keep a machine-readable identity record beside the raw trial data. This is
+# written before any timing session so an interrupted run still has provenance.
+bun - "$output" "$archive" "$package" <<'JS'
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { cpus, hostname, release } from "node:os";
+import { resolve } from "node:path";
+const [output, archive, packageDir] = process.argv.slice(2);
+const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+const git = Bun.spawnSync(["git", "rev-parse", "HEAD"], { stdout: "pipe" }).stdout.toString().trim();
+const manifest = {
+  createdAt: new Date().toISOString(), gitBase: git,
+  candidateTarball: resolve(archive), candidateTarballSha256: sha(archive),
+  resolvedJavaScript: resolve(`${packageDir}/dist/index.js`), resolvedJavaScriptSha256: sha(`${packageDir}/dist/index.js`),
+  declarationsSha256: sha(`${packageDir}/dist/index.d.ts`),
+  lockfiles: Object.fromEntries(["bun.lock", "test/load/bench-deps/bun/bun.lock", "test/load/bench-deps/next/bun.lock"].map((file) => [file, sha(file)])),
+  tools: { bun: Bun.version, node: Bun.spawnSync(["node", "--version"], { stdout: "pipe" }).stdout.toString().trim() },
+  host: { hostname: hostname(), os: `${process.platform}-${process.arch}`, release: release(), cpu: cpus()[0]?.model ?? "unreported", logicalCpuCount: cpus().length },
+};
+writeFileSync(`${output}/run-manifest.json`, JSON.stringify(manifest, null, 2) + "\n");
+JS
+
 bun - "$output" "$package" <<'JS'
 const [output, sourceRoot] = process.argv.slice(2);
 const variants = [
@@ -103,7 +139,7 @@ await Bun.write(`${output}/smoke.json`, JSON.stringify({
   variants,
   connectionPolicy: "keep-alive",
   warmupRequests: 16,
-  measurement: { requests: 128, concurrency: 8 },
+  measurement: { requests: 512, concurrency: 8 },
   trials: 1,
   output: `${output}/smoke-results.json`,
 }));
@@ -113,8 +149,12 @@ bun run test/load/http-performance/paired-listener.ts --config "$output/smoke.js
   cat "$output/smoke.log" >&2
   exit 1
 }
-bun -e 'const d = await Bun.file(process.argv[1]).json(); if (d.status !== "complete" || d.results.length !== 5 || d.results.some(r => r.measured.completed !== 128 || r.warmup.failed || r.measured.failed)) process.exit(1);' "$output/smoke-results.json"
+bun -e 'const d = await Bun.file(process.argv[1]).json(); if (d.status !== "complete" || d.results.length !== 5 || d.results.some(r => r.measured.completed !== 512 || r.warmup.failed || r.measured.failed || r.measured.dropped || r.measured.unfinished || !r.connectionReuse?.measuredTraffic?.verified || r.connectionReuse.measuredTraffic.observed !== true)) process.exit(1);' "$output/smoke-results.json"
 log "Built and extracted the benchmark package at $output"
+if [[ ${BENCH_SMOKE_ONLY:-0} == 1 ]]; then
+  log "Reduced packaged smoke complete; full timing sessions were intentionally skipped"
+  exit 0
+fi
 for session in 1 2; do
   wait_for_quiet_host
   log "Starting fixed JSON session $session"

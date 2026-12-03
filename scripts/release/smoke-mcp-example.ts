@@ -44,21 +44,27 @@ async function readRpc(response: Response): Promise<Record<string, any>> {
 }
 
 try {
-  const source = join(staging, "source");
-  await mkdir(source, { recursive: true });
-  for (const path of ["src", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore"]) {
-    await cp(join(root, path), join(source, path), { recursive: true });
-  }
-
+  const packageJson = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const cache = join(staging, ".bun-cache");
-  await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${cache}`], source);
-  await run(["bun", "run", "build"], source);
-  const packageJson = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
-  const packDir = join(staging, "pack");
-  await mkdir(packDir, { recursive: true });
-  await run(["bun", "pm", "pack", "--destination", packDir], source);
-  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
-  const tarball = join(packDir, tarballName);
+  const suppliedTarball = process.env.ROSSA_PACKAGE_TARBALL;
+  let tarball: string;
+  if (suppliedTarball) {
+    tarball = resolve(suppliedTarball);
+  } else {
+    const source = join(staging, "source");
+    await mkdir(source, { recursive: true });
+    for (const path of ["src", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore"]) {
+      await cp(join(root, path), join(source, path), { recursive: true });
+    }
+    await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${cache}`], source);
+    await run(["bun", "run", "build"], source);
+    const packDir = join(staging, "pack");
+    await mkdir(packDir, { recursive: true });
+    await run(["bun", "pm", "pack", "--destination", packDir], source);
+    const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
+    tarball = join(packDir, tarballName);
+  }
+  if (!(await Bun.file(tarball).exists())) throw new Error(`Package archive not found: ${tarball}`);
 
   const consumer = join(staging, "consumer");
   await mkdir(consumer, { recursive: true });
@@ -257,11 +263,12 @@ console.log("Official MCP client passed initialize, tools/list, add-note, search
   }
 
   if (!clientSmokePassed) throw new Error("Independent MCP client smoke did not complete");
-  const telemetry = serverOutput.join("").split("\n")
+  const allTelemetry = serverOutput.join("").split("\n")
     .filter((line) => line.startsWith("MCP_TOOL_OUTCOME "))
     .map((line) => JSON.parse(line.slice("MCP_TOOL_OUTCOME ".length)));
+  const telemetry = allTelemetry.filter((event) => event.type === "mcp.tool.outcome");
   if (telemetry.length < 4 || !["add-note", "list-notes", "search-notes"].every((name) => telemetry.some((event) => event.toolName === name))) {
-    throw new Error(`Packed example did not emit expected MCP tool outcomes: ${JSON.stringify(telemetry)}`);
+    throw new Error(`Packed example did not emit expected MCP tool outcomes: ${JSON.stringify(allTelemetry)}`);
   }
   for (const event of telemetry) {
     const keys = Object.keys(event).sort().join(",");

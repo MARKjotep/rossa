@@ -10,8 +10,15 @@ export type {
   serverOptions,
 } from "./core/rossa.core";
 export type { ContentEncodingType } from "./http/res/res.compressor";
-export { observeMcpTool } from "./observability";
-export type { McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink } from "./observability";
+export { MetricsRegistry, observeDatabase, observeMcpTool, METRIC_HISTOGRAM_BOUNDS_MS } from "./observability";
+export type { MetricSnapshot, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink } from "./observability";
+export type {
+  DiagnosticsGuardSnapshot,
+  DiagnosticsPlugin,
+  DiagnosticsPluginState,
+  DiagnosticsRoute,
+  DiagnosticsSnapshot,
+} from "./observability/diagnostics";
 
 export { Methods, RouterManager } from "./router";
 export type {

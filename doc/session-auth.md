@@ -214,3 +214,27 @@ it assumes the database contains application-owned values written by this
 adapter. If data can be modified outside the trusted application, validate its
 shape before relying on it. Malformed stored JSON also causes the adapter's
 load operation to fail rather than being repaired or treated as valid data.
+
+## 0.1.7 migration and rollback rehearsal
+
+The 0.1.7 session API used a subclass with `fetchData`, `saveSession`, and
+`deleteSession` hooks and allowed an omitted signing salt. The new constructor
+requires `(config, secret, store)`. The documented legacy fallback `salty` is
+public and must not be retained to avoid cookie invalidation. Existing cookies
+signed with that value do not authenticate under a newly configured secret.
+
+The repository's T478 fixture uses a temporary on-disk SQLite database. It
+checks rejection of a legacy-signed cookie by the new service, successful
+authentication after writing a new-secret session, rejection after revoking
+that session, an empty rollback namespace, preserved application data, and
+`PRAGMA integrity_check = ok`. Reproduce with:
+
+```sh
+bun test test/fixtures/release-migration/rollback-rehearsal.test.ts
+```
+
+This fixture demonstrates library-level namespace and integrity behavior; it
+does not execute the old 0.1.7 runtime, simulate deployment writer fencing, or
+qualify an application backup/restore system. A deployment must fence writers
+as described above and rehearse its own database recovery. Exact final-artifact
+qualification remains a release checklist gate.

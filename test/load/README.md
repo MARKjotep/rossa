@@ -6,6 +6,70 @@ below retain measurements collected during earlier development and qualification
 
 This directory contains the benchmark harnesses and the retained R06-01 measurements. Historical T016/T077/T080 source records remain under `.ai/logs/`. T127's clean-checkout outputs were captured in its temporary archive results directory and are summarized in [the T127 report](../../.ai/reports/T127.md); the staged JSON records preserve those outputs with the metadata additions described below.
 
+## Release qualification matrix (T476)
+
+The release scoring rules are fixed before any new candidate timing: use at least
+three baseline samples; add three samples when baseline RPS CV exceeds 10% or
+p95/p99 CV exceeds 15%; leave persistently noisy comparisons unscored. Flag a
+qualified delta only when it exceeds `max(10%, 2 × matching baseline CV)` (T016
+rule). Existing experiment-specific stricter gates remain in force. A candidate
+comparison must pair the same workload, runtime group, payload, concurrency,
+connection policy, guard/validation path, storage engine and durability mode.
+Record errors, drops and unfinished work; any nonzero count prevents a clean
+parity result. Record server and generator CPU/RSS separately where the harness
+supports it. The policy source is
+[ROSSA-V0.2-RELEASE-CLOSURE.md §17](../../.ai/plans/ROSSA-V0.2-RELEASE-CLOSURE.md).
+
+| Track | Paired workload and controls | Current evidence | Qualification status |
+|---|---|---|---|
+| Core HTTP | Bun raw fetch and Rossa, plain text and fixed JSON; keep-alive; matching request count/concurrency; sampled reuse | T464 package benchmark; rerunnable with `scripts/bench/run-v020-http.sh` | Historical JS hash retained; new candidate sessions pending |
+| Core guard/validation | Bun peers together, exact route/body assertions, same guard count and payload | Existing R06 policy harnesses; no candidate package-bound matched run | Open |
+| Practical HTTP | T474 file-backed SQLite notes app; same API, validation, SQLite file and persistence behavior | T474 working-tree smoke only | T477 must verify packed candidate before scoring |
+| SQLite repository | Repository versus parameterized Bun SQL; WAL, `synchronous=NORMAL`, 250 ms busy timeout, foreign keys on; fresh isolated DB each sample | `sql-equivalence-benchmark.ts` | Rerunnable; not evidence for another durability setting |
+| SQLite durability | Repository workload at fixed `NORMAL` versus `FULL` | `sqlite-durability-benchmark.ts` | Diagnostic only; compare within each setting, never pool the settings |
+| SSE/WSS | Existing raw Bun/Rossa SSE, WSS echo and broadcast equivalence runner | Historical T127 clean-source evidence; T016 has dirty-source WSS data | Repeat relevant runner before candidate claim; protocol rows remain workload-specific |
+| MCP | Raw Bun SDK versus Rossa MCP route, pinned protocol/tool payload | Historical T127 clean-source evidence | Repeat with pinned client/dependencies for candidate qualification |
+| Telemetry | Disabled and enabled app metrics as distinct modes; same route, payload and peer controls | T472 supplies bounded metrics and opt-in contract; no quantitative packaged pair yet | Required row remains unscored/open |
+| Next.js / Node | Separate Node 24 production App Router group; do not rank against Bun runtimes | T452 correctness smoke; host gate prevented scored run | Separate execution required |
+
+### Reproducible command set
+
+Use a serialized, quiet-host window for full measurements. The commands below
+write generated data under `/private/tmp/rossa-v020-qualification`; retain that
+directory with the run manifest and raw outputs. Do not edit source between
+qualification sessions. First create the production Next.js fixture and run the
+packaged reduced smoke; then run each measured group separately:
+
+```sh
+BENCH_SMOKE_ONLY=1 bash scripts/bench/run-v020-http.sh /private/tmp/rossa-v020-qualification/smoke
+ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-v020-qualification/rossa-0.2.0.tgz bash scripts/bench/run-v020-http.sh /private/tmp/rossa-v020-qualification/http
+BENCH_SQL_WARMUP_CYCLES=100 BENCH_SQL_CYCLES=1000 BENCH_SQL_SAMPLES=3 bun run test/load/sql-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/sql.json
+BENCH_REALTIME_SSE_CLIENTS=5 BENCH_REALTIME_SSE_INTERVAL_MS=1000 BENCH_REALTIME_SSE_EVENTS_PER_CLIENT=2 BENCH_REALTIME_SSE_WARMUP_EVENTS=1 BENCH_REALTIME_WSS_CLIENTS=20 BENCH_REALTIME_WSS_DURATION_SECONDS=2 BENCH_REALTIME_WSS_MESSAGES_PER_SECOND=50 BENCH_REALTIME_SAMPLES=3 bun run test/load/realtime-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/realtime.json
+BENCH_MCP_WARMUP_REQUESTS=100 BENCH_MCP_SAMPLE_REQUESTS=1000 BENCH_MCP_CONCURRENCY=8 BENCH_MCP_SAMPLES=3 bun run test/load/mcp-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/mcp.json
+BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/next-framework-benchmark.mjs > /private/tmp/rossa-v020-qualification/next-node.json
+```
+
+The runner's two fixed JSON session configs use at least 3,000 warm-up requests
+plus 1 second warm-up, 100,000 requests at concurrency 8, keep-alive, five
+trials and reversed peer order. With `ROSSA_CANDIDATE_TARBALL` set, the runner
+consumes that exact archive instead of rebuilding or repacking; the digest in
+the run manifest identifies it. Do not use those configs for guard/validation
+workloads; keep those in a separate named group with matching raw Bun and Rossa
+settings. The script writes `run-manifest.json` before timing, binding the package, resolved
+`dist/index.js`, declarations, root and fixture lockfiles, Git base and host/tool
+identity. `BENCH_SMOKE_ONLY=1` exits after the reduced 128-request, one-trial,
+five-peer wire/body/accounting smoke and writes results outside the checkout.
+
+The R06 inventory remains grounded in its source state: clean 0.1.7 HTTP,
+SQLite, SSE and MCP artifacts bind to the `3a1cbb0` archive; T127's WSS rows
+share that source archive, while old T016 WSS rows have no commit identity.
+T464's v0.2 package results bind to their recorded JavaScript SHA in
+[`benchmarks-v0.2.0.json`](../../doc/benchmarks-v0.2.0.json). These are separate
+historical baselines and must not be combined. Required candidate telemetry,
+guarded HTTP, practical SQLite app, and Next.js/Node scored rows remain open
+until their exact packaged commands complete with wire/data parity and clean
+accounting.
+
 ## Recorded runtime and checkout context
 
 The T016 host record reports Bun 1.4.5, Rossa package version 0.1.7, macOS 27.3.0 (`darwin-arm64`), Apple M1 Pro, and 8 logical CPUs. The repository has `bun.lock`; the package version is from `package.json`. These results are specific to that host/runtime and to the then-current benchmark source and dependency resolution.

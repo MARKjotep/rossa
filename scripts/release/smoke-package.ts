@@ -17,6 +17,7 @@ if (!/^\d+\.\d+\.\d+$/.test(consumerTypeScriptVersion)) {
 }
 
 const staging = await mkdtemp(join(tmpdir(), "rossa-package-").replaceAll("\\", "/"));
+const suppliedTarball = process.env.ROSSA_PACKAGE_TARBALL ? resolve(process.env.ROSSA_PACKAGE_TARBALL) : undefined;
 
 async function run(args: string[], cwd: string, env?: Record<string, string>): Promise<void> {
   const child = Bun.spawn(args, { cwd, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" });
@@ -66,36 +67,59 @@ async function verifyMarkdownTargets(packageRoot: string): Promise<void> {
 }
 
 try {
-  await mkdir(join(staging, "scripts"), { recursive: true });
-  for (const path of ["src", "doc", "scripts/release", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]) {
-    await cp(join(root, path), join(staging, path), { recursive: true });
+  const isolatedCache = process.env.ROSSA_BUN_CACHE_DIR
+    ? resolve(process.env.ROSSA_BUN_CACHE_DIR)
+    : join(staging, ".bun-cache");
+  await mkdir(isolatedCache, { recursive: true });
+  const packageRoot = join(staging, "package");
+  let packageArchive: string;
+  if (suppliedTarball) {
+    if (!(await Bun.file(suppliedTarball).exists())) throw new Error(`Supplied package archive does not exist: ${suppliedTarball}`);
+    await mkdir(packageRoot, { recursive: true });
+    await run(["tar", "-xzf", suppliedTarball, "-C", staging], staging);
+    packageArchive = suppliedTarball;
+  } else {
+    await mkdir(join(staging, "scripts"), { recursive: true });
+    for (const path of ["src", "doc", "scripts/release", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]) {
+      await cp(join(root, path), join(staging, path), { recursive: true });
+    }
+    await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${isolatedCache}`], staging);
+    await run(["bun", "run", "build"], staging);
+    await mkdir(join(staging, "pack"), { recursive: true });
+    await run(["bun", "pm", "pack", "--destination", join(staging, "pack")], staging);
+    const sourcePackage = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
+    const sourceArchiveName = `${sourcePackage.name.replace(/^@/, "").replaceAll("/", "-")}-${sourcePackage.version}.tgz`;
+    packageArchive = join(staging, "pack", sourceArchiveName);
+    if (!(await Bun.file(packageArchive).exists())) throw new Error(`Package pack did not produce the expected archive: ${sourceArchiveName}`);
+    await mkdir(packageRoot, { recursive: true });
+    await run(["tar", "-xzf", packageArchive, "-C", staging], staging);
   }
 
-  const isolatedCache = join(staging, ".bun-cache");
-  await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${isolatedCache}`], staging);
-  await run(["bun", "run", "build"], staging);
-
-  const jsPath = join(staging, "dist/index.js");
-  const dtsPath = join(staging, "dist/index.d.ts");
+  const jsPath = join(packageRoot, "dist/index.js");
+  const dtsPath = join(packageRoot, "dist/index.d.ts");
   if (!(await Bun.file(jsPath).exists()) || !(await Bun.file(dtsPath).exists())) {
     throw new Error("Staged build is missing the manifest's JavaScript or declaration target.");
   }
 
-  const packageJson = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
+  const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
   if (packageJson.main !== "dist/index.js" || packageJson.types !== "dist/index.d.ts") {
     throw new Error("Package manifest targets differ from the checked staged build outputs.");
   }
 
-  const packDir = join(staging, "pack");
-  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
-  await run(["bun", "pm", "pack", "--destination", packDir], staging);
-
-  const packageArchive = join(packDir, tarballName);
-  if (!(await Bun.file(packageArchive).exists())) {
-    throw new Error(`Package pack did not produce the expected archive: ${tarballName}`);
+  let redoclyBinary = join(staging, "node_modules", ".bin", "redocly");
+  if (!(await Bun.file(redoclyBinary).exists())) {
+    const tooling = join(staging, "redocly-tooling");
+    await mkdir(tooling, { recursive: true });
+    await writeFile(join(tooling, "package.json"), '{"private":true,"type":"module"}\n');
+    await run(["bun", "add", "@redocly/cli@2.82.0", `--cache-dir=${isolatedCache}`], tooling, {
+      BUN_INSTALL_GLOBAL_DIR: join(staging, ".tooling-global"), BUN_INSTALL_CACHE_DIR: isolatedCache,
+    });
+    redoclyBinary = join(tooling, "node_modules", ".bin", "redocly");
   }
+
+  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
   const artifactDir = process.env.ROSSA_PACKAGE_ARTIFACT_DIR;
-  if (artifactDir) {
+  if (artifactDir && !suppliedTarball) {
     const output = resolve(artifactDir);
     await mkdir(output, { recursive: true });
     const archiveOutput = join(output, tarballName);
@@ -111,12 +135,14 @@ try {
       source: {
         repository: process.env.GITHUB_REPOSITORY ?? null,
         revision: process.env.GITHUB_SHA ?? null,
+        pullRequestHeadRevision: process.env.ROSSA_PR_HEAD_SHA ?? null,
       },
       workflow: {
         runId: process.env.GITHUB_RUN_ID ?? null,
         runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
       },
       toolchain: { bun: Bun.version, consumerTypeScript: consumerTypeScriptVersion },
+      platform: { os: process.platform, architecture: process.arch },
     }, null, 2)}\n`);
   }
 
@@ -240,6 +266,7 @@ void [route, Methods, session(auth)];
 import type { ctx, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, RossaOptions } from "rossa";
 
 const sink: ObservabilitySink = (event: ObservabilityEvent) => {
+  if (event.type !== "mcp.tool.outcome") return;
   const outcomeEvent: McpToolOutcomeEvent = event;
   const eventType: "mcp.tool.outcome" = outcomeEvent.type;
   void eventType;
@@ -311,14 +338,21 @@ try {
 }
 `);
   await run(
-    ["bun", "add", join(packDir, tarballName), `typescript@${consumerTypeScriptVersion}`, `--cache-dir=${isolatedCache}`],
+    ["bun", "add", packageArchive, `typescript@${consumerTypeScriptVersion}`, "@types/bun@1.4.5", `--cache-dir=${isolatedCache}`],
     consumer,
     { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
   );
   await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
+  await run(["bun", "x", "rossa", "help"], consumer);
+  await run(["bun", "x", "rossa", "generate", "controller", "PackedSmoke", "--out", "cli-generated"], consumer);
+  await run(["bun", "x", "rossa", "generate", "resource", "PackedItem", "--out", "cli-generated"], consumer);
+  if (!(await Bun.file(join(consumer, "cli-generated/src/PackedSmokeController.ts")).exists())
+    || !(await Bun.file(join(consumer, "cli-generated/src/PackedItemResource.ts")).exists())) {
+    throw new Error("The installed package CLI did not create its controller and resource files.");
+  }
   await run(["bun", "contract-client-smoke.ts"], consumer);
   await run([
-    join(staging, "node_modules", ".bin", "redocly"),
+    redoclyBinary,
     "lint",
     join(consumer, "generated-openapi.json"),
   ], staging);

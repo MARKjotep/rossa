@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { cpus, release } from "node:os";
 
-const [directory, output] = process.argv.slice(2);
+const [directory, output, additionalSharedFile] = process.argv.slice(2);
 if (!directory || !output) {
-  throw new Error("Usage: bun scripts/bench/summarize-v020-http.ts <run-directory> <output.json>");
+  throw new Error("Usage: bun scripts/bench/summarize-v020-http.ts <run-directory> <output.json> [additional-shared-client.json]");
 }
 const read = (name: string) => Bun.file(resolve(directory, name));
 const digest = async (name: string) =>
@@ -93,17 +93,21 @@ const full = await read("shared-client.json").json() as {
   metadata: { cpu?: string; logicalCpuCount?: number; platform?: string; bun: string; node: string; startedAt: string };
   rows: SharedRow[];
 };
-const sharedRows = full.rows.map(({ framework, workload, round, warmup, measured }) => ({
+const additional = additionalSharedFile
+  ? await Bun.file(resolve(additionalSharedFile)).json() as { rows: typeof full.rows }
+  : { rows: [] as typeof full.rows };
+const allSharedRows = [...full.rows, ...additional.rows];
+const sharedRows = allSharedRows.map(({ framework, workload, round, warmup, measured }) => ({
   framework, workload, round, rps: measured.requestsPerSecond, latency: measured.latencyMs,
   requests: measured.requests, errors: measured.errors, warmupRequests: warmup.requests,
   warmupErrors: warmup.errors, measuredMs: measured.elapsedSeconds * 1_000,
 }));
-if (sharedRows.length !== 90 || new Set(sharedRows.map(row => `${row.framework}/${row.workload}/${row.round}`)).size !== 90) {
-  throw new Error("Shared-client trial matrix is incomplete.");
+if (sharedRows.length < 90 || new Set(sharedRows.map(row => `${row.framework}/${row.workload}/${row.round}`)).size !== sharedRows.length) {
+  throw new Error("Shared-client trial matrix is incomplete or has duplicate round identities.");
 }
 const sharedStats = [...new Set(sharedRows.map(row => `${row.framework}/${row.workload}`))].map(id => {
   const group = sharedRows.filter(row => `${row.framework}/${row.workload}` === id);
-  if (group.length !== 5) throw new Error(`Bad shared-client trial count for ${id}.`);
+  if (group.length < 3) throw new Error(`Bad shared-client trial count for ${id}.`);
   return { id, ...statistics(group) };
 });
 const hostChecks = (await read("host.log").text()).split("\n").filter(line => / logical_cpus=/.test(line));

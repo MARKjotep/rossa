@@ -6,13 +6,13 @@
       "name": "rossa",
       "dependencies": {
         "@modelcontextprotocol/server": "^2.4.0",
+        "@xyrah/u": "^0.0.2",
         "reflect-metadata": "^0.2.2",
       },
       "devDependencies": {
         "@redocly/cli": "2.82.0",
         "@types/bun": "^1.4.5",
         "@xyrah/oven": "^0.0.3",
-        "@xyrah/u": "^0.0.2",
         "fake-indexeddb": "^6.2.8",
         "typescript": "^5.9.3",
       },

@@ -1,6 +1,7 @@
 import type { Methods } from "@/router";
 import type { GuardReturnType } from "@/guard/@/base.guard";
 import type { McpController } from "@/mcp";
+import { safeDiagnosticId, type DiagnosticsPlugin, type DiagnosticsPluginState } from "@/observability/diagnostics";
 
 const serviceTokenBrand: unique symbol = Symbol("rossa.service-token");
 
@@ -141,9 +142,10 @@ export type PluginContributions = Pick<RossaPluginContext, "registerController" 
 /** @internal Owns per-app plugin registration, ordering, services and cleanup. */
 export class PluginManager {
   private plugins: RossaPlugin[] = [];
+  private states = new Map<RossaPlugin, DiagnosticsPluginState>();
   private services = new Map<RossaServiceToken<unknown>, unknown>();
   private serviceOwners = new Map<RossaServiceToken<unknown>, string>();
-  private disposers: RossaPluginDisposer[] = [];
+  private disposers: Array<{ plugin: RossaPlugin; dispose: RossaPluginDisposer }> = [];
   private cleanupPromise: Promise<void> | undefined;
 
   /** Number of plugins registered on this app. */
@@ -165,6 +167,18 @@ export class PluginManager {
       ids.add(plugin.id);
     }
     this.plugins.push(...plugins);
+    for (const plugin of plugins) this.states.set(plugin, "registered");
+  }
+
+  /** Returns frozen structural metadata without plugin options or service values. */
+  diagnostics(): readonly DiagnosticsPlugin[] {
+    return Object.freeze(this.plugins.map((plugin) => Object.freeze({
+      id: safeDiagnosticId(plugin.id) ?? "<redacted>",
+      dependencies: Object.freeze((plugin.dependencies ?? [])
+        .map((id) => safeDiagnosticId(id))
+        .filter((id): id is string => id !== undefined)),
+      state: this.states.get(plugin) ?? "registered",
+    })));
   }
 
   /** Checks the dependency graph and returns a stable initialization order. */
@@ -197,6 +211,7 @@ export class PluginManager {
   async initialize(ordered: readonly RossaPlugin[], contributions: PluginContributions): Promise<void> {
     const byId = new Map(ordered.map((plugin) => [plugin.id, plugin]));
     for (const plugin of ordered) {
+      this.states.set(plugin, "starting");
       const visibleProviders = new Set<string>([plugin.id]);
       const includeDependencies = (id: string) => {
         const dependency = byId.get(id);
@@ -228,11 +243,17 @@ export class PluginManager {
           return this.services.get(token as RossaServiceToken<unknown>) as T;
         },
       });
-      const disposer = await plugin.initialize(context);
-      if (disposer !== undefined && typeof disposer !== "function") {
-        throw new TypeError(`Plugin ${plugin.id} initializer must return a disposer function or void`);
+      try {
+        const disposer = await plugin.initialize(context);
+        if (disposer !== undefined && typeof disposer !== "function") {
+          throw new TypeError(`Plugin ${plugin.id} initializer must return a disposer function or void`);
+        }
+        if (disposer) this.disposers.push({ plugin, dispose: disposer });
+        this.states.set(plugin, "ready");
+      } catch (error) {
+        this.states.set(plugin, "failed");
+        throw error;
       }
-      if (disposer) this.disposers.push(disposer);
     }
   }
 
@@ -242,8 +263,17 @@ export class PluginManager {
     const disposers = this.disposers.splice(0).reverse();
     this.cleanupPromise = (async () => {
       const errors: unknown[] = [];
-      for (const dispose of disposers) {
-        try { await dispose(); } catch (error) { errors.push(error); }
+      for (const entry of disposers) {
+        try {
+          await entry.dispose();
+          this.states.set(entry.plugin, "disposed");
+        } catch (error) {
+          this.states.set(entry.plugin, "failed");
+          errors.push(error);
+        }
+      }
+      for (const plugin of this.plugins) {
+        if (this.states.get(plugin) === "ready") this.states.set(plugin, "disposed");
       }
       this.services.clear();
       this.serviceOwners.clear();

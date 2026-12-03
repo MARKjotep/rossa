@@ -12,6 +12,7 @@ category is a separately packaged application.
 | Real-time | [WebSocket direct messages](ws-direct-message/README.md) and [group chat](ws-group-chat/README.md) | Runnable browser-and-server examples with SQLite message history. Start with `bun examples/ws-direct-message/server.ts` or `bun examples/ws-group-chat/server.ts`; each README documents its default port and optional `PORT`. The [WSS controllers](wss/README.md) are backend reference components that require an application-provided store for chat persistence. See the [WebSocket guide](../doc/websockets.md). |
 | MCP | [MCP notes server](mcp/README.md) | A runnable SQLite-backed MCP server with bearer-protected note tools. Run with `bun run examples/mcp/server.ts`; see its README for token setup and MCP Inspector instructions. See [MCP feature documentation](../doc/features.md#mcp-model-context-protocol). |
 | Plugins | [Plugin examples](plugins/README.md) | Built-in plugins, SQLite-backed endpoints, request metrics, and Redis-backed rate limits. |
+| Stack comparison | [Equivalent notes applications](stack-comparison/README.md) | A matched SQLite-backed HTTP app using Rossa and a pinned Hono/Zod stack, with setup and operational counts. |
 
 ## Focused example checks
 

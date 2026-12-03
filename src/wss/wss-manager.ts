@@ -208,6 +208,13 @@ export class WssManager {
   private renewalRunning = false;
   private renewalTimer?: ReturnType<typeof setInterval>;
 
+  /** Process-wide gauges; these are not owned by any individual Rossa app. */
+  metricsSnapshot(): Readonly<{ scope: "process"; activeConnections: number; rooms: number; queuedHistorySaves: number }> {
+    let queuedHistorySaves = 0;
+    for (const count of this.pendingHistorySaves.values()) queuedHistorySaves += count;
+    return Object.freeze({ scope: "process", activeConnections: this.connections.size, rooms: this.topicRegistry.size, queuedHistorySaves });
+  }
+
   configureSharedState(options?: WssSharedStateOptions): void {
     if (!options) return;
     const leaseTtlMs = options.leaseTtlMs ?? 30_000;

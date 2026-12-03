@@ -18,8 +18,9 @@ import {
   type WssResourceLimits,
   type wssMessage,
 } from "@/wss/config.wss";
-import { createObservabilityRuntime, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
+import { createObservabilityRuntime, emitHttpOutcome, observeDatabase, resolveCorrelationId, trustedTraceContext, type MetricSnapshot, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
 import { PluginManager, PluginStartupError, type RossaPlugin } from "@/plugins/plugin.main";
+import { createDiagnosticsSnapshot, type DiagnosticsSnapshot } from "@/observability/diagnostics";
 import type { WssSharedStateOptions } from "../wss/wss-manager";
 //-- Types
 
@@ -96,6 +97,24 @@ function asResponse(value: unknown): Response {
   });
 }
 
+function recordHttpResponse(
+  runtime: ObservabilityRuntime | undefined,
+  correlationId: string | undefined,
+  started: number,
+  response: Response,
+  routeId: string,
+  forced?: "admission_rejected" | "error",
+): Response {
+  if (!runtime || correlationId === undefined) return response;
+  const status = response.status;
+  const outcome = forced ?? (status === 404 ? "unmatched_route"
+    : status >= 500 ? "error"
+      : status === 401 || status === 403 || status === 429 || status === 503 ? "short_circuit"
+        : status >= 400 ? "malformed_input" : "success");
+  emitHttpOutcome(runtime, correlationId, routeId, status, Math.max(0, performance.now() - started), outcome);
+  return response;
+}
+
 type GuardNext = () => Promise<Response> | Response;
 type GuardTerminal = () => Promise<Response> | Response;
 type GuardMiddleware = (ctx: ctx, next: GuardNext) => Promise<Response>;
@@ -161,6 +180,27 @@ export class Rossa extends RouterManager {
 
   protected override getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
     return this.observabilityRuntime;
+  }
+
+  /** Returns an immutable, redacted snapshot for local operational tooling. */
+  getDiagnostics(): DiagnosticsSnapshot {
+    return createDiagnosticsSnapshot(
+      this.getDiagnosticsRoutes(),
+      this.getDiagnosticsGlobalGuards(),
+      this.plugins.diagnostics(),
+    );
+  }
+
+  /** Returns bounded metrics when `observability.metrics` was enabled at construction. */
+  getMetrics(): Readonly<{ app: MetricSnapshot; wss: ReturnType<typeof WSSMAN.metricsSnapshot> }> | undefined {
+    const metrics = this.observabilityRuntime?.metrics;
+    return metrics ? Object.freeze({ app: metrics.snapshot(), wss: WSSMAN.metricsSnapshot() }) : undefined;
+  }
+
+  /** Times one explicitly owned DB operation when metrics are enabled. */
+  observeDatabase<T>(operation: "read" | "write" | "transaction", run: () => T | PromiseLike<T>): Promise<T> {
+    const metrics = this.observabilityRuntime?.metrics;
+    return metrics ? observeDatabase(metrics, operation, run) : Promise.resolve().then(run);
   }
 
   /**
@@ -309,6 +349,12 @@ export class Rossa extends RouterManager {
     } = this.match(_method, currentPathname);
 
     if (!handler) return ctx.res.null(404);
+
+    if (this.observabilityRuntime) {
+      ctx.observabilityRouteId = this.httpRoutes.find((entry) =>
+        entry.controller === controller && entry.methodKeys.includes(_method) && entry.regex.test(currentPathname))?.path
+        ?? "<matched>";
+    }
 
     ctx.params = params;
     ctx.method = _method;
@@ -511,15 +557,18 @@ export class Rossa extends RouterManager {
       port: _port,
       // Extract the server instance natively to allow global IP tracking
       fetch: async (request: Request, server: Bun.Server<any>) => {
+        const observability = this.observabilityRuntime;
+        const started = observability ? performance.now() : 0;
+        const correlationId = observability ? resolveCorrelationId(request, observability) : undefined;
         if (!this.lifecycle.acceptsWork()) {
-          return new Response("Service Unavailable", { status: 503 });
+          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
         }
 
         if (
           maxConcurrentRequests !== undefined &&
           activeRequests >= maxConcurrentRequests
         ) {
-          return new Response("Service Unavailable", { status: 503 });
+          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
         }
 
         const fileServer = this.fileServer;
@@ -537,6 +586,10 @@ export class Rossa extends RouterManager {
         );
 
         _ctx.clientDirectory = this.clientRoot;
+        if (observability && correlationId !== undefined) {
+          _ctx.correlationId = correlationId;
+          _ctx.traceContext = trustedTraceContext(request, observability);
+        }
 
         if (maxConcurrentRequests !== undefined) activeRequests += 1;
         let requestAdmissionReleased = false;
@@ -553,7 +606,7 @@ export class Rossa extends RouterManager {
           activeConnections >= maxConnections
         ) {
           releaseRequestAdmission();
-          return new Response("Service Unavailable", { status: 503 });
+          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
         }
         let connectionPromoted = false;
         let connectionAdmissionReleased = false;
@@ -586,7 +639,8 @@ export class Rossa extends RouterManager {
           if (isWebSocketRequest && !connectionPromoted) releaseConnectionAdmission();
           if (!response.body || isBufferedResponse(response)) {
             releaseRequest();
-            return response;
+            const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+            return recordHttpResponse(observability, correlationId, started, response, routeId, response.status >= 500 ? "error" : undefined);
           }
 
           const reader = response.body.getReader();
@@ -634,11 +688,13 @@ export class Rossa extends RouterManager {
               }
             },
           });
-          return new Response(body, {
+          const selected = new Response(body, {
             status: response.status,
             statusText: response.statusText,
             headers: response.headers,
           });
+          const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+          return recordHttpResponse(observability, correlationId, started, selected, routeId, response.status >= 500 ? "error" : undefined);
         } catch {
           if (isWebSocketRequest && !connectionPromoted) {
             releaseConnectionAdmission();
@@ -647,7 +703,7 @@ export class Rossa extends RouterManager {
           // The pipeline already sent the original failure through
           // errorHandler(). If that hook also throws, keep this final fallback
           // bodyless so the hook's exception message cannot leak to clients.
-          return _ctx.res.null(500);
+          return recordHttpResponse(observability, correlationId, started, _ctx.res.null(500), "<error>", "error");
         }
       },
       websocket: {

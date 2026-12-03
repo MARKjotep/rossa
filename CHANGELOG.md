@@ -12,6 +12,14 @@ the exact published `rossa@0.2.0` artifact will become the baseline for later
 0.2.x releases. See the [v0.2 release checklist](doc/release-checklist.md)
 for the complete roadmap, migration, and release controls.
 
+## [0.2.0] — planned; date and final artifact pending
+
+See the [versioned release notes](doc/release-notes-0.2.0.md) for the published
+0.1.7 API comparison, intentional compatibility changes, migration examples,
+security boundaries, and rollback procedure. The declaration comparison is
+against the staged T477 tarball; exact-candidate qualification, hosted gates,
+and release approval remain open.
+
 ### Documentation
 
 - Added a deployment support matrix that separates tested, partial and

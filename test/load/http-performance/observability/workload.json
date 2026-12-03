@@ -1,0 +1,7 @@
+{
+  "method": "GET",
+  "path": "/bench/fixed",
+  "connectionPolicy": "keep-alive",
+  "smoke": { "warmup": 24, "requests": 256, "concurrency": 8 },
+  "timed": { "warmup": 5000, "requests": 100000, "concurrency": 64, "samples": 3 }
+}

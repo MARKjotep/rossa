@@ -34,6 +34,11 @@ jobs:
         run: |
           uname -sm
           test "$(uname -m)" = "${{ matrix.architecture }}"
+      - name: Mark pull request merge-ref validation as supplemental
+        if: github.event_name == 'pull_request' && github.sha != github.event.pull_request.head.sha
+        run: echo "PR merge-ref validation (${GITHUB_SHA}) is supplemental to the exact push candidate; PR head is ${PR_HEAD_SHA}."
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - name: Frozen install
         run: bun install --frozen-lockfile
       - name: Install pinned HTTP benchmark peers
@@ -52,12 +57,24 @@ jobs:
         run: bun run build
       - name: Packed consumer smoke
         run: bun run scripts/release/smoke-package.ts 5.9.3
+        env:
+          ROSSA_PACKAGE_ARTIFACT_DIR: ${{ runner.temp }}/rossa-candidate
+          ROSSA_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
       - name: Packed consumer smoke with TypeScript 7
         run: bun run scripts/release/smoke-package.ts 7.0.2
         env:
-          ROSSA_PACKAGE_ARTIFACT_DIR: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && matrix.os == 'ubuntu-24.04' && format('{0}/rossa-candidate', runner.temp) || '' }}
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
+      - name: Packed advertised examples
+        run: bun run scripts/release/smoke-packed-examples.ts "$RUNNER_TEMP/rossa-candidate/rossa-0.2.0.tgz"
+      - name: Verify tested package provenance
+        run: |
+          bun -e 'const fs=await import("node:fs/promises"); const path=process.env.RUNNER_TEMP+"/rossa-candidate/rossa-0.2.0.tgz"; const expected=(await fs.readFile(path+".sha256","utf8")).split(/\s+/)[0]; const actual=new Bun.CryptoHasher("sha256").update(await fs.readFile(path)).digest("hex"); if(actual!==expected) throw new Error("candidate SHA-256 mismatch"); const x=JSON.parse(await fs.readFile(process.env.RUNNER_TEMP+"/rossa-candidate/build-info.json","utf8")); if(x.sha256!==actual||x.source.revision!==process.env.GITHUB_SHA) throw new Error("candidate metadata does not match tested checkout/archive"); if(x.platform.os!==process.platform||x.platform.architecture!==process.arch) throw new Error("candidate platform metadata mismatch"); console.log(JSON.stringify(x,null,2))'
+        env:
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
       - name: Packed notes MCP example with official client
         run: bun run scripts/release/smoke-mcp-example.ts
+        env:
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
       - name: Secret scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
@@ -97,9 +114,26 @@ jobs:
       - name: Redis adapter integration
         run: bun test test/DB/redis-client.test.ts test/Adapters/redis-rate-limit.test.ts test/Adapters/redis-session.test.ts test/Auth/session-store-contract.test.ts test/Adapters/redis-realtime.test.ts 'test/WSS Security/redis-shared-wss.test.ts' test/Security/rate-limit-contract.test.ts
 
+  redis-process-release-gate:
+    name: Redis process fault gate (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Install disposable Redis tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes redis-server redis-tools
+      - name: Frozen install
+        run: bun install --frozen-lockfile
+      - name: Independent Redis process outage and restart contracts
+        run: bun test test/Integration/redis-process
+
   attest-candidate:
     name: Attest and retain reviewed candidate
-    needs: [validate, redis-integration]
+    needs: [validate, redis-integration, redis-process-release-gate]
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
