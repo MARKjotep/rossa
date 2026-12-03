@@ -272,6 +272,35 @@ describe.skipIf(!redisUrl)("shared WSS over Redis", () => {
     console.log(`Redis WSS process workers: pid ${readyA.pid} (${readyA.instanceId}), pid ${readyB.pid} (${readyB.instanceId})`);
     const a = new WebSocket(readyA.url); const b = new WebSocket(readyB.url); sockets.push(a, b);
     await Promise.all([new Promise<void>((resolve, reject) => { a.onopen = () => resolve(); a.onerror = () => reject(new Error("socket A failed")); }), new Promise<void>((resolve, reject) => { b.onopen = () => resolve(); b.onerror = () => reject(new Error("socket B failed")); })]);
+
+    // WebSocket `open` does not mean the async controller hook has finished
+    // establishing Redis presence and broadcast subscriptions. Wait for both
+    // independent instances to appear in the authoritative shared roster
+    // before sending the first cross-process frame.
+    const requestRoster = (socket: WebSocket): Promise<string[]> => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        socket.onmessage = null;
+        reject(new Error("presence roster response timed out"));
+      }, 3_000);
+      socket.onmessage = event => {
+        clearTimeout(timer);
+        socket.onmessage = null;
+        try {
+          const response = JSON.parse(String(event.data)) as { instances: string[] };
+          resolve(response.instances);
+        } catch (error) { reject(error); }
+      };
+      socket.send(JSON.stringify({ type: "list" }));
+    });
+    const subscriptionDeadline = Date.now() + 10_000;
+    let readyInstances: string[] = [];
+    while (Date.now() < subscriptionDeadline) {
+      readyInstances = await requestRoster(a);
+      if (readyInstances.includes(readyA.instanceId) && readyInstances.includes(readyB.instanceId)) break;
+      await Bun.sleep(50);
+    }
+    expect(readyInstances.sort()).toEqual([readyA.instanceId, readyB.instanceId].sort());
+
     const delivered = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("cross-process frame timed out")), 5_000);
       b.onmessage = event => { clearTimeout(timer); resolve(String(event.data)); };
