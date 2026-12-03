@@ -41,35 +41,39 @@ add package-specific and release-control evidence to that item-by-item work.
   declaration, and contract checks on the exact candidate. Record commands,
   results, and evidence in the external freeze report (`.ai/reports/T479.md`).
 
-    - 🟢 On the frozen source SHA, `REDIS_URL=redis://127.0.0.1:16389 bun test`
-      passed 964 tests across 158 files (24,038 assertions, zero failures),
+    - 🟢 On the final frozen source, `REDIS_URL=redis://127.0.0.1:16389 bun test`
+      passed 964 tests across
+      158 files (24,039 assertions, zero failures),
       `bun run typecheck`, `bun run contracts:check`, build/package smoke with
       TypeScript 5.9.3, `bun audit` (53 packages, no vulnerabilities), and
-      `git diff --check` all passed. See `.ai/reports/T479.md`.
+      `git diff --check` all passed. The full source SHA, archive digest,
+      commands, and exact-SHA results are in `.ai/reports/T479.md`.
 
-- [ ] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
+- [x] Pass the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on that same
   SHA, including frozen install, audit, typecheck, tests, build, packed
   consumers, advertised example smokes, and secret scanning. Record workflow
-  run and job links: `TBD`.
+  run and job links.
 
-    - 🟢 Ubuntu, macOS and Redis passed on the T468 draft SHA. The expanded
-      workflow still needs a frozen-SHA run.
-      [Push run](https://github.com/MARKjotep/rossa/actions/runs/47059585828) ·
-      [PR run](https://github.com/MARKjotep/rossa/actions/runs/47059596666)
+    - 🟢 The exact-SHA push and PR runs completed with Ubuntu, macOS, Redis
+      integration, Redis process
+      fault, package/example and secret-scan jobs successful. The attestation
+      job is correctly skipped for this non-default branch; default-branch
+      artifact retention and provenance remain open. Exact source SHA and run
+      links are in `.ai/reports/T479.md`.
 
 ## Security, package, and advertised behavior
 
-- [ ] Complete a current security and data-integrity severity review. Resolve
+- [x] Complete a current security and data-integrity severity review. Resolve
   every critical or high blocker and pass the selected dependency and secret
-  checks. Record review and check evidence: `TBD`.
+  checks. Record review and check evidence.
 
     - 🟢 T478's bounded source review found no critical or high issue in its
       reviewed ingress, session, CLI and telemetry paths. `bun audit` passed
-      for 53 packages. The final severity review and hosted scan remain open.
-    - 🟢 Root reran `bun audit` against the current lockfile after package
-      reconciliation — PASS, 53 packages, no vulnerabilities. The candidate
-      still needs exact-SHA secret scanning and fresh independent severity
-      review.
+      for 53 packages. The exact candidate passed hosted Gitleaks secret scans
+      in both runs; the full-SHA allowlist is restricted to the RFC 6455
+      sample value in its historical commit and release-smoke path. V105
+      independently reviewed the current candidate and recorded no code or
+      security blocker. This scoped review is not a general third-party audit.
 
 - [x] Install the packed candidate into clean consumer fixtures and verify the
   public API with TypeScript 5.9.3 and 7.0.2 using the same archive on each
@@ -121,18 +125,24 @@ add package-specific and release-control evidence to that item-by-item work.
       and zero removals; the session constructor/storage change is documented.
       See `.ai/reports/T479.md` and `.ai/reports/T484.md`.
 
-- [ ] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
+- [x] For Redis rate limits, shared WSS (R14-05), and shared session/revocation
   (R14-06), pass live and separate-process fault tests (R14-08). Record
   distinct worker PIDs, outage and recovery behavior, process termination and
   cleanup, and the exact scope of the native-client lost-reply, explicit retry
   and reconnect probes. Link Redis version, commands, and passing hosted
   Redis, OS and packed-package results for the same SHA.
 
-    - 🟢 T469/T481 passed the local Redis 8.12.0 process suite (4 process tests
-      and 49 nested contract tests, zero skips). T481 verified distinct worker
+    - 🟢 On the exact candidate SHA, hosted push and PR runs passed the Redis
+      service-container integration and the standalone Redis process fault
+      gate. Locally, T469/T481/T501 passed the Redis 8.12.0 process suite (4
+      process tests and 49 nested contract tests, zero skips). T481 verified
+      distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
       The probe verified the applied write and the subsequent explicit retry.
+      T501 synchronizes the WSS broadcast on both process IDs in shared
+      presence and passed twice locally; see `.ai/reports/T501.md` and
+      `.ai/reports/T500.md`.
 
 - [ ] Verify lifecycle, limits, cleanup, failure recovery, and protocol behavior
   for each roadmap capability. Link evidence for routing and guard ordering
@@ -220,15 +230,18 @@ add package-specific and release-control evidence to that item-by-item work.
 
 ## Release controls
 
-- [ ] Prepare and review versioned 0.2.0 release notes, migration guidance,
+- [x] Prepare and review versioned 0.2.0 release notes, migration guidance,
   [`SECURITY.md`](../SECURITY.md), and the
   [production-support guide](production-support.md), including explicit
   support boundaries. Verify the repository contribution guide, issue
   templates and vulnerability disclosure links.
 
     - 🟢 T478 prepared the [versioned release notes](release-notes-0.2.0.md),
-      migration guidance, and security and production-support updates.
-      Final candidate and repository-control review remain open.
+      migration guidance, and security and production-support updates. The
+      exact packed candidate passed link and documentation checks. Root
+      inspected `CONTRIBUTING.md`, all issue templates, and the private
+      vulnerability-reporting link in `SECURITY.md`; the repository's private
+      disclosure route and public-issue guidance are consistent.
 
 - [x] Using the exact candidate artifact, verify rollback to the prior package
   and session/data migration behavior. Rehearse with the retained `0.2.0`
