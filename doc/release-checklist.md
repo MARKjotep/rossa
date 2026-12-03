@@ -41,8 +41,9 @@ add package-specific and release-control evidence to that item-by-item work.
   declaration, and contract checks on the exact candidate. Record commands,
   results, and evidence in the external freeze report (`.ai/reports/T479.md`).
 
-    - 🟢 On the final frozen source, `REDIS_URL=redis://127.0.0.1:16389 bun test`
-      passed 964 tests across
+    - 🟢 On implementation source `b0fc9871948515d3f929d1b27697131e86e18677`
+      (the final `0c1bd95` changes are documentation-only),
+      `REDIS_URL=redis://127.0.0.1:16389 bun test` passed 964 tests across
       158 files (24,039 assertions, zero failures),
       `bun run typecheck`, `bun run contracts:check`, build/package smoke with
       TypeScript 5.9.3, `bun audit` (53 packages, no vulnerabilities), and
@@ -55,10 +56,10 @@ add package-specific and release-control evidence to that item-by-item work.
   run and job links.
 
     - 🟢 Exact-SHA push run
-      [`47116452321`](https://github.com/MARKjotep/rossa/actions/runs/47116452321)
+      [`47120026193`](https://github.com/MARKjotep/rossa/actions/runs/47120026193)
       and PR run
-      [`47116469758`](https://github.com/MARKjotep/rossa/actions/runs/47116469758)
-      passed on `b0fc9871948515d3f929d1b27697131e86e18677`: Ubuntu 24.04 x64,
+      [`47120038524`](https://github.com/MARKjotep/rossa/actions/runs/47120038524)
+      passed on `0c1bd9558aded66d54f9044c54ab0a572af14384`: Ubuntu 24.04 x64,
       macOS 15 arm64, frozen install, audit, typecheck, tests, package build,
       TypeScript 5.9.3/7.0.2 consumers, 15 packed examples, official MCP smoke,
       and secret scans. The branch push correctly skipped default-branch
@@ -139,11 +140,11 @@ add package-specific and release-control evidence to that item-by-item work.
   Redis, OS and packed-package results for the same SHA.
 
     - 🟢 T469/T481/T501 passed locally, and the exact-SHA push and PR runs
-      [`47116452321`](https://github.com/MARKjotep/rossa/actions/runs/47116452321)
+      [`47120026193`](https://github.com/MARKjotep/rossa/actions/runs/47120026193)
       and
-      [`47116469758`](https://github.com/MARKjotep/rossa/actions/runs/47116469758)
+      [`47120038524`](https://github.com/MARKjotep/rossa/actions/runs/47120038524)
       passed the Redis integration and process gates on
-      `b0fc9871948515d3f929d1b27697131e86e18677`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
+      `0c1bd9558aded66d54f9044c54ab0a572af14384`. The local Redis 8.12.0 suite passed 4 process tests and 49 nested contract tests
       with zero skips. T481 verified distinct worker
       PIDs, fail-closed outage behavior, same-client reconnect, and a native
       `INCR` whose first reply was lost with automatic reconnect disabled.
