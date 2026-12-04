@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "candidate": {
-    "sourceRevision": "f38f6a77d99169cb3b807cfb6eeea9ae1e252ff9",
-    "archiveSha256": "6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839",
+    "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+    "archiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
     "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768"
   },
   "host": {
@@ -13,12 +13,13 @@
     "node": "24.22.3 for HTTP/Next matrix"
   },
   "qualificationNotes": [
-    "All workload rows reported zero request, protocol, or data errors.",
-    "HTTP fixed-JSON used two sessions with five trials per peer per session; shared-client matrix used five rounds. Elysia fixed-JSON shared-matrix p99 CV exceeded 15%, so that peer tail row needs more samples.",
-    "SQLite settings: WAL, synchronous NORMAL, 250 ms busy timeout, foreign keys enabled; four SQL operations per measured cycle.",
-    "Realtime and MCP results are local controlled comparisons, not production capacity claims.",
-    "Telemetry process CPU/RSS combines server and generator in the same process; no baseline run was performed.",
-    "Practical HTTP uses three serial 50,000-request samples with alternating first implementation (Rossa, Hono, Rossa); all per-row RPS/p95/p99 CV values are below T016 thresholds. The fixture still emits scored:false, so these results are reported as local diagnostics pending the full release scoring decision."
+    "The current candidate is source 8c2dab19e7fc62261ecd2178584c225883afc47f, archive f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5, runtime 9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768.",
+    "The current fixed/shared HTTP run has 50 fixed-JSON trials and 90 shared rows; all measured requests passed. Elysia fixed-JSON shared p99 CV remains 53.0935% after five rounds and is unscored; all other shared rows qualify under the declared thresholds.",
+    "The final-candidate SQLite repository and raw-SQL run has six samples per peer and zero errors, but remains unscored after additional samples because variability still exceeds thresholds. Exact settings and input hashes are in sqlite.latestCandidateRun.",
+    "Final-candidate SSE/WSS results cover six samples per peer across two exact-archive sets with zero delivery errors. SSE and delivery-rate measurements are retained; WSS echo latency rows and raw-Bun broadcast latency remain unscored after six samples because latency CV exceeds 15%. Rossa WSS broadcast meets the variability limits. Run hashes and rows are in realtime.latestCandidateRun; no connection-capacity claim follows.",
+    "Final-candidate MCP results cover six samples per peer and zero request errors. Both peer p99 CVs remain over 15% after the additional sample set, so timing rows remain unscored; hashes and raw rows are in mcp.latestCandidateRun.",
+    "The final-candidate practical guarded HTTP/SQLite notes comparison has three alternating-order samples per peer, zero failures and matching fixture/config/runner/lock identities. Both rows meet variability thresholds and are scored; their performance gap is disclosed in benchmarks.md.",
+    "Telemetry timed results were first run on archive 6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839. Runtime, root lock, harness, fixture and configuration hashes match the final candidate; the 3.52% throughput decrease is within the predeclared 10% limit. No production capacity claim follows."
   ],
   "commands": {
     "http": "ROSSA_CANDIDATE_TARBALL=/path/to/rossa-0.2.0.tgz bash scripts/bench/run-v020-http.sh /path/to/http-output",
@@ -3243,7 +3244,8 @@
       "driver": "Bun.SQL with its bundled SQLite driver; identical SQLite engine and connection settings for both peers.",
       "note": "Local SQLite peer comparison only; does not claim cross-engine, remote database, or equal server/resource costs.",
       "benchmarkTarballSha256": "6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839",
-      "benchmarkRuntimeSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768"
+      "benchmarkRuntimeSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+      "supersededForFinalCandidateBy": "sqlite.latestCandidateRun"
     },
     "results": [
       {
@@ -3420,7 +3422,458 @@
         "rssBeforeMiB": 40.81,
         "rssAfterMiB": 40.83
       }
-    ]
+    ],
+    "latestCandidateRun": {
+      "schemaVersion": 1,
+      "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+      "candidateArchiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+      "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+      "runnerSha256": "01e5b62c90f7318739707c1f85e955b50f6f9d6bd1c61c8a4a06a10c48c979c9",
+      "candidateLoaderSha256": "46a603453bbb0ae47e929dc2bc84fe0c4ee45971f20428de5eac16c9bfec336a",
+      "rootLockSha256": "ea06422fc6c770cc5af7ab53aee1de205656773fdd005cc15307b9a7e3ef9cfd",
+      "configuration": {
+        "warmupCycles": 100,
+        "measuredCycles": 1000,
+        "samples": 3,
+        "peerOrder": "repository/rawSql alternates by sample",
+        "journalMode": "wal",
+        "synchronous": "NORMAL",
+        "busyTimeoutMs": 250,
+        "foreignKeys": true,
+        "cacheSizeKiB": -32000,
+        "pageSize": 4096,
+        "operationsPerCycle": 4
+      },
+      "configurationSha256": "51c0f488244c4788e2d0588e9d79914fd05d62c666ff4852c9f16989180f29ac",
+      "host": {
+        "bun": "1.4.5",
+        "os": "darwin-arm64 27.3.0",
+        "cpu": "Apple M1 Pro",
+        "logicalCpuCount": 8,
+        "preRunUptime": "0:39  2 users, load averages: 3.17 2.28 2.42"
+      },
+      "command": "ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-freeze-8c2dab1-full/rossa-0.2.0.tgz BENCH_SQL_WARMUP_CYCLES=100 BENCH_SQL_CYCLES=1000 BENCH_SQL_SAMPLES=3 bun run test/load/sql-equivalence-benchmark.ts",
+      "resultSha256": "9d9ffbfd9d83548c2c300fe81f1ed8cb8810425e2499c5d62b0223ce3154ba30",
+      "exitCode": 0,
+      "scoring": {
+        "repository": {
+          "medianCyclesPerSecond": 8004.92,
+          "rpsCvPct": 5.5608,
+          "p95CvPct": 17.3135,
+          "p99CvPct": 32.3826,
+          "status": "unscored after six samples; p95 and p99 CV still exceed T016 limits"
+        },
+        "rawSql": {
+          "medianCyclesPerSecond": 8031.235,
+          "rpsCvPct": 19.6552,
+          "p95CvPct": 18.0406,
+          "p99CvPct": 49.6,
+          "status": "unscored after six samples; RPS, p95 and p99 CV still exceed T016 limits"
+        }
+      },
+      "resultsSha256": [
+        "9d9ffbfd9d83548c2c300fe81f1ed8cb8810425e2499c5d62b0223ce3154ba30",
+        "cd6b1a7767d19d42f2547a572df79972a95ec49506976fa51a8ab18bf844c0d9"
+      ],
+      "sampleSets": 2,
+      "totalSamplesPerPeer": 6,
+      "runs": [
+        {
+          "resultSha256": "9d9ffbfd9d83548c2c300fe81f1ed8cb8810425e2499c5d62b0223ce3154ba30",
+          "exitCode": 0,
+          "samplesPerPeer": 3
+        },
+        {
+          "resultSha256": "cd6b1a7767d19d42f2547a572df79972a95ec49506976fa51a8ab18bf844c0d9",
+          "exitCode": 0,
+          "samplesPerPeer": 3
+        }
+      ],
+      "rows": [
+        {
+          "sampleSet": 1,
+          "sample": 1,
+          "mode": "repository",
+          "startupMs": 11.556,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.134,
+          "cyclesPerSecond": 7475.46,
+          "latencyMs": {
+            "cycleP50": 0.11,
+            "cycleP95": 0.168,
+            "cycleP99": 0.533
+          },
+          "processCpuMs": 158.1,
+          "rssBeforeMiB": 35.91,
+          "rssAfterMiB": 40.39
+        },
+        {
+          "sampleSet": 1,
+          "sample": 1,
+          "mode": "rawSql",
+          "startupMs": 2.2,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.224,
+          "cyclesPerSecond": 4462.5,
+          "latencyMs": {
+            "cycleP50": 0.102,
+            "cycleP95": 0.132,
+            "cycleP99": 0.231
+          },
+          "processCpuMs": 155.89,
+          "rssBeforeMiB": 39.27,
+          "rssAfterMiB": 38.2
+        },
+        {
+          "sampleSet": 1,
+          "sample": 2,
+          "mode": "rawSql",
+          "startupMs": 2.46,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.118,
+          "cyclesPerSecond": 8448.33,
+          "latencyMs": {
+            "cycleP50": 0.101,
+            "cycleP95": 0.134,
+            "cycleP99": 0.193
+          },
+          "processCpuMs": 129.65,
+          "rssBeforeMiB": 38.78,
+          "rssAfterMiB": 40.02
+        },
+        {
+          "sampleSet": 1,
+          "sample": 2,
+          "mode": "repository",
+          "startupMs": 2.437,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.122,
+          "cyclesPerSecond": 8193.27,
+          "latencyMs": {
+            "cycleP50": 0.106,
+            "cycleP95": 0.135,
+            "cycleP99": 0.24
+          },
+          "processCpuMs": 130.82,
+          "rssBeforeMiB": 40.16,
+          "rssAfterMiB": 39.67
+        },
+        {
+          "sampleSet": 1,
+          "sample": 3,
+          "mode": "repository",
+          "startupMs": 2.341,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.119,
+          "cyclesPerSecond": 8390.96,
+          "latencyMs": {
+            "cycleP50": 0.104,
+            "cycleP95": 0.127,
+            "cycleP99": 0.253
+          },
+          "processCpuMs": 124.15,
+          "rssBeforeMiB": 39.8,
+          "rssAfterMiB": 40.16
+        },
+        {
+          "sampleSet": 1,
+          "sample": 3,
+          "mode": "rawSql",
+          "startupMs": 2.245,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.117,
+          "cyclesPerSecond": 8581.05,
+          "latencyMs": {
+            "cycleP50": 0.1,
+            "cycleP95": 0.12,
+            "cycleP99": 0.215
+          },
+          "processCpuMs": 108.25,
+          "rssBeforeMiB": 40.38,
+          "rssAfterMiB": 39.97
+        },
+        {
+          "sampleSet": 2,
+          "sample": 1,
+          "mode": "repository",
+          "startupMs": 9.342,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.139,
+          "cyclesPerSecond": 7205.06,
+          "latencyMs": {
+            "cycleP50": 0.108,
+            "cycleP95": 0.2,
+            "cycleP99": 0.6
+          },
+          "processCpuMs": 161.05,
+          "rssBeforeMiB": 35.69,
+          "rssAfterMiB": 38.77
+        },
+        {
+          "sampleSet": 2,
+          "sample": 1,
+          "mode": "rawSql",
+          "startupMs": 2.467,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.137,
+          "cyclesPerSecond": 7308.42,
+          "latencyMs": {
+            "cycleP50": 0.107,
+            "cycleP95": 0.179,
+            "cycleP99": 0.603
+          },
+          "processCpuMs": 137.01,
+          "rssBeforeMiB": 38.97,
+          "rssAfterMiB": 39.44
+        },
+        {
+          "sampleSet": 2,
+          "sample": 2,
+          "mode": "rawSql",
+          "startupMs": 2.52,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.131,
+          "cyclesPerSecond": 7614.14,
+          "latencyMs": {
+            "cycleP50": 0.103,
+            "cycleP95": 0.175,
+            "cycleP99": 0.486
+          },
+          "processCpuMs": 137.73,
+          "rssBeforeMiB": 40.25,
+          "rssAfterMiB": 40.91
+        },
+        {
+          "sampleSet": 2,
+          "sample": 2,
+          "mode": "repository",
+          "startupMs": 2.348,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.128,
+          "cyclesPerSecond": 7816.57,
+          "latencyMs": {
+            "cycleP50": 0.104,
+            "cycleP95": 0.193,
+            "cycleP99": 0.396
+          },
+          "processCpuMs": 141.93,
+          "rssBeforeMiB": 41.19,
+          "rssAfterMiB": 42.45
+        },
+        {
+          "sampleSet": 2,
+          "sample": 3,
+          "mode": "repository",
+          "startupMs": 2.794,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.12,
+          "cyclesPerSecond": 8299.82,
+          "latencyMs": {
+            "cycleP50": 0.101,
+            "cycleP95": 0.145,
+            "cycleP99": 0.475
+          },
+          "processCpuMs": 125.22,
+          "rssBeforeMiB": 42.7,
+          "rssAfterMiB": 42.63
+        },
+        {
+          "sampleSet": 2,
+          "sample": 3,
+          "mode": "rawSql",
+          "startupMs": 1.99,
+          "configuration": {
+            "journalMode": "wal",
+            "synchronous": 1,
+            "busyTimeoutMs": 250,
+            "foreignKeys": true,
+            "cacheSizeKiB": -32000,
+            "pageSize": 4096,
+            "pageCount": 1
+          },
+          "cycles": 1000,
+          "sqlOperationsPerCycle": 4,
+          "sqlOperations": 4000,
+          "errors": 0,
+          "errorRate": 0,
+          "elapsedSeconds": 0.113,
+          "cyclesPerSecond": 8868.24,
+          "latencyMs": {
+            "cycleP50": 0.096,
+            "cycleP95": 0.113,
+            "cycleP99": 0.212
+          },
+          "processCpuMs": 104.45,
+          "rssBeforeMiB": 42.7,
+          "rssAfterMiB": 41.02
+        }
+      ],
+      "statistics": {
+        "repository": {
+          "medianCyclesPerSecond": 8004.92,
+          "rpsCvPct": 5.560750987293802,
+          "medianP95Ms": 0.1565,
+          "p95CvPct": 17.31350716126994,
+          "medianP99Ms": 0.4355,
+          "p99CvPct": 32.382637546686084,
+          "errors": 0,
+          "scored": false
+        },
+        "rawSql": {
+          "medianCyclesPerSecond": 8031.235000000001,
+          "rpsCvPct": 19.655230818953825,
+          "medianP95Ms": 0.133,
+          "p95CvPct": 18.04060043134217,
+          "medianP99Ms": 0.223,
+          "p99CvPct": 49.59995131632044,
+          "errors": 0,
+          "scored": false
+        }
+      }
+    }
   },
   "realtime": {
     "metadata": {
@@ -3995,7 +4448,1243 @@
         "serverRssBeforeMiB": 29.81,
         "serverRssAfterMiB": 29.99
       }
-    ]
+    ],
+    "latestCandidateRun": {
+      "schemaVersion": 1,
+      "command": "ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-freeze-8c2dab1-full/rossa-0.2.0.tgz BENCH_REALTIME_SSE_CLIENTS=5 BENCH_REALTIME_SSE_INTERVAL_MS=1000 BENCH_REALTIME_SSE_EVENTS_PER_CLIENT=2 BENCH_REALTIME_SSE_WARMUP_EVENTS=1 BENCH_REALTIME_WSS_CLIENTS=20 BENCH_REALTIME_WSS_DURATION_SECONDS=2 BENCH_REALTIME_WSS_MESSAGES_PER_SECOND=50 BENCH_REALTIME_SAMPLES=3 bun run test/load/realtime-equivalence-benchmark.ts",
+      "exitCode": 0,
+      "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+      "candidateArchiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+      "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+      "runnerSha256": "dd07ac54d66316111def73e8bf8ba355272fdaaa35723bfcbf8cb246666b9144",
+      "candidateLoaderSha256": "46a603453bbb0ae47e929dc2bc84fe0c4ee45971f20428de5eac16c9bfec336a",
+      "rootLockSha256": "ea06422fc6c770cc5af7ab53aee1de205656773fdd005cc15307b9a7e3ef9cfd",
+      "configuration": {
+        "sseClients": 5,
+        "sseIntervalMs": 1000,
+        "sseEventsPerClient": 2,
+        "sseWarmupEvents": 1,
+        "wssClients": 20,
+        "wssDurationSeconds": 2,
+        "wssMessagesPerSecond": 50,
+        "wssWarmupMessages": 50,
+        "deliveryTimeoutMs": 15000
+      },
+      "configurationSha256": "156a91227ca90cd6a11f00c87a99c6f7d94281f96fa405b3734bf777114628e9",
+      "resultSha256": [
+        "12d4d30d5d6cfe71e48cdf331db22367c39421e2388c6d9a42d0a5d61c3754ca",
+        "145eb50ae98f3e00d9485b7b554a46c1c57bc7a2d40d589388a201d0f90b4a00"
+      ],
+      "results": [
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.01,
+          "eventsPerSecond": 4.97,
+          "interEventIntervalMs": {
+            "p50": 1004.32,
+            "p95": 1004.379,
+            "p99": 1004.379
+          },
+          "generatorCpuMs": 13.3,
+          "generatorRssBeforeMiB": 28.09,
+          "generatorRssAfterMiB": 28.56,
+          "startupMs": 0.119,
+          "serverCpuMs": 8.5,
+          "serverRssBeforeMiB": 26.95,
+          "serverRssAfterMiB": 27
+        },
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.009,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 1000.329,
+            "p95": 1000.36,
+            "p99": 1000.36
+          },
+          "generatorCpuMs": 11.13,
+          "generatorRssBeforeMiB": 28.03,
+          "generatorRssAfterMiB": 28.09,
+          "startupMs": 0.148,
+          "serverCpuMs": 7.03,
+          "serverRssBeforeMiB": 27.06,
+          "serverRssAfterMiB": 27.09
+        },
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.008,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 999.414,
+            "p95": 999.58,
+            "p99": 999.58
+          },
+          "generatorCpuMs": 14.62,
+          "generatorRssBeforeMiB": 28.33,
+          "generatorRssAfterMiB": 28.75,
+          "startupMs": 0.147,
+          "serverCpuMs": 9.63,
+          "serverRssBeforeMiB": 27.11,
+          "serverRssAfterMiB": 27.13
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.01,
+          "eventsPerSecond": 4.97,
+          "interEventIntervalMs": {
+            "p50": 1001.146,
+            "p95": 1001.213,
+            "p99": 1001.213
+          },
+          "generatorCpuMs": 12.45,
+          "generatorRssBeforeMiB": 28.34,
+          "generatorRssAfterMiB": 28.33,
+          "startupMs": 3.154,
+          "serverCpuMs": 11.66,
+          "serverRssBeforeMiB": 27.08,
+          "serverRssAfterMiB": 27.09
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.01,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 1003.346,
+            "p95": 1003.356,
+            "p99": 1003.356
+          },
+          "generatorCpuMs": 12.43,
+          "generatorRssBeforeMiB": 27.7,
+          "generatorRssAfterMiB": 28.2,
+          "startupMs": 1.263,
+          "serverCpuMs": 13.47,
+          "serverRssBeforeMiB": 27.09,
+          "serverRssAfterMiB": 27.14
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.012,
+          "eventsPerSecond": 4.97,
+          "interEventIntervalMs": {
+            "p50": 999.588,
+            "p95": 999.688,
+            "p99": 999.688
+          },
+          "generatorCpuMs": 11.21,
+          "generatorRssBeforeMiB": 28.34,
+          "generatorRssAfterMiB": 28.47,
+          "startupMs": 1.548,
+          "serverCpuMs": 11.88,
+          "serverRssBeforeMiB": 27.17,
+          "serverRssAfterMiB": 27.22
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.133,
+          "deliveriesPerSecond": 46.89,
+          "latencyMs": {
+            "p50": 0.622,
+            "p95": 1.116,
+            "p99": 1.604
+          },
+          "generatorCpuMs": 54.09,
+          "generatorRssBeforeMiB": 26.58,
+          "generatorRssAfterMiB": 26.59,
+          "startupMs": 0.167,
+          "serverCpuMs": 24.94,
+          "serverRssBeforeMiB": 27.2,
+          "serverRssAfterMiB": 27.2
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.143,
+          "deliveriesPerSecond": 46.67,
+          "latencyMs": {
+            "p50": 0.619,
+            "p95": 1.085,
+            "p99": 1.39
+          },
+          "generatorCpuMs": 49.69,
+          "generatorRssBeforeMiB": 27.38,
+          "generatorRssAfterMiB": 27.38,
+          "startupMs": 0.156,
+          "serverCpuMs": 23.92,
+          "serverRssBeforeMiB": 27.24,
+          "serverRssAfterMiB": 27.24
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.136,
+          "deliveriesPerSecond": 46.81,
+          "latencyMs": {
+            "p50": 0.636,
+            "p95": 1.31,
+            "p99": 3.262
+          },
+          "generatorCpuMs": 54.07,
+          "generatorRssBeforeMiB": 27.13,
+          "generatorRssAfterMiB": 27.17,
+          "startupMs": 0.107,
+          "serverCpuMs": 26.15,
+          "serverRssBeforeMiB": 27.33,
+          "serverRssAfterMiB": 27.33
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.146,
+          "deliveriesPerSecond": 46.6,
+          "latencyMs": {
+            "p50": 0.626,
+            "p95": 1.575,
+            "p99": 3.212
+          },
+          "generatorCpuMs": 47.28,
+          "generatorRssBeforeMiB": 26.78,
+          "generatorRssAfterMiB": 26.8,
+          "startupMs": 1.445,
+          "serverCpuMs": 26.9,
+          "serverRssBeforeMiB": 27.59,
+          "serverRssAfterMiB": 27.66
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.148,
+          "deliveriesPerSecond": 46.56,
+          "latencyMs": {
+            "p50": 0.685,
+            "p95": 1.49,
+            "p99": 3.062
+          },
+          "generatorCpuMs": 54.71,
+          "generatorRssBeforeMiB": 26.75,
+          "generatorRssAfterMiB": 26.77,
+          "startupMs": 0.842,
+          "serverCpuMs": 24.3,
+          "serverRssBeforeMiB": 27.77,
+          "serverRssAfterMiB": 27.86
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.146,
+          "deliveriesPerSecond": 46.6,
+          "latencyMs": {
+            "p50": 0.654,
+            "p95": 1.225,
+            "p99": 4.287
+          },
+          "generatorCpuMs": 51.72,
+          "generatorRssBeforeMiB": 26.75,
+          "generatorRssAfterMiB": 26.77,
+          "startupMs": 0.417,
+          "serverCpuMs": 25.89,
+          "serverRssBeforeMiB": 27.84,
+          "serverRssAfterMiB": 27.89
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.171,
+          "deliveriesPerSecond": 875.25,
+          "latencyMs": {
+            "p50": 1.279,
+            "p95": 4.722,
+            "p99": 7.542
+          },
+          "generatorCpuMs": 102.27,
+          "generatorRssBeforeMiB": 27.33,
+          "generatorRssAfterMiB": 27.91,
+          "startupMs": 0.101,
+          "serverCpuMs": 98.48,
+          "serverRssBeforeMiB": 27.89,
+          "serverRssAfterMiB": 27.92
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.124,
+          "deliveriesPerSecond": 894.73,
+          "latencyMs": {
+            "p50": 1.052,
+            "p95": 2.169,
+            "p99": 3.165
+          },
+          "generatorCpuMs": 95.63,
+          "generatorRssBeforeMiB": 27.11,
+          "generatorRssAfterMiB": 27.23,
+          "startupMs": 0.099,
+          "serverCpuMs": 85.12,
+          "serverRssBeforeMiB": 27.94,
+          "serverRssAfterMiB": 27.94
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.14,
+          "deliveriesPerSecond": 887.83,
+          "latencyMs": {
+            "p50": 1.13,
+            "p95": 2.794,
+            "p99": 4.892
+          },
+          "generatorCpuMs": 98.85,
+          "generatorRssBeforeMiB": 27.02,
+          "generatorRssAfterMiB": 27.83,
+          "startupMs": 0.09,
+          "serverCpuMs": 90.11,
+          "serverRssBeforeMiB": 27.95,
+          "serverRssAfterMiB": 27.95
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.139,
+          "deliveriesPerSecond": 888.27,
+          "latencyMs": {
+            "p50": 1.186,
+            "p95": 3.574,
+            "p99": 5.344
+          },
+          "generatorCpuMs": 96.36,
+          "generatorRssBeforeMiB": 27.61,
+          "generatorRssAfterMiB": 28,
+          "startupMs": 0.508,
+          "serverCpuMs": 97.88,
+          "serverRssBeforeMiB": 28.39,
+          "serverRssAfterMiB": 28.59
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.155,
+          "deliveriesPerSecond": 881.83,
+          "latencyMs": {
+            "p50": 1.301,
+            "p95": 3.764,
+            "p99": 4.759
+          },
+          "generatorCpuMs": 106.42,
+          "generatorRssBeforeMiB": 27.11,
+          "generatorRssAfterMiB": 27.47,
+          "startupMs": 0.3,
+          "serverCpuMs": 114.88,
+          "serverRssBeforeMiB": 28.67,
+          "serverRssAfterMiB": 28.74
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.146,
+          "deliveriesPerSecond": 885.27,
+          "latencyMs": {
+            "p50": 1.157,
+            "p95": 3.134,
+            "p99": 4.77
+          },
+          "generatorCpuMs": 93.16,
+          "generatorRssBeforeMiB": 26.45,
+          "generatorRssAfterMiB": 27.11,
+          "startupMs": 0.337,
+          "serverCpuMs": 94.65,
+          "serverRssBeforeMiB": 28.84,
+          "serverRssAfterMiB": 28.83
+        },
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.005,
+          "eventsPerSecond": 4.99,
+          "interEventIntervalMs": {
+            "p50": 996.019,
+            "p95": 996.458,
+            "p99": 996.458
+          },
+          "generatorCpuMs": 11.81,
+          "generatorRssBeforeMiB": 29.52,
+          "generatorRssAfterMiB": 29.5,
+          "startupMs": 0.14,
+          "serverCpuMs": 9.89,
+          "serverRssBeforeMiB": 26.88,
+          "serverRssAfterMiB": 26.88
+        },
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.009,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 1002.279,
+            "p95": 1002.438,
+            "p99": 1002.438
+          },
+          "generatorCpuMs": 13.32,
+          "generatorRssBeforeMiB": 28,
+          "generatorRssAfterMiB": 28.44,
+          "startupMs": 0.088,
+          "serverCpuMs": 7.7,
+          "serverRssBeforeMiB": 26.94,
+          "serverRssAfterMiB": 26.95
+        },
+        {
+          "workload": "sse",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.008,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 998.974,
+            "p95": 999.044,
+            "p99": 999.044
+          },
+          "generatorCpuMs": 12.68,
+          "generatorRssBeforeMiB": 28,
+          "generatorRssAfterMiB": 28.49,
+          "startupMs": 0.129,
+          "serverCpuMs": 7.4,
+          "serverRssBeforeMiB": 27,
+          "serverRssAfterMiB": 27.02
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.017,
+          "eventsPerSecond": 4.96,
+          "interEventIntervalMs": {
+            "p50": 1000.944,
+            "p95": 1000.995,
+            "p99": 1000.995
+          },
+          "generatorCpuMs": 13.36,
+          "generatorRssBeforeMiB": 27.45,
+          "generatorRssAfterMiB": 27.88,
+          "startupMs": 1.867,
+          "serverCpuMs": 13.92,
+          "serverRssBeforeMiB": 26.94,
+          "serverRssAfterMiB": 26.95
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.011,
+          "eventsPerSecond": 4.97,
+          "interEventIntervalMs": {
+            "p50": 1000.833,
+            "p95": 1000.888,
+            "p99": 1000.888
+          },
+          "generatorCpuMs": 11.43,
+          "generatorRssBeforeMiB": 28.16,
+          "generatorRssAfterMiB": 28.14,
+          "startupMs": 1.508,
+          "serverCpuMs": 13.71,
+          "serverRssBeforeMiB": 26.95,
+          "serverRssAfterMiB": 27.02
+        },
+        {
+          "workload": "sse",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 5,
+          "intervalMs": 1000,
+          "warmupEventsPerClient": 1,
+          "warmupExpectedEvents": 5,
+          "warmupReceivedEvents": 5,
+          "warmupErrors": 0,
+          "expectedEvents": 10,
+          "receivedEvents": 10,
+          "errors": 0,
+          "elapsedSeconds": 2.009,
+          "eventsPerSecond": 4.98,
+          "interEventIntervalMs": {
+            "p50": 999.087,
+            "p95": 999.16,
+            "p99": 999.16
+          },
+          "generatorCpuMs": 13.31,
+          "generatorRssBeforeMiB": 27.55,
+          "generatorRssAfterMiB": 28.05,
+          "startupMs": 1.577,
+          "serverCpuMs": 10.84,
+          "serverRssBeforeMiB": 27.05,
+          "serverRssAfterMiB": 27.06
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.13,
+          "deliveriesPerSecond": 46.94,
+          "latencyMs": {
+            "p50": 0.6,
+            "p95": 0.945,
+            "p99": 1.487
+          },
+          "generatorCpuMs": 47.49,
+          "generatorRssBeforeMiB": 26.69,
+          "generatorRssAfterMiB": 26.67,
+          "startupMs": 0.147,
+          "serverCpuMs": 22.93,
+          "serverRssBeforeMiB": 27.08,
+          "serverRssAfterMiB": 27.08
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.113,
+          "deliveriesPerSecond": 47.32,
+          "latencyMs": {
+            "p50": 0.528,
+            "p95": 0.752,
+            "p99": 1.083
+          },
+          "generatorCpuMs": 37.23,
+          "generatorRssBeforeMiB": 26.83,
+          "generatorRssAfterMiB": 26.94,
+          "startupMs": 0.108,
+          "serverCpuMs": 21.29,
+          "serverRssBeforeMiB": 27.11,
+          "serverRssAfterMiB": 27.13
+        },
+        {
+          "workload": "wss-echo",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.13,
+          "deliveriesPerSecond": 46.94,
+          "latencyMs": {
+            "p50": 0.478,
+            "p95": 0.809,
+            "p99": 2.465
+          },
+          "generatorCpuMs": 36.38,
+          "generatorRssBeforeMiB": 26.66,
+          "generatorRssAfterMiB": 26.67,
+          "startupMs": 0.146,
+          "serverCpuMs": 21.54,
+          "serverRssBeforeMiB": 27.27,
+          "serverRssAfterMiB": 27.28
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.119,
+          "deliveriesPerSecond": 47.2,
+          "latencyMs": {
+            "p50": 0.518,
+            "p95": 0.876,
+            "p99": 1.16
+          },
+          "generatorCpuMs": 38.46,
+          "generatorRssBeforeMiB": 27.28,
+          "generatorRssAfterMiB": 27.31,
+          "startupMs": 1.029,
+          "serverCpuMs": 27.32,
+          "serverRssBeforeMiB": 27.56,
+          "serverRssAfterMiB": 27.64
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.127,
+          "deliveriesPerSecond": 47.02,
+          "latencyMs": {
+            "p50": 0.618,
+            "p95": 0.913,
+            "p99": 3.654
+          },
+          "generatorCpuMs": 44.73,
+          "generatorRssBeforeMiB": 26.61,
+          "generatorRssAfterMiB": 26.92,
+          "startupMs": 1.751,
+          "serverCpuMs": 22.3,
+          "serverRssBeforeMiB": 27.74,
+          "serverRssAfterMiB": 27.81
+        },
+        {
+          "workload": "wss-echo",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 50,
+          "warmupReceivedDeliveries": 50,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": true,
+          "expectedDeliveries": 100,
+          "receivedDeliveries": 100,
+          "errors": 0,
+          "elapsedSeconds": 2.157,
+          "deliveriesPerSecond": 46.35,
+          "latencyMs": {
+            "p50": 0.71,
+            "p95": 2.008,
+            "p99": 3.349
+          },
+          "generatorCpuMs": 56.29,
+          "generatorRssBeforeMiB": 27.16,
+          "generatorRssAfterMiB": 27.19,
+          "startupMs": 0.267,
+          "serverCpuMs": 26.16,
+          "serverRssBeforeMiB": 27.84,
+          "serverRssAfterMiB": 27.77
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.134,
+          "deliveriesPerSecond": 890.5,
+          "latencyMs": {
+            "p50": 0.575,
+            "p95": 2.95,
+            "p99": 4.404
+          },
+          "generatorCpuMs": 68.51,
+          "generatorRssBeforeMiB": 27.08,
+          "generatorRssAfterMiB": 27.44,
+          "startupMs": 0.082,
+          "serverCpuMs": 60.81,
+          "serverRssBeforeMiB": 27.74,
+          "serverRssAfterMiB": 27.81
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.177,
+          "deliveriesPerSecond": 872.92,
+          "latencyMs": {
+            "p50": 1.849,
+            "p95": 3.809,
+            "p99": 4.697
+          },
+          "generatorCpuMs": 138.54,
+          "generatorRssBeforeMiB": 27.19,
+          "generatorRssAfterMiB": 27.45,
+          "startupMs": 0.101,
+          "serverCpuMs": 133.17,
+          "serverRssBeforeMiB": 27.8,
+          "serverRssAfterMiB": 27.8
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "raw-bun",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.166,
+          "deliveriesPerSecond": 877.38,
+          "latencyMs": {
+            "p50": 1.625,
+            "p95": 3.41,
+            "p99": 4.218
+          },
+          "generatorCpuMs": 131.2,
+          "generatorRssBeforeMiB": 27.2,
+          "generatorRssAfterMiB": 27.94,
+          "startupMs": 0.104,
+          "serverCpuMs": 122.16,
+          "serverRssBeforeMiB": 27.83,
+          "serverRssAfterMiB": 27.83
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 1,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.17,
+          "deliveriesPerSecond": 875.7,
+          "latencyMs": {
+            "p50": 1.658,
+            "p95": 4.142,
+            "p99": 5.122
+          },
+          "generatorCpuMs": 115.89,
+          "generatorRssBeforeMiB": 26.36,
+          "generatorRssAfterMiB": 26.55,
+          "startupMs": 0.3,
+          "serverCpuMs": 116.4,
+          "serverRssBeforeMiB": 28.31,
+          "serverRssAfterMiB": 28.45
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 2,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.157,
+          "deliveriesPerSecond": 880.87,
+          "latencyMs": {
+            "p50": 1.546,
+            "p95": 3.096,
+            "p99": 3.668
+          },
+          "generatorCpuMs": 117,
+          "generatorRssBeforeMiB": 26.72,
+          "generatorRssAfterMiB": 26.86,
+          "startupMs": 0.318,
+          "serverCpuMs": 120.98,
+          "serverRssBeforeMiB": 28.56,
+          "serverRssAfterMiB": 28.61
+        },
+        {
+          "workload": "wss-broadcast",
+          "server": "rossa",
+          "sample": 3,
+          "clients": 20,
+          "durationSeconds": 2,
+          "targetMessagesPerSecond": 50,
+          "warmupMessages": 50,
+          "warmupExpectedDeliveries": 950,
+          "warmupReceivedDeliveries": 950,
+          "warmupErrors": 0,
+          "sentMessages": 100,
+          "senderIncluded": false,
+          "expectedDeliveries": 1900,
+          "receivedDeliveries": 1900,
+          "errors": 0,
+          "elapsedSeconds": 2.151,
+          "deliveriesPerSecond": 883.42,
+          "latencyMs": {
+            "p50": 1.703,
+            "p95": 3.569,
+            "p99": 4.612
+          },
+          "generatorCpuMs": 126.42,
+          "generatorRssBeforeMiB": 26.84,
+          "generatorRssAfterMiB": 27.16,
+          "startupMs": 0.301,
+          "serverCpuMs": 132.62,
+          "serverRssBeforeMiB": 28.64,
+          "serverRssAfterMiB": 28.66
+        }
+      ],
+      "scoring": {
+        "thresholds": {
+          "rateCvMaxPct": 10,
+          "p95CvMaxPct": 15,
+          "p99CvMaxPct": 15
+        },
+        "groups": {
+          "sse/raw-bun": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 4.98,
+              "cvPct": 0.11593378899390341
+            },
+            "p95": {
+              "median": 999.97,
+              "cvPct": 0.2516811725137773
+            },
+            "p99": {
+              "median": 999.97,
+              "cvPct": 0.2516811725137773
+            },
+            "scored": true
+          },
+          "sse/rossa": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 4.97,
+              "cvPct": 0.13822010142868882
+            },
+            "p95": {
+              "median": 1000.9415,
+              "cvPct": 0.13301121224042448
+            },
+            "p99": {
+              "median": 1000.9415,
+              "cvPct": 0.13301121224042448
+            },
+            "scored": true
+          },
+          "wss-echo/raw-bun": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 46.915,
+              "cvPct": 0.4225108562913434
+            },
+            "p95": {
+              "median": 1.015,
+              "cvPct": 18.9962356582549
+            },
+            "p99": {
+              "median": 1.5455,
+              "cvPct": 39.75462185453447
+            },
+            "scored": false
+          },
+          "wss-echo/rossa": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 46.6,
+              "cvPct": 0.6250383772940553
+            },
+            "p95": {
+              "median": 1.3575,
+              "cvPct": 29.27937232171037
+            },
+            "p99": {
+              "median": 3.2805,
+              "cvPct": 30.827432974776006
+            },
+            "scored": false
+          },
+          "wss-broadcast/raw-bun": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 882.605,
+              "cvPct": 0.9364785030462212
+            },
+            "p95": {
+              "median": 3.18,
+              "cvPct": 24.521798616729644
+            },
+            "p99": {
+              "median": 4.5504999999999995,
+              "cvPct": 27.712906211002096
+            },
+            "scored": false
+          },
+          "wss-broadcast/rossa": {
+            "samples": 6,
+            "errors": 0,
+            "rate": {
+              "median": 882.625,
+              "cvPct": 0.4415969542603336
+            },
+            "p95": {
+              "median": 3.5715,
+              "cvPct": 10.142334855661321
+            },
+            "p99": {
+              "median": 4.7645,
+              "cvPct": 11.205340821916781
+            },
+            "scored": true
+          }
+        },
+        "unscoredRows": [
+          {
+            "id": "wss-echo/raw-bun",
+            "reason": "T016 throughput/latency variability remains above threshold after six samples"
+          },
+          {
+            "id": "wss-echo/rossa",
+            "reason": "T016 throughput/latency variability remains above threshold after six samples"
+          },
+          {
+            "id": "wss-broadcast/raw-bun",
+            "reason": "T016 throughput/latency variability remains above threshold after six samples"
+          }
+        ]
+      },
+      "sampleSets": 2,
+      "totalSamplesPerPeer": 6
+    }
   },
   "mcp": {
     "metadata": {
@@ -4147,7 +5836,332 @@
           "rssAfterMiB": 39.92
         }
       }
-    ]
+    ],
+    "latestCandidateRun": {
+      "schemaVersion": 1,
+      "commands": [
+        "ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-freeze-8c2dab1-full/rossa-0.2.0.tgz BENCH_MCP_WARMUP_REQUESTS=100 BENCH_MCP_SAMPLE_REQUESTS=1000 BENCH_MCP_CONCURRENCY=8 BENCH_MCP_SAMPLES=3 bun run test/load/mcp-equivalence-benchmark.ts",
+        "ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-freeze-8c2dab1-full/rossa-0.2.0.tgz BENCH_MCP_WARMUP_REQUESTS=100 BENCH_MCP_SAMPLE_REQUESTS=1000 BENCH_MCP_CONCURRENCY=8 BENCH_MCP_SAMPLES=3 bun run test/load/mcp-equivalence-benchmark.ts"
+      ],
+      "exitCodes": [
+        0,
+        0
+      ],
+      "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+      "candidateArchiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+      "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+      "runnerSha256": "0bb364d9239113042197e800f25e7599e533a60e7b2114fb128c6439f5ecef7d",
+      "candidateLoaderSha256": "46a603453bbb0ae47e929dc2bc84fe0c4ee45971f20428de5eac16c9bfec336a",
+      "rootLockSha256": "ea06422fc6c770cc5af7ab53aee1de205656773fdd005cc15307b9a7e3ef9cfd",
+      "configuration": {
+        "warmupRequests": 100,
+        "sampleRequests": 1000,
+        "samples": 3,
+        "concurrency": 8,
+        "freshServerPerSample": true,
+        "connectionPolicy": "Connection: close"
+      },
+      "configurationSha256": "85446b593a43e2cb3e46cc6c06f2cc7b97209a580861fe2b64b8dd08064ab0f5",
+      "resultSha256": [
+        "d7d49c5df0f821e6657dfb41b0fb10782339f5ede9066b5a19e1c0031f2efa8e",
+        "0bbdfc79493dafd8a9b28ad3cfc6b4f15552d979d4bae030785a65b1bc3562c2"
+      ],
+      "reports": [
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 1,
+          "startupMs": 0.271,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.76,
+            "requestsPerSecond": 1315.48,
+            "latencyMs": {
+              "p50": 5.646,
+              "p95": 8.942,
+              "p99": 10.328
+            },
+            "processCpuMs": 284.28,
+            "rssBeforeMiB": 37.52,
+            "rssAfterMiB": 39.42
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 1,
+          "startupMs": 1.512,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.714,
+            "requestsPerSecond": 1399.76,
+            "latencyMs": {
+              "p50": 5.314,
+              "p95": 8.439,
+              "p99": 13.306
+            },
+            "processCpuMs": 309.55,
+            "rssBeforeMiB": 37.56,
+            "rssAfterMiB": 39.88
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 2,
+          "startupMs": 1.381,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.723,
+            "requestsPerSecond": 1382.5,
+            "latencyMs": {
+              "p50": 5.335,
+              "p95": 8.574,
+              "p99": 14.136
+            },
+            "processCpuMs": 309.45,
+            "rssBeforeMiB": 38.3,
+            "rssAfterMiB": 41.38
+          }
+        },
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 2,
+          "startupMs": 0.259,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.719,
+            "requestsPerSecond": 1390.49,
+            "latencyMs": {
+              "p50": 5.28,
+              "p95": 8.227,
+              "p99": 15.802
+            },
+            "processCpuMs": 283.48,
+            "rssBeforeMiB": 36.75,
+            "rssAfterMiB": 38.56
+          }
+        },
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 3,
+          "startupMs": 0.29,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.735,
+            "requestsPerSecond": 1360.49,
+            "latencyMs": {
+              "p50": 5.444,
+              "p95": 8.654,
+              "p99": 10.306
+            },
+            "processCpuMs": 290.37,
+            "rssBeforeMiB": 38.27,
+            "rssAfterMiB": 39.55
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 3,
+          "startupMs": 1.456,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.687,
+            "requestsPerSecond": 1454.55,
+            "latencyMs": {
+              "p50": 5.084,
+              "p95": 7.788,
+              "p99": 11.339
+            },
+            "processCpuMs": 302.63,
+            "rssBeforeMiB": 38.84,
+            "rssAfterMiB": 41.81
+          }
+        },
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 1,
+          "startupMs": 0.297,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.737,
+            "requestsPerSecond": 1357.19,
+            "latencyMs": {
+              "p50": 5.499,
+              "p95": 8.457,
+              "p99": 11.011
+            },
+            "processCpuMs": 288.75,
+            "rssBeforeMiB": 37.11,
+            "rssAfterMiB": 38.28
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 1,
+          "startupMs": 1.462,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.698,
+            "requestsPerSecond": 1432.53,
+            "latencyMs": {
+              "p50": 5.249,
+              "p95": 7.751,
+              "p99": 9.389
+            },
+            "processCpuMs": 296.86,
+            "rssBeforeMiB": 38.22,
+            "rssAfterMiB": 40.67
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 2,
+          "startupMs": 1.524,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.789,
+            "requestsPerSecond": 1267.43,
+            "latencyMs": {
+              "p50": 5.624,
+              "p95": 9.454,
+              "p99": 21.944
+            },
+            "processCpuMs": 314.99,
+            "rssBeforeMiB": 37.14,
+            "rssAfterMiB": 38.64
+          }
+        },
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 2,
+          "startupMs": 0.257,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.737,
+            "requestsPerSecond": 1357.19,
+            "latencyMs": {
+              "p50": 5.552,
+              "p95": 8.147,
+              "p99": 10.694
+            },
+            "processCpuMs": 287.69,
+            "rssBeforeMiB": 36.94,
+            "rssAfterMiB": 38.81
+          }
+        },
+        {
+          "mode": "raw-bun-sdk",
+          "sample": 3,
+          "startupMs": 0.259,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.708,
+            "requestsPerSecond": 1411.58,
+            "latencyMs": {
+              "p50": 5.233,
+              "p95": 8.256,
+              "p99": 10.983
+            },
+            "processCpuMs": 280.05,
+            "rssBeforeMiB": 37.44,
+            "rssAfterMiB": 38.78
+          }
+        },
+        {
+          "mode": "rossa-sdk-route",
+          "sample": 3,
+          "startupMs": 1.77,
+          "warmupErrors": 0,
+          "result": {
+            "requests": 1000,
+            "errors": 0,
+            "errorRate": 0,
+            "elapsedSeconds": 0.744,
+            "requestsPerSecond": 1344.21,
+            "latencyMs": {
+              "p50": 5.436,
+              "p95": 9.127,
+              "p99": 11.92
+            },
+            "processCpuMs": 321.4,
+            "rssBeforeMiB": 38.16,
+            "rssAfterMiB": 41.38
+          }
+        }
+      ],
+      "scoring": {
+        "sampleCountPerPeer": 6,
+        "variabilityThresholds": {
+          "rpsCvMaxPct": 10,
+          "p95CvMaxPct": 15,
+          "p99CvMaxPct": 15
+        },
+        "decision": "Both peers' p99 CV remains above 15% after six samples; keep MCP timing rows unscored.",
+        "groups": {
+          "raw-bun-sdk": {
+            "requestsPerSecond": {
+              "median": 1358.8400000000001,
+              "cvPct": 2.1998008099443913
+            },
+            "p95": {
+              "median": 8.3565,
+              "cvPct": 3.2880295601431753
+            },
+            "p99": {
+              "median": 10.8385,
+              "cvPct": 16.79386832502991
+            },
+            "errors": 0
+          },
+          "rossa-sdk-route": {
+            "requestsPerSecond": {
+              "median": 1391.13,
+              "cvPct": 4.453350602522
+            },
+            "p95": {
+              "median": 8.506499999999999,
+              "cvPct": 7.386335455612741
+            },
+            "p99": {
+              "median": 12.613,
+              "cvPct": 29.199990772964373
+            },
+            "errors": 0
+          }
+        }
+      }
+    }
   },
   "observability": {
     "schemaVersion": 1,
@@ -4382,5 +6396,3242 @@
         }
       }
     ]
+  },
+  "latestHttpRun": {
+    "status": "complete",
+    "measuredAt": "2026-12-04",
+    "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+    "archiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+    "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+    "command": "ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-freeze-8c2dab1-full/rossa-0.2.0.tgz bash scripts/bench/run-v020-http.sh /private/tmp/t016-final-8c2dab1; bun run scripts/bench/summarize-v020-http.ts /private/tmp/t016-final-8c2dab1 /private/tmp/t016-final-8c2dab1-summary.json",
+    "outputDirectory": "/private/tmp/t016-final-8c2dab1",
+    "summaryFile": "/private/tmp/t016-final-8c2dab1-summary.json",
+    "scoring": {
+      "fixedJson": "qualified: two sessions, five 100000-request trials per peer per session; all accounting and connection checks passed",
+      "sharedMatrix": "17 of 18 framework/workload rows meet the variability thresholds and passed request checks",
+      "unscoredRows": [
+        {
+          "id": "elysia/fixed-json",
+          "reason": "p99 CV 53.0935% exceeds 15%; retain row as unscored"
+        }
+      ],
+      "thresholds": {
+        "minimumSamples": 3,
+        "addSamplesWhenRpsCvAbovePct": 10,
+        "addSamplesWhenP95OrP99CvAbovePct": 15,
+        "unscoredWhenStillNoisy": true
+      }
+    },
+    "summary": {
+      "sourceBase": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+      "runtimeSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+      "benchmarkTarballSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+      "sourceManifestSha256": "f31dbaadc1c194363414d91327f42907eb775dadc8546d0ff62a92c5195d83ee",
+      "host": {
+        "cpu": "Apple M1 Pro",
+        "logicalCpuCount": 8,
+        "platform": "darwin-arm64 27.3.0",
+        "bun": "1.4.5",
+        "node": "v24.22.3",
+        "checks": [
+          "2026-12-03T16:19:58Z load=3.13 logical_cpus=8 idle_pct=72.87% time_machine_running=0",
+          "2026-12-03T16:20:29Z load=3.08 logical_cpus=8 idle_pct=82.15% time_machine_running=0",
+          "2026-12-03T16:20:59Z load=2.65 logical_cpus=8 idle_pct=83.16% time_machine_running=0",
+          "2026-12-03T16:22:31Z load=4.00 logical_cpus=8 idle_pct=84.50% time_machine_running=0",
+          "2026-12-03T16:23:02Z load=2.94 logical_cpus=8 idle_pct=84.87% time_machine_running=0",
+          "2026-12-03T16:23:32Z load=2.06 logical_cpus=8 idle_pct=84.40% time_machine_running=0",
+          "2026-12-03T16:25:04Z load=3.07 logical_cpus=8 idle_pct=77.43% time_machine_running=0",
+          "2026-12-03T16:25:35Z load=2.12 logical_cpus=8 idle_pct=84.87% time_machine_running=0",
+          "2026-12-03T16:26:05Z load=1.96 logical_cpus=8 idle_pct=84.87% time_machine_running=0"
+        ]
+      },
+      "fixed": {
+        "requestsPerTrial": 100000,
+        "concurrency": 8,
+        "sessions": [
+          {
+            "session": 1,
+            "startedAt": "2026-12-03T16:20:59.686Z",
+            "stats": [
+              {
+                "id": "bun-a",
+                "rps": 39731.29921000768,
+                "p50Ms": 0.186,
+                "p95Ms": 0.297,
+                "p99Ms": 0.348,
+                "rpsCvPct": 0.7428883289350402,
+                "p95CvPct": 0.9282187711845277,
+                "p99CvPct": 2.3289069422990525,
+                "cpuUs": 20.36249,
+                "peakRssMiB": 33.78193664550781,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "bun-b",
+                "rps": 39988.007596521806,
+                "p50Ms": 0.185,
+                "p95Ms": 0.295,
+                "p99Ms": 0.341,
+                "rpsCvPct": 0.3387866840463836,
+                "p95CvPct": 0.3950509413851833,
+                "p99CvPct": 0.6827812523238015,
+                "cpuUs": 20.25577,
+                "peakRssMiB": 34.610084533691406,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "rossa",
+                "rps": 39004.37243890586,
+                "p50Ms": 0.201,
+                "p95Ms": 0.288,
+                "p99Ms": 0.345,
+                "rpsCvPct": 0.4319104125046434,
+                "p95CvPct": 0.7757409924203066,
+                "p99CvPct": 1.412795788858062,
+                "cpuUs": 23.40808,
+                "peakRssMiB": 45.141334533691406,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "elysia",
+                "rps": 39866.94606086915,
+                "p50Ms": 0.186,
+                "p95Ms": 0.295,
+                "p99Ms": 0.343,
+                "rpsCvPct": 1.1492075005814997,
+                "p95CvPct": 0.499556031838854,
+                "p99CvPct": 2.942842434794852,
+                "cpuUs": 20.4622,
+                "peakRssMiB": 43.625709533691406,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "hono",
+                "rps": 39693.13305519493,
+                "p50Ms": 0.19,
+                "p95Ms": 0.292,
+                "p99Ms": 0.339,
+                "rpsCvPct": 0.4389772169407987,
+                "p95CvPct": 0.5556797814388487,
+                "p99CvPct": 0.9818704329690405,
+                "cpuUs": 21.334030000000006,
+                "peakRssMiB": 39.37566375732422,
+                "allTrialsUsable": true
+              }
+            ],
+            "rows": [
+              {
+                "id": "bun-a",
+                "trial": 1,
+                "rps": 39588.71873932496,
+                "latency": {
+                  "p50": 0.187,
+                  "p95": 0.299,
+                  "p99": 0.354
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2525.9721250000002,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.38086,
+                "peakRssMiB": 33.78193664550781
+              },
+              {
+                "id": "bun-b",
+                "trial": 1,
+                "rps": 39988.007596521806,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.294,
+                  "p99": 0.338
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2500.74975,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.40681,
+                "peakRssMiB": 34.25068664550781
+              },
+              {
+                "id": "rossa",
+                "trial": 1,
+                "rps": 39004.37243890586,
+                "latency": {
+                  "p50": 0.201,
+                  "p95": 0.288,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2563.815125,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.34125,
+                "peakRssMiB": 45.078834533691406
+              },
+              {
+                "id": "elysia",
+                "trial": 1,
+                "rps": 39970.236834641066,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.293,
+                  "p99": 0.338
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2501.861583,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.4622,
+                "peakRssMiB": 43.67256164550781
+              },
+              {
+                "id": "hono",
+                "trial": 1,
+                "rps": 39693.13305519493,
+                "latency": {
+                  "p50": 0.19,
+                  "p95": 0.292,
+                  "p99": 0.34
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2519.3274579999998,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.40099,
+                "peakRssMiB": 39.37566375732422
+              },
+              {
+                "id": "bun-b",
+                "trial": 2,
+                "rps": 40010.84026498768,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.295,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2499.322667,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.19428,
+                "peakRssMiB": 35.06318664550781
+              },
+              {
+                "id": "rossa",
+                "trial": 2,
+                "rps": 38825.360084588814,
+                "latency": {
+                  "p50": 0.202,
+                  "p95": 0.291,
+                  "p99": 0.349
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2575.636125,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.55406,
+                "peakRssMiB": 45.563209533691406
+              },
+              {
+                "id": "elysia",
+                "trial": 2,
+                "rps": 39866.94606086915,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.295,
+                  "p99": 0.343
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2508.343625,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.44866,
+                "peakRssMiB": 43.625709533691406
+              },
+              {
+                "id": "hono",
+                "trial": 2,
+                "rps": 39547.00878783969,
+                "latency": {
+                  "p50": 0.19,
+                  "p95": 0.295,
+                  "p99": 0.343
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2528.63625,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.379939999999994,
+                "peakRssMiB": 39.485084533691406
+              },
+              {
+                "id": "bun-a",
+                "trial": 2,
+                "rps": 39390.921158905076,
+                "latency": {
+                  "p50": 0.187,
+                  "p95": 0.301,
+                  "p99": 0.36
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2538.6560419999996,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.42369,
+                "peakRssMiB": 32.11003875732422
+              },
+              {
+                "id": "rossa",
+                "trial": 3,
+                "rps": 39113.5009800932,
+                "latency": {
+                  "p50": 0.201,
+                  "p95": 0.288,
+                  "p99": 0.345
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2556.6619579999997,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.374049999999997,
+                "peakRssMiB": 44.70381164550781
+              },
+              {
+                "id": "elysia",
+                "trial": 3,
+                "rps": 38894.28790222832,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.296,
+                  "p99": 0.364
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2571.0716249999996,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.633869999999998,
+                "peakRssMiB": 43.610084533691406
+              },
+              {
+                "id": "hono",
+                "trial": 3,
+                "rps": 40064.8656906429,
+                "latency": {
+                  "p50": 0.188,
+                  "p95": 0.29,
+                  "p99": 0.333
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2495.9524579999998,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.14808,
+                "peakRssMiB": 39.06316375732422
+              },
+              {
+                "id": "bun-a",
+                "trial": 3,
+                "rps": 40066.13383361681,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.294,
+                  "p99": 0.338
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2495.873458,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.23907,
+                "peakRssMiB": 33.672584533691406
+              },
+              {
+                "id": "bun-b",
+                "trial": 3,
+                "rps": 39764.5461692228,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.297,
+                  "p99": 0.345
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2514.8030000000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.2894,
+                "peakRssMiB": 34.610084533691406
+              },
+              {
+                "id": "elysia",
+                "trial": 4,
+                "rps": 39810.17050466323,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.295,
+                  "p99": 0.344
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2511.920917,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.50627,
+                "peakRssMiB": 42.40693664550781
+              },
+              {
+                "id": "hono",
+                "trial": 4,
+                "rps": 39826.441021755505,
+                "latency": {
+                  "p50": 0.189,
+                  "p95": 0.292,
+                  "p99": 0.339
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2510.894708,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.22592,
+                "peakRssMiB": 40.063209533691406
+              },
+              {
+                "id": "bun-a",
+                "trial": 4,
+                "rps": 39731.29921000768,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.297,
+                  "p99": 0.348
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2516.907375,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.36249,
+                "peakRssMiB": 34.797584533691406
+              },
+              {
+                "id": "bun-b",
+                "trial": 4,
+                "rps": 39804.41040963556,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.296,
+                  "p99": 0.343
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2512.284417,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.25577,
+                "peakRssMiB": 34.063209533691406
+              },
+              {
+                "id": "rossa",
+                "trial": 4,
+                "rps": 38707.81944901585,
+                "latency": {
+                  "p50": 0.203,
+                  "p95": 0.293,
+                  "p99": 0.353
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2583.457333,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.45294,
+                "peakRssMiB": 45.141334533691406
+              },
+              {
+                "id": "hono",
+                "trial": 5,
+                "rps": 39687.713905243705,
+                "latency": {
+                  "p50": 0.19,
+                  "p95": 0.293,
+                  "p99": 0.337
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2519.671459,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.334030000000006,
+                "peakRssMiB": 39.313232421875
+              },
+              {
+                "id": "bun-a",
+                "trial": 5,
+                "rps": 40186.87431847255,
+                "latency": {
+                  "p50": 0.184,
+                  "p95": 0.294,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2488.374667,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.0748,
+                "peakRssMiB": 34.766357421875
+              },
+              {
+                "id": "bun-b",
+                "trial": 5,
+                "rps": 40127.22873971703,
+                "latency": {
+                  "p50": 0.184,
+                  "p95": 0.294,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2492.073416,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.13709,
+                "peakRssMiB": 35.985084533691406
+              },
+              {
+                "id": "rossa",
+                "trial": 5,
+                "rps": 39145.25870403126,
+                "latency": {
+                  "p50": 0.2,
+                  "p95": 0.287,
+                  "p99": 0.34
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2554.5877920000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.40808,
+                "peakRssMiB": 45.938232421875
+              },
+              {
+                "id": "elysia",
+                "trial": 5,
+                "rps": 40245.994918608296,
+                "latency": {
+                  "p50": 0.184,
+                  "p95": 0.292,
+                  "p99": 0.335
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2484.7192919999998,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.344340000000003,
+                "peakRssMiB": 45.250709533691406
+              }
+            ]
+          },
+          {
+            "session": 2,
+            "startedAt": "2026-12-03T16:23:32.806Z",
+            "stats": [
+              {
+                "id": "bun-a",
+                "rps": 39960.20497452876,
+                "p50Ms": 0.185,
+                "p95Ms": 0.295,
+                "p99Ms": 0.341,
+                "rpsCvPct": 1.2975848478031367,
+                "p95CvPct": 1.1481014613229992,
+                "p99CvPct": 2.5631601857906645,
+                "cpuUs": 20.20557,
+                "peakRssMiB": 34.67256164550781,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "bun-b",
+                "rps": 39839.37097088107,
+                "p50Ms": 0.185,
+                "p95Ms": 0.296,
+                "p99Ms": 0.344,
+                "rpsCvPct": 0.6114984063172083,
+                "p95CvPct": 0.5427408412483044,
+                "p99CvPct": 1.7861273518269065,
+                "cpuUs": 20.20807,
+                "peakRssMiB": 34.688209533691406,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "rossa",
+                "rps": 39173.84131489741,
+                "p50Ms": 0.199,
+                "p95Ms": 0.289,
+                "p99Ms": 0.349,
+                "rpsCvPct": 0.5062910573086302,
+                "p95CvPct": 0.48934725341629626,
+                "p99CvPct": 1.2596665259394546,
+                "cpuUs": 23.382610000000003,
+                "peakRssMiB": 45.34443664550781,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "elysia",
+                "rps": 40084.03819026781,
+                "p50Ms": 0.184,
+                "p95Ms": 0.294,
+                "p99Ms": 0.341,
+                "rpsCvPct": 0.5204702184773721,
+                "p95CvPct": 0.2726653033401502,
+                "p99CvPct": 1.9887444471710911,
+                "cpuUs": 20.448880000000003,
+                "peakRssMiB": 42.78193664550781,
+                "allTrialsUsable": true
+              },
+              {
+                "id": "hono",
+                "rps": 40023.52582848198,
+                "p50Ms": 0.188,
+                "p95Ms": 0.291,
+                "p99Ms": 0.336,
+                "rpsCvPct": 0.7990585416194208,
+                "p95CvPct": 0.8287411504523033,
+                "p99CvPct": 1.6132900512401207,
+                "cpuUs": 21.20575,
+                "peakRssMiB": 39.391334533691406,
+                "allTrialsUsable": true
+              }
+            ],
+            "rows": [
+              {
+                "id": "hono",
+                "trial": 1,
+                "rps": 39801.64122927324,
+                "latency": {
+                  "p50": 0.19,
+                  "p95": 0.292,
+                  "p99": 0.336
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2512.459208,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.254170000000006,
+                "peakRssMiB": 40.453834533691406
+              },
+              {
+                "id": "elysia",
+                "trial": 1,
+                "rps": 40084.03819026781,
+                "latency": {
+                  "p50": 0.184,
+                  "p95": 0.293,
+                  "p99": 0.337
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2494.758625,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.336510000000004,
+                "peakRssMiB": 43.953834533691406
+              },
+              {
+                "id": "rossa",
+                "trial": 1,
+                "rps": 39173.84131489741,
+                "latency": {
+                  "p50": 0.199,
+                  "p95": 0.287,
+                  "p99": 0.339
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2552.7238749999997,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.24067,
+                "peakRssMiB": 45.063209533691406
+              },
+              {
+                "id": "bun-b",
+                "trial": 1,
+                "rps": 39779.8562863187,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.296,
+                  "p99": 0.344
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2513.8351249999996,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.25769,
+                "peakRssMiB": 34.016334533691406
+              },
+              {
+                "id": "bun-a",
+                "trial": 1,
+                "rps": 39960.20497452876,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.295,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2502.489666,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.20557,
+                "peakRssMiB": 34.485107421875
+              },
+              {
+                "id": "elysia",
+                "trial": 2,
+                "rps": 39930.328237604124,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.294,
+                  "p99": 0.336
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2504.362083,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.562020000000004,
+                "peakRssMiB": 41.953765869140625
+              },
+              {
+                "id": "rossa",
+                "trial": 2,
+                "rps": 38914.05151233482,
+                "latency": {
+                  "p50": 0.201,
+                  "p95": 0.289,
+                  "p99": 0.349
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2569.765833,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.49457,
+                "peakRssMiB": 45.04756164550781
+              },
+              {
+                "id": "bun-b",
+                "trial": 2,
+                "rps": 39927.82977689073,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.296,
+                  "p99": 0.342
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2504.5187920000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.20807,
+                "peakRssMiB": 35.422607421875
+              },
+              {
+                "id": "bun-a",
+                "trial": 2,
+                "rps": 39505.70527924197,
+                "latency": {
+                  "p50": 0.187,
+                  "p95": 0.3,
+                  "p99": 0.36
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2531.279958,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.47363,
+                "peakRssMiB": 39.67253875732422
+              },
+              {
+                "id": "hono",
+                "trial": 2,
+                "rps": 39465.395174143145,
+                "latency": {
+                  "p50": 0.19,
+                  "p95": 0.296,
+                  "p99": 0.349
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2533.865417,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.36227,
+                "peakRssMiB": 42.610107421875
+              },
+              {
+                "id": "rossa",
+                "trial": 3,
+                "rps": 38793.761024263105,
+                "latency": {
+                  "p50": 0.202,
+                  "p95": 0.291,
+                  "p99": 0.351
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2577.7340830000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.56275,
+                "peakRssMiB": 45.34443664550781
+              },
+              {
+                "id": "bun-b",
+                "trial": 3,
+                "rps": 39839.37097088107,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.296,
+                  "p99": 0.345
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2510.079792,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.33521,
+                "peakRssMiB": 34.688209533691406
+              },
+              {
+                "id": "bun-a",
+                "trial": 3,
+                "rps": 39216.83523550729,
+                "latency": {
+                  "p50": 0.186,
+                  "p95": 0.296,
+                  "p99": 0.352
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2549.925291,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.312849999999997,
+                "peakRssMiB": 34.67256164550781
+              },
+              {
+                "id": "hono",
+                "trial": 3,
+                "rps": 40023.52582848198,
+                "latency": {
+                  "p50": 0.188,
+                  "p95": 0.29,
+                  "p99": 0.335
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2498.5305000000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.16661,
+                "peakRssMiB": 39.31318664550781
+              },
+              {
+                "id": "elysia",
+                "trial": 3,
+                "rps": 39657.838121364584,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.294,
+                  "p99": 0.351
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2521.569625,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.448880000000003,
+                "peakRssMiB": 42.78193664550781
+              },
+              {
+                "id": "bun-b",
+                "trial": 4,
+                "rps": 40319.30605094078,
+                "latency": {
+                  "p50": 0.183,
+                  "p95": 0.292,
+                  "p99": 0.336
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2480.2014169999998,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.086660000000002,
+                "peakRssMiB": 35.250732421875
+              },
+              {
+                "id": "bun-a",
+                "trial": 4,
+                "rps": 40514.503812541414,
+                "latency": {
+                  "p50": 0.182,
+                  "p95": 0.291,
+                  "p99": 0.336
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2468.251875,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.01318,
+                "peakRssMiB": 34.14131164550781
+              },
+              {
+                "id": "hono",
+                "trial": 4,
+                "rps": 40344.010016791544,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.289,
+                  "p99": 0.334
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2478.6827080000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.10197,
+                "peakRssMiB": 39.391334533691406
+              },
+              {
+                "id": "elysia",
+                "trial": 4,
+                "rps": 40267.65439550489,
+                "latency": {
+                  "p50": 0.183,
+                  "p95": 0.292,
+                  "p99": 0.341
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2483.382792,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.57126,
+                "peakRssMiB": 42.516334533691406
+              },
+              {
+                "id": "rossa",
+                "trial": 4,
+                "rps": 39203.58568037975,
+                "latency": {
+                  "p50": 0.198,
+                  "p95": 0.29,
+                  "p99": 0.349
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2550.7870839999996,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.35057,
+                "peakRssMiB": 45.453834533691406
+              },
+              {
+                "id": "bun-a",
+                "trial": 5,
+                "rps": 40488.406251556815,
+                "latency": {
+                  "p50": 0.182,
+                  "p95": 0.291,
+                  "p99": 0.34
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2469.842833,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.1483,
+                "peakRssMiB": 36.65693664550781
+              },
+              {
+                "id": "hono",
+                "trial": 5,
+                "rps": 40261.49640608268,
+                "latency": {
+                  "p50": 0.185,
+                  "p95": 0.291,
+                  "p99": 0.339
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2483.7626250000003,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 21.20575,
+                "peakRssMiB": 39.15691375732422
+              },
+              {
+                "id": "elysia",
+                "trial": 5,
+                "rps": 40131.336492578885,
+                "latency": {
+                  "p50": 0.183,
+                  "p95": 0.294,
+                  "p99": 0.352
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2491.818333,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.417890000000003,
+                "peakRssMiB": 43.875709533691406
+              },
+              {
+                "id": "rossa",
+                "trial": 5,
+                "rps": 39329.52338984708,
+                "latency": {
+                  "p50": 0.197,
+                  "p95": 0.288,
+                  "p99": 0.344
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2542.619167,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 23.382610000000003,
+                "peakRssMiB": 45.84443664550781
+              },
+              {
+                "id": "bun-b",
+                "trial": 5,
+                "rps": 39578.45320368622,
+                "latency": {
+                  "p50": 0.182,
+                  "p95": 0.294,
+                  "p99": 0.355
+                },
+                "requests": 100000,
+                "errors": 0,
+                "warmupErrors": 0,
+                "dropped": 0,
+                "unfinished": 0,
+                "measuredMs": 2526.6272910000002,
+                "windowSufficient": true,
+                "scoringEnabled": true,
+                "keepAliveVerified": true,
+                "cpuUs": 20.16404,
+                "peakRssMiB": 34.266334533691406
+              }
+            ]
+          }
+        ]
+      },
+      "shared": {
+        "warmupPerTrial": 3000,
+        "requestsPerTrial": 12000,
+        "concurrency": 8,
+        "startedAt": "2026-12-03T16:26:05.651Z",
+        "stats": [
+          {
+            "id": "raw-bun-fetch/plain-text",
+            "rps": 37254.25,
+            "p50Ms": 0.185,
+            "p95Ms": 0.293,
+            "p99Ms": 0.328,
+            "rpsCvPct": 1.093495113425955,
+            "p95CvPct": 0.975047560761368,
+            "p99CvPct": 1.5223311139073983
+          },
+          {
+            "id": "raw-bun-fetch/fixed-json",
+            "rps": 36902.5,
+            "p50Ms": 0.183,
+            "p95Ms": 0.295,
+            "p99Ms": 0.339,
+            "rpsCvPct": 0.47573318857696617,
+            "p95CvPct": 0.7544396155596242,
+            "p99CvPct": 3.1802120141342725
+          },
+          {
+            "id": "raw-bun-fetch/dynamic-json",
+            "rps": 36804.18,
+            "p50Ms": 0.185,
+            "p95Ms": 0.295,
+            "p99Ms": 0.335,
+            "rpsCvPct": 2.1192729689478087,
+            "p95CvPct": 0.6994313954474871,
+            "p99CvPct": 2.412064539250982
+          },
+          {
+            "id": "rossa/plain-text",
+            "rps": 36310.36,
+            "p50Ms": 0.199,
+            "p95Ms": 0.287,
+            "p99Ms": 0.328,
+            "rpsCvPct": 0.6713696914622382,
+            "p95CvPct": 0.38168819338339144,
+            "p99CvPct": 1.006870155550296
+          },
+          {
+            "id": "rossa/fixed-json",
+            "rps": 36389.12,
+            "p50Ms": 0.199,
+            "p95Ms": 0.288,
+            "p99Ms": 0.33,
+            "rpsCvPct": 0.6906240593811035,
+            "p95CvPct": 1.1341798630250421,
+            "p99CvPct": 2.7595721535128033
+          },
+          {
+            "id": "rossa/dynamic-json",
+            "rps": 36270.77,
+            "p50Ms": 0.201,
+            "p95Ms": 0.285,
+            "p99Ms": 0.332,
+            "rpsCvPct": 1.3885091104057494,
+            "p95CvPct": 1.8438497792107866,
+            "p99CvPct": 5.035667328489661
+          },
+          {
+            "id": "elysia/plain-text",
+            "rps": 36910.66,
+            "p50Ms": 0.184,
+            "p95Ms": 0.294,
+            "p99Ms": 0.334,
+            "rpsCvPct": 0.8034464342273491,
+            "p95CvPct": 0.8130081300813014,
+            "p99CvPct": 2.1818377978195516
+          },
+          {
+            "id": "elysia/fixed-json",
+            "rps": 36888.83,
+            "p50Ms": 0.187,
+            "p95Ms": 0.293,
+            "p99Ms": 0.333,
+            "rpsCvPct": 5.383138541466552,
+            "p95CvPct": 3.8127245719377765,
+            "p99CvPct": 53.09351370377901
+          },
+          {
+            "id": "elysia/dynamic-json",
+            "rps": 36926.97,
+            "p50Ms": 0.188,
+            "p95Ms": 0.292,
+            "p99Ms": 0.33,
+            "rpsCvPct": 0.3901624590751988,
+            "p95CvPct": 0.5483207676490752,
+            "p99CvPct": 1.4918135693394192
+          },
+          {
+            "id": "hono/plain-text",
+            "rps": 36999.4,
+            "p50Ms": 0.185,
+            "p95Ms": 0.293,
+            "p99Ms": 0.333,
+            "rpsCvPct": 0.3289268718957715,
+            "p95CvPct": 0.5710989942212125,
+            "p99CvPct": 0.3510506860231973
+          },
+          {
+            "id": "hono/fixed-json",
+            "rps": 37034.91,
+            "p50Ms": 0.188,
+            "p95Ms": 0.29,
+            "p99Ms": 0.329,
+            "rpsCvPct": 0.4157788979900258,
+            "p95CvPct": 0.4018574703546042,
+            "p99CvPct": 1.3377067770053777
+          },
+          {
+            "id": "hono/dynamic-json",
+            "rps": 36779.33,
+            "p50Ms": 0.193,
+            "p95Ms": 0.29,
+            "p99Ms": 0.331,
+            "rpsCvPct": 0.8478022719480999,
+            "p95CvPct": 1.0317979669439206,
+            "p99CvPct": 2.5506388451892583
+          },
+          {
+            "id": "next-app-router/plain-text",
+            "rps": 4165.83,
+            "p50Ms": 1.772,
+            "p95Ms": 2.639,
+            "p99Ms": 4.799,
+            "rpsCvPct": 0.5703185290725262,
+            "p95CvPct": 1.0310553957188902,
+            "p99CvPct": 1.309156964350104
+          },
+          {
+            "id": "next-app-router/fixed-json",
+            "rps": 4616.15,
+            "p50Ms": 1.606,
+            "p95Ms": 2.274,
+            "p99Ms": 4.507,
+            "rpsCvPct": 1.788754935190267,
+            "p95CvPct": 1.8253454807339746,
+            "p99CvPct": 1.6917187074644833
+          },
+          {
+            "id": "next-app-router/dynamic-json",
+            "rps": 4289.29,
+            "p50Ms": 1.716,
+            "p95Ms": 2.445,
+            "p99Ms": 4.641,
+            "rpsCvPct": 0.9394162832879664,
+            "p95CvPct": 2.141866590735323,
+            "p99CvPct": 1.44147712207888
+          },
+          {
+            "id": "raw-bun-native/plain-text",
+            "rps": 37046.08,
+            "p50Ms": 0.185,
+            "p95Ms": 0.292,
+            "p99Ms": 0.329,
+            "rpsCvPct": 0.7245147619545351,
+            "p95CvPct": 0.41011619958988416,
+            "p99CvPct": 1.4213167324424878
+          },
+          {
+            "id": "raw-bun-native/fixed-json",
+            "rps": 37148.5,
+            "p50Ms": 0.183,
+            "p95Ms": 0.295,
+            "p99Ms": 0.33,
+            "rpsCvPct": 0.6474453063605532,
+            "p95CvPct": 0.49786376885836997,
+            "p99CvPct": 1.5256527783325473
+          },
+          {
+            "id": "raw-bun-native/dynamic-json",
+            "rps": 36728.49,
+            "p50Ms": 0.185,
+            "p95Ms": 0.292,
+            "p99Ms": 0.335,
+            "rpsCvPct": 1.0006191459620022,
+            "p95CvPct": 1.0011538458241882,
+            "p99CvPct": 2.45509853237167
+          }
+        ],
+        "rows": [
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 37260.15,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.294,
+              "p99": 0.334
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 36902.5,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.295,
+              "p99": 0.341
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 36974.87,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.295,
+              "p99": 0.335
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "rossa",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 36310.36,
+            "latency": {
+              "p50": 0.201,
+              "p95": 0.286,
+              "p99": 0.332
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 330
+          },
+          {
+            "framework": "rossa",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 36512.99,
+            "latency": {
+              "p50": 0.198,
+              "p95": 0.283,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "rossa",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 36437.27,
+            "latency": {
+              "p50": 0.201,
+              "p95": 0.285,
+              "p99": 0.332
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "elysia",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 37184.9,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.294,
+              "p99": 0.334
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "elysia",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 37299.88,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.291,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "elysia",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 36926.97,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.29,
+              "p99": 0.327
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "hono",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 36794.06,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.294,
+              "p99": 0.332
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "hono",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 36938.45,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.292,
+              "p99": 0.326
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "hono",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 36888.84,
+            "latency": {
+              "p50": 0.191,
+              "p95": 0.292,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 4214.52,
+            "latency": {
+              "p50": 1.734,
+              "p95": 2.639,
+              "p99": 4.743
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2847
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 4683.32,
+            "latency": {
+              "p50": 1.575,
+              "p95": 2.224,
+              "p99": 4.38
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2562
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 4352.45,
+            "latency": {
+              "p50": 1.707,
+              "p95": 2.393,
+              "p99": 4.637
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2757
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "plain-text",
+            "round": 1,
+            "rps": 37530.38,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.291,
+              "p99": 0.321
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 320
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "fixed-json",
+            "round": 1,
+            "rps": 37331.35,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.295,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 321
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "dynamic-json",
+            "round": 1,
+            "rps": 37495.75,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.29,
+              "p99": 0.331
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 320
+          },
+          {
+            "framework": "rossa",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 36302.34,
+            "latency": {
+              "p50": 0.199,
+              "p95": 0.287,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 331
+          },
+          {
+            "framework": "rossa",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 36289.02,
+            "latency": {
+              "p50": 0.2,
+              "p95": 0.288,
+              "p99": 0.339
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 331
+          },
+          {
+            "framework": "rossa",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 36052.28,
+            "latency": {
+              "p50": 0.202,
+              "p95": 0.288,
+              "p99": 0.332
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 333
+          },
+          {
+            "framework": "elysia",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 36910.66,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.294,
+              "p99": 0.334
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "elysia",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 36741.9,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.292,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "elysia",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 36791.15,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.294,
+              "p99": 0.341
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "hono",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 36846.36,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.295,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "hono",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 36962.69,
+            "latency": {
+              "p50": 0.19,
+              "p95": 0.291,
+              "p99": 0.336
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "hono",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 36779.33,
+            "latency": {
+              "p50": 0.193,
+              "p95": 0.289,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 4165.83,
+            "latency": {
+              "p50": 1.772,
+              "p95": 2.633,
+              "p99": 4.927
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2881
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 4616.15,
+            "latency": {
+              "p50": 1.618,
+              "p95": 2.274,
+              "p99": 4.509
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2600
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 4240.57,
+            "latency": {
+              "p50": 1.744,
+              "p95": 2.547,
+              "p99": 4.8
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2830
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 36775.09,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.294,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 37148.5,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.295,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 37200.2,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.292,
+              "p99": 0.335
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "plain-text",
+            "round": 2,
+            "rps": 36906.53,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.293,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "fixed-json",
+            "round": 2,
+            "rps": 36640.87,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.299,
+              "p99": 0.359
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 328
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "dynamic-json",
+            "round": 2,
+            "rps": 36425.55,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.297,
+              "p99": 0.351
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "elysia",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 36632.56,
+            "latency": {
+              "p50": 0.182,
+              "p95": 0.294,
+              "p99": 0.324
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 328
+          },
+          {
+            "framework": "elysia",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 37008.11,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.295,
+              "p99": 0.337
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "elysia",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 36864.49,
+            "latency": {
+              "p50": 0.189,
+              "p95": 0.293,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "hono",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 37133.38,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.293,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "hono",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 37144.31,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.289,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "hono",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 36678.49,
+            "latency": {
+              "p50": 0.192,
+              "p95": 0.289,
+              "p99": 0.331
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 4175.77,
+            "latency": {
+              "p50": 1.757,
+              "p95": 2.699,
+              "p99": 4.797
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2874
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 4661.04,
+            "latency": {
+              "p50": 1.586,
+              "p95": 2.257,
+              "p99": 4.441
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2575
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 4289.29,
+            "latency": {
+              "p50": 1.733,
+              "p95": 2.49,
+              "p99": 4.71
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2798
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 37276.54,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.292,
+              "p99": 0.325
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 37295.69,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.294,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 36667.84,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.298,
+              "p99": 0.353
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 36226.32,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.3,
+              "p99": 0.339
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 331
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 36789.97,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.295,
+              "p99": 0.339
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 35052.09,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.296,
+              "p99": 0.338
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 342
+          },
+          {
+            "framework": "rossa",
+            "workload": "plain-text",
+            "round": 3,
+            "rps": 36501.23,
+            "latency": {
+              "p50": 0.199,
+              "p95": 0.287,
+              "p99": 0.324
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "rossa",
+            "workload": "fixed-json",
+            "round": 3,
+            "rps": 36389.12,
+            "latency": {
+              "p50": 0.199,
+              "p95": 0.288,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 330
+          },
+          {
+            "framework": "rossa",
+            "workload": "dynamic-json",
+            "round": 3,
+            "rps": 36270.77,
+            "latency": {
+              "p50": 0.201,
+              "p95": 0.284,
+              "p99": 0.326
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 331
+          },
+          {
+            "framework": "hono",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 36999.4,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.29,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "hono",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 37034.91,
+            "latency": {
+              "p50": 0.189,
+              "p95": 0.289,
+              "p99": 0.324
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "hono",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 36051.31,
+            "latency": {
+              "p50": 0.196,
+              "p95": 0.297,
+              "p99": 0.352
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 333
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 4158.24,
+            "latency": {
+              "p50": 1.777,
+              "p95": 2.672,
+              "p99": 4.799
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2886
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 4449.1,
+            "latency": {
+              "p50": 1.609,
+              "p95": 2.349,
+              "p99": 4.607
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2697
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 4333.48,
+            "latency": {
+              "p50": 1.704,
+              "p95": 2.433,
+              "p99": 4.641
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2769
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 36908.19,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.294,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 36673.5,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.298,
+              "p99": 0.34
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 36728.49,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.296,
+              "p99": 0.347
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 37254.25,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.292,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 37157.38,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.292,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 323
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 37256.46,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.292,
+              "p99": 0.328
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "rossa",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 36504.85,
+            "latency": {
+              "p50": 0.199,
+              "p95": 0.286,
+              "p99": 0.327
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "rossa",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 36685.11,
+            "latency": {
+              "p50": 0.198,
+              "p95": 0.286,
+              "p99": 0.326
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "rossa",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 36474.79,
+            "latency": {
+              "p50": 0.201,
+              "p95": 0.284,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "elysia",
+            "workload": "plain-text",
+            "round": 4,
+            "rps": 36747.85,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.3,
+              "p99": 0.347
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 327
+          },
+          {
+            "framework": "elysia",
+            "workload": "fixed-json",
+            "round": 4,
+            "rps": 32158.94,
+            "latency": {
+              "p50": 0.191,
+              "p95": 0.321,
+              "p99": 0.934
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 373
+          },
+          {
+            "framework": "elysia",
+            "workload": "dynamic-json",
+            "round": 4,
+            "rps": 37216.16,
+            "latency": {
+              "p50": 0.188,
+              "p95": 0.292,
+              "p99": 0.334
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 4144.05,
+            "latency": {
+              "p50": 1.781,
+              "p95": 2.627,
+              "p99": 4.862
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2896
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 4587.9,
+            "latency": {
+              "p50": 1.606,
+              "p95": 2.294,
+              "p99": 4.507
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2616
+          },
+          {
+            "framework": "next-app-router",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 4274.47,
+            "latency": {
+              "p50": 1.716,
+              "p95": 2.445,
+              "p99": 4.616
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 2807
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 37046.08,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.292,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 36985.71,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.294,
+              "p99": 0.325
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "raw-bun-native",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 36505.14,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.292,
+              "p99": 0.335
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 329
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 37281.47,
+            "latency": {
+              "p50": 0.185,
+              "p95": 0.293,
+              "p99": 0.325
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 322
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 36992.75,
+            "latency": {
+              "p50": 0.183,
+              "p95": 0.295,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "raw-bun-fetch",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 36804.18,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.292,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 326
+          },
+          {
+            "framework": "rossa",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 35836.7,
+            "latency": {
+              "p50": 0.203,
+              "p95": 0.289,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 335
+          },
+          {
+            "framework": "rossa",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 35935.31,
+            "latency": {
+              "p50": 0.202,
+              "p95": 0.293,
+              "p99": 0.351
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 334
+          },
+          {
+            "framework": "rossa",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 35113.55,
+            "latency": {
+              "p50": 0.207,
+              "p95": 0.298,
+              "p99": 0.373
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 342
+          },
+          {
+            "framework": "elysia",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 37449.29,
+            "latency": {
+              "p50": 0.184,
+              "p95": 0.294,
+              "p99": 0.335
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 320
+          },
+          {
+            "framework": "elysia",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 36888.83,
+            "latency": {
+              "p50": 0.186,
+              "p95": 0.293,
+              "p99": 0.332
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "elysia",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 36950.52,
+            "latency": {
+              "p50": 0.189,
+              "p95": 0.29,
+              "p99": 0.33
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          },
+          {
+            "framework": "hono",
+            "workload": "plain-text",
+            "round": 5,
+            "rps": 37003.84,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.293,
+              "p99": 0.333
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 324
+          },
+          {
+            "framework": "hono",
+            "workload": "fixed-json",
+            "round": 5,
+            "rps": 37361.57,
+            "latency": {
+              "p50": 0.187,
+              "p95": 0.29,
+              "p99": 0.329
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 321
+          },
+          {
+            "framework": "hono",
+            "workload": "dynamic-json",
+            "round": 5,
+            "rps": 36873.44,
+            "latency": {
+              "p50": 0.193,
+              "p95": 0.29,
+              "p99": 0.337
+            },
+            "requests": 12000,
+            "errors": 0,
+            "warmupRequests": 3000,
+            "warmupErrors": 0,
+            "measuredMs": 325
+          }
+        ]
+      }
+    }
+  },
+  "priorCandidate": {
+    "sourceRevision": "f38f6a77d99169cb3b807cfb6eeea9ae1e252ff9",
+    "archiveSha256": "6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839",
+    "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768"
+  },
+  "latestPracticalRun": {
+    "sourceRevision": "8c2dab19e7fc62261ecd2178584c225883afc47f",
+    "candidateArchiveSha256": "f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5",
+    "runtimeJavaScriptSha256": "9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768",
+    "runnerSha256": "0174520d2f6e7c24a38270bc7dde8995f6bddff914086bbd9e04a224e8c39e97",
+    "fixtureSha256": "31f817cf29d5ddfa1070eb5ea8b16516d8c857c1f48dbaf57993847b8a2b32fc",
+    "candidatePackageLockSha256": "2d77d165287f43752f32db8126f2a4e7282e6e3f77bcb7e1d2e1977bb26a74f0",
+    "rootLockSha256": "ea06422fc6c770cc5af7ab53aee1de205656773fdd005cc15307b9a7e3ef9cfd",
+    "honoLockSha256": "7bfa435b241c0943e037052a1533a6a383162bd29686f12e6ceb744e067fb162",
+    "honoPackageManifestSha256": "7d24284194db8a966c834579ce833e3de5995cce0c7ffdbaafb37a26212f1a1b",
+    "configurationHashes": [
+      "d876f6593856193b5384986ab8a58b94e56171e135351240f9c26168406c29cc",
+      "d68f17840d61add4339c75bf15c8eef6b93a6b2c7ed014b8aa5f5c2cfe1a544b",
+      "d876f6593856193b5384986ab8a58b94e56171e135351240f9c26168406c29cc"
+    ],
+    "configurations": [
+      {
+        "mode": "timed",
+        "warmupRequests": 1000,
+        "measuredRequests": 50000,
+        "concurrency": 8,
+        "seedRows": 16,
+        "connection": "HTTP keep-alive; same-origin fetch pool",
+        "sqlite": "journal_mode=DELETE; synchronous=FULL; foreign_keys=ON",
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ]
+      },
+      {
+        "mode": "timed",
+        "warmupRequests": 1000,
+        "measuredRequests": 50000,
+        "concurrency": 8,
+        "seedRows": 16,
+        "connection": "HTTP keep-alive; same-origin fetch pool",
+        "sqlite": "journal_mode=DELETE; synchronous=FULL; foreign_keys=ON",
+        "implementationOrder": [
+          "hono",
+          "rossa"
+        ]
+      },
+      {
+        "mode": "timed",
+        "warmupRequests": 1000,
+        "measuredRequests": 50000,
+        "concurrency": 8,
+        "seedRows": 16,
+        "connection": "HTTP keep-alive; same-origin fetch pool",
+        "sqlite": "journal_mode=DELETE; synchronous=FULL; foreign_keys=ON",
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ]
+      }
+    ],
+    "resultHashes": [
+      "7e28fa4b0a557bebc670e6f042b4f812bfe37ad39dd7efa1df13f4d7f47f0bce",
+      "0f19d69965dde2c52258cdf7b0e814441e645df7a093438d024b8ef3a6097bc4",
+      "7b612b5659b3a36ee835c2779f73b62b8ca194561c92b4e52f3633d245a6c308"
+    ],
+    "runManifestHashes": [
+      "1d36af49a583ced5f948892c2ac30b246263c5f8dbe0b0e355ae5ac69bdafd94",
+      "fc59492013332345eaf1a7ee34a6e7cf3a320654edee12ab76402ddbafc32919",
+      "e4dbf040af15a19abbe5d1e304d910bc5404c6234ed3dade7c15bc0ae3dd1c15"
+    ],
+    "host": {
+      "hostname": "Marks-MacBook-Pro.local",
+      "platform": "darwin",
+      "arch": "arm64",
+      "release": "27.3.0",
+      "cpu": "Apple M1 Pro",
+      "logicalCpuCount": 8
+    },
+    "tools": {
+      "bun": "1.4.5",
+      "node": "v24.22.3"
+    },
+    "rows": [
+      {
+        "sampleSet": 1,
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ],
+        "implementation": "rossa",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 2468.437,
+        "rps": 20255.73,
+        "latencyMs": {
+          "p50": 0.32,
+          "p95": 0.816,
+          "p99": 1.08
+        },
+        "server": {
+          "cpuUserMicros": 1550564,
+          "cpuSystemMicros": 1184939,
+          "rssBeforeBytes": 41403064,
+          "rssAfterBytes": 43713208
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      },
+      {
+        "sampleSet": 1,
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ],
+        "implementation": "hono",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 1534.065,
+        "rps": 32593.13,
+        "latencyMs": {
+          "p50": 0.235,
+          "p95": 0.344,
+          "p99": 0.471
+        },
+        "server": {
+          "cpuUserMicros": 623120,
+          "cpuSystemMicros": 981523,
+          "rssBeforeBytes": 44106448,
+          "rssAfterBytes": 50414288
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      },
+      {
+        "sampleSet": 2,
+        "implementationOrder": [
+          "hono",
+          "rossa"
+        ],
+        "implementation": "hono",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 1525.546,
+        "rps": 32775.16,
+        "latencyMs": {
+          "p50": 0.235,
+          "p95": 0.333,
+          "p99": 0.473
+        },
+        "server": {
+          "cpuUserMicros": 614994,
+          "cpuSystemMicros": 983140,
+          "rssBeforeBytes": 42353360,
+          "rssAfterBytes": 49087184
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      },
+      {
+        "sampleSet": 2,
+        "implementationOrder": [
+          "hono",
+          "rossa"
+        ],
+        "implementation": "rossa",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 2428.169,
+        "rps": 20591.65,
+        "latencyMs": {
+          "p50": 0.329,
+          "p95": 0.806,
+          "p99": 1.067
+        },
+        "server": {
+          "cpuUserMicros": 1512542,
+          "cpuSystemMicros": 1162770,
+          "rssBeforeBytes": 43418368,
+          "rssAfterBytes": 43516672
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      },
+      {
+        "sampleSet": 3,
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ],
+        "implementation": "rossa",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 2461.048,
+        "rps": 20316.55,
+        "latencyMs": {
+          "p50": 0.332,
+          "p95": 0.818,
+          "p99": 1.064
+        },
+        "server": {
+          "cpuUserMicros": 1532181,
+          "cpuSystemMicros": 1176746,
+          "rssBeforeBytes": 43139768,
+          "rssAfterBytes": 43729592
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      },
+      {
+        "sampleSet": 3,
+        "implementationOrder": [
+          "rossa",
+          "hono"
+        ],
+        "implementation": "hono",
+        "smoke": false,
+        "requests": 50000,
+        "completed": 50000,
+        "failed": 0,
+        "dropped": 0,
+        "unfinished": 0,
+        "durationMs": 1511.816,
+        "rps": 33072.81,
+        "latencyMs": {
+          "p50": 0.234,
+          "p95": 0.324,
+          "p99": 0.456
+        },
+        "server": {
+          "cpuUserMicros": 609037,
+          "cpuSystemMicros": 977614,
+          "rssBeforeBytes": 44286648,
+          "rssAfterBytes": 49169080
+        },
+        "connectionReuse": {
+          "verified": true,
+          "uniqueConnections": 8,
+          "responses": 50000,
+          "before": 0
+        },
+        "parity": {
+          "guardedOk": true,
+          "invalidStatus": 400,
+          "seededQuery": true,
+          "persistedWrite": true,
+          "failures": []
+        },
+        "notes": "Local timed diagnostic only; score only after T479 qualification rules."
+      }
+    ],
+    "statistics": {
+      "rossa": {
+        "medianRps": 20316.55,
+        "rpsCvPct": 0.7168122274786951,
+        "medianP95Ms": 0.816,
+        "p95CvPct": 0.6454104814763723,
+        "medianP99Ms": 1.067,
+        "p99CvPct": 0.6487906152600352,
+        "errors": 0,
+        "scored": true
+      },
+      "hono": {
+        "medianRps": 32775.16,
+        "rpsCvPct": 0.6025399807475699,
+        "medianP95Ms": 0.333,
+        "p95CvPct": 2.4511177115654896,
+        "medianP99Ms": 0.471,
+        "p99CvPct": 1.625686668105859,
+        "errors": 0,
+        "scored": true
+      }
+    },
+    "scoringDecision": "Both peer rows meet T016 RPS/p95/p99 variability limits; the measured Rossa/Hono difference is reported as a workload comparison, not production capacity."
   }
 }

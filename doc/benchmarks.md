@@ -19,71 +19,102 @@ workload only with at least three baseline samples. If throughput CV exceeds
 if it remains noisy. For a qualified row, investigate regressions beyond
 `max(10%, 2 × matching baseline CV)`.
 
-The T476 smoke is not a scored run. T482 and T483 now pass package-bound
-behavior smokes against QA archive v3 for guarded/validated HTTP, the matched
-SQLite notes app, and telemetry disabled/enabled. These checks verify parity,
-request accounting and event delivery only; no practical or telemetry timing
-score is claimed. The Next.js plain-text row is descriptive; fixed and dynamic
-JSON peer rows need more trials where the matching raw baseline exceeds the
-predeclared variance limit. Do not combine the clean 0.1.7 source archive,
-dirty T016 WSS records, and T464 package SHA into one baseline.
+The T476 reduced smoke is not a scored run. T482/T483 package-bound behavior
+smokes verified parity, request accounting and event delivery; the subsequent
+full practical and telemetry timings are scored below under the predeclared
+T016 rules. Next.js results remain descriptive because that server/runtime path
+differs. Persistently noisy peer/workload rows stay unscored. Do not combine
+the clean 0.1.7 source archive, dirty T016 WSS records, and T464 package SHA
+into one baseline.
 
 ## Current package-bound qualification
 
-The latest full qualification ran on 2026-12-03 against source revision
-`f38f6a77d99169cb3b807cfb6eeea9ae1e252ff9`, archive SHA-256
-`6d09317a9a9db51c8fc3e547f5d87f4474dae589af454e7f4f06689b3a0bc839`, and
+The final HTTP qualification ran on 2026-12-04 against source revision
+`8c2dab19e7fc62261ecd2178584c225883afc47f`, archive SHA-256
+`f0a53ef7c44c7025f32290214841b5e2744a97299ba2e2cc2ddb2a487236d7f5`, and
 runtime JavaScript SHA-256
 `9ab64c4be4cdccf6374147a1c88fcc49edde4ecb108a7f87c707765bf170f768`.
-It used Bun 1.4.5 on an Apple M1 Pro with 8 logical CPUs. Full per-trial
-measurements, workload and lock hashes, host checks, and exact commands are in
+It used Bun 1.4.5 and Node 24.22.3 on an Apple M1 Pro with 8 logical CPUs.
+The full per-trial summary records both 100,000-request fixed-JSON sessions,
+all 90 shared-client rows, lock hashes, and host identity in
 [`benchmarks-v0.2.0-qualification.json`](benchmarks-v0.2.0-qualification.json).
 
-The fixed-JSON run completed two sessions with five 100,000-request trials per
-peer in each session. All trials passed response, body, and connection checks
-with zero errors. Rossa measured 39,143 RPS in session 1 and 38,550 RPS in
-session 2 (p95 0.288 and 0.296 ms). Raw Bun fetch measured 39,910–40,047 RPS;
-Elysia measured 39,053–40,018 RPS; Hono measured 39,909–40,048 RPS. Rossa's
-per-session RPS CV stayed below 1%. The separate five-round shared-client
-matrix also had zero request errors and low Rossa variance:
+All 50 fixed-JSON trials passed response, body, keep-alive, timing-window and
+request-accounting checks with zero errors. Rossa measured 39,004 RPS in
+session 1 and 39,174 RPS in session 2, with p95 latency of 0.288 and 0.289 ms.
+The raw Bun controls were 39,731–39,988 RPS in session 1 and 39,839–39,960 RPS
+in session 2. Elysia was 39,867–40,084 RPS and Hono was 39,693–40,024 RPS.
+Rossa's fixed-JSON throughput was about 1.9% below the paired raw Bun controls.
+Rossa's own per-session RPS, p95 and p99 CVs stayed below 1.5%; all fixed rows
+remain below the 15% latency and 10% throughput qualification limits.
+
+The shared-client matrix completed five rounds per framework and workload,
+with zero request errors. Its median throughput and latency were:
 
 | Server | Plain text RPS | Fixed JSON RPS | Dynamic JSON RPS | Fixed JSON p95 ms |
 | --- | ---: | ---: | ---: | ---: |
-| Raw Bun fetch | 37,323 | 37,340 | 37,404 | 0.292 |
-| Raw Bun native routes | 37,670 | 37,417 | 37,365 | 0.292 |
-| **Rossa 0.2.0** | **36,582** | **36,409** | **36,595** | **0.285** |
-| Elysia | 37,647 | 37,337 | 37,372 | 0.290 |
-| Hono | 37,767 | 37,335 | 37,353 | 0.287 |
-| Next.js App Router on Node | 4,169 | 4,644 | 4,322 | 2.273 |
+| Raw Bun fetch | 37,254 | 36,903 | 36,804 | 0.295 |
+| Raw Bun native routes | 37,046 | 37,149 | 36,728 | 0.295 |
+| **Rossa 0.2.0** | **36,310** | **36,389** | **36,271** | **0.288** |
+| Elysia | 36,911 | — | 36,927 | — |
+| Hono | 36,999 | 37,035 | 36,779 | 0.290 |
+| Next.js App Router on Node | 4,166 | 4,616 | 4,289 | 2.274 |
 
-These values are local measurements of the stated stacks, not production
-capacity promises. Rossa's throughput is close to Bun, Elysia, and Hono for
-these simple routes, while the fixed-JSON server CPU cost remains higher. One
-Elysia fixed-JSON p99 row exceeded the 15% CV limit and needs more samples
-before that peer tail value is scored.
+These are local measurements of the stated stacks, not production capacity
+promises. The Elysia fixed-JSON row remains unscored because its p99 CV was
+53.09%, above the 15% qualification limit; its other two workload rows and
+fixed-JSON session results qualify. All other shared rows meet the predeclared
+RPS, p95, and p99 variability limits. Next.js uses a different server/runtime
+path, so its row is descriptive rather than a like-for-like framework
+comparison.
 
 The matched guarded JSON and SQLite notes fixture completed three serial
 50,000-request samples per implementation with zero failures and verified
 keep-alive reuse. The runner alternated which implementation started first.
 Median RPS was 20,138 for Rossa and 32,746 for Hono; median p95 was 0.842 ms
 and 0.334 ms respectively. Both rows' RPS, p95, and p99 CV values stayed below
-the T016 thresholds. The harness retains `scored: false`, so these remain
-local diagnostics until the release scoring review.
+the T016 thresholds and are scored. This workload shows a material Rossa
+performance gap for the matched SQLite application; it remains visible in the
+release evidence and is not a production capacity claim.
 
-The SQLite repository benchmark used WAL, `synchronous=NORMAL`, a 250 ms busy
-timeout, foreign keys, and four operations per cycle. Across three samples,
-repository median throughput was 8,495 cycles/s (range 7,837–8,561) versus
-8,523 cycles/s (8,497–8,615) for parameterized Bun SQL, with zero errors. The
-repository first-sample cold-start variance is retained in the linked data.
+The final-candidate SQLite repository run used WAL, `synchronous=NORMAL`, a
+250 ms busy timeout, foreign keys, and four operations per cycle. Six samples
+per peer completed with zero errors. The repository median was 8,004.92
+cycles/s; parameterized raw SQL was 8,031.24 cycles/s. After the required extra
+three samples, repository RPS CV was 5.56%, p95 CV 17.31%, and p99 CV 32.38%;
+raw SQL RPS CV was 19.66%, p95 CV 18.04%, and p99 CV 49.60%. Both rows remain
+unscored under T016. The full rows and exact candidate/runner/config/lock
+hashes are in `sqlite.latestCandidateRun`. The earlier `6d09317a…` SQLite
+archive remains in the JSON as prior data; its raw medians are 8,417.29 and
+8,739.93 cycles/s, correcting the stale T497 narrative.
 
-The realtime run delivered every expected SSE and WSS event with zero errors
-across three samples. With five SSE clients, observed delivery was 4.96–4.97
-events/s for both peers. With 20 WSS clients at a 50-message/s target, echo
-delivery medians were 44.92/s for Rossa and 44.96/s for raw Bun; sender-excluding
-broadcast medians were 851.69/s and 852.18/s. These are controlled local
-workloads, not connection-capacity claims. MCP's three 1,000-request samples
-also had zero warm-up or measured errors: median throughput was 1,109 req/s
-for Rossa and 1,080 req/s for raw Bun.
+The final-candidate realtime run delivered every expected SSE and WSS event
+with zero errors across six samples per peer. SSE rows meet the variability
+limits, with delivery medians of 4.97 events/s for Rossa and 4.98 for raw Bun.
+WSS delivery-rate medians were 46.60/s (Rossa) and 46.915/s (raw Bun) for echo,
+and 882.625/s (Rossa) and 882.605/s (raw Bun) for sender-excluding broadcast.
+The full WSS echo rows for both peers and raw-Bun broadcast remain unscored:
+their p95/p99 CVs still exceed 15% after the additional samples. Rossa WSS
+broadcast meets the variability limits. These controlled local workloads are
+not connection-capacity claims. Exact archive, runtime, runner, config and lock
+hashes plus all 36 rows are in `realtime.latestCandidateRun`.
+
+The final-candidate MCP workload completed six samples per peer with zero
+warm-up or measured errors. Median throughput was 1,391 req/s for Rossa and
+1,359 req/s for raw Bun. Both peers remain unscored because p99 CV was still
+above 15% after the one additional sample set (Rossa 29.20%, raw Bun 16.79%).
+This compares raw Bun routing with a Rossa route/context wrapper and a
+handcrafted client; it is not an independent MCP-client or production result.
+Rows and exact input hashes are in `mcp.latestCandidateRun`.
+
+The practical guarded JSON and SQLite notes comparison was repeated on the
+final archive with three 50,000-request samples per peer in alternating order.
+All six runs passed with zero failures/drops/unfinished work and verified
+keep-alive reuse. Rossa measured 20,316.55 RPS (p95 0.816 ms); Hono measured
+32,775.16 RPS (p95 0.333 ms). Both rows meet the T016 variability limits. The
+Rossa/Hono difference is a material workload-specific gap and remains visible;
+it is not a production capacity claim. Runner, fixture, configuration, archive
+and dependency hashes are retained in `latestPracticalRun`.
 
 The telemetry pair completed three 100,000-request trials per mode at
 concurrency 64, with matching response hashes, zero request errors, 64 reused
