@@ -1,4 +1,8 @@
 export { Rossa } from "./core/rossa.core";
+export { createPlugin, createServiceToken, PluginCleanupError, PluginStartupError } from "./plugins/plugin.main";
+export type { RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken } from "./plugins/plugin.main";
+export { healthPlugin, requestLoggingPlugin } from "./plugins/built-ins";
+export * from "./adapters";
 export type {
   RossaOptions,
   RossaWebSocketOptions,
@@ -6,8 +10,15 @@ export type {
   serverOptions,
 } from "./core/rossa.core";
 export type { ContentEncodingType } from "./http/res/res.compressor";
-export { observeMcpTool } from "./observability";
-export type { McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink } from "./observability";
+export { MetricsRegistry, observeDatabase, observeMcpTool, METRIC_HISTOGRAM_BOUNDS_MS } from "./observability";
+export type { MetricSnapshot, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink } from "./observability";
+export type {
+  DiagnosticsGuardSnapshot,
+  DiagnosticsPlugin,
+  DiagnosticsPluginState,
+  DiagnosticsRoute,
+  DiagnosticsSnapshot,
+} from "./observability/diagnostics";
 
 export { Methods, RouterManager } from "./router";
 export type {
@@ -124,18 +135,23 @@ export { Websocket } from "./wss/websocket.wss";
 export type { WssSocketData } from "./wss/websocket.wss";
 export { WSSMAN } from "./wss/config.wss";
 export {
+  SharedWssBackendError,
   TopicStateCapacityError,
   WssManager,
   subManager,
 } from "./wss/wss-manager";
 export type {
   TopicBroadcastOptions,
+  SharedBroadcastResult,
+  SharedTopicMember,
+  SharedWssOperation,
   TopicMember,
   TopicPresenceEvent,
   TopicPresenceFrame,
   TopicPublishResult,
   TopicPublishStatus,
 } from "./wss/wss-manager";
+export type { WssSharedStateOptions } from "./wss/wss-manager";
 export type {
   TopicHistoryStore,
   WssConfig,

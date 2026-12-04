@@ -186,6 +186,100 @@ export class DbRepository<T extends Record<string, any>> {
     return fragments.length ? this.joinSql(fragments, sql` AND `) : sql`1=1`;
   }
 
+  /**
+   * Insert one bounded batch into SQLite and return its direct insert count.
+   * The operation is atomic: a failed or incomplete statement rolls back.
+   */
+  async insertMany(rows: readonly Partial<T>[]): Promise<number> {
+    if (this.dialect.name !== "sqlite") {
+      throw new TypeError("insertMany is supported only by the SQLite dialect.");
+    }
+    if (!Array.isArray(rows)) {
+      throw new TypeError("insertMany expects an array of plain records.");
+    }
+    if (rows.length === 0) return 0;
+
+    const knownColumns = new Set(this.schema.entries().map(([name]) => name));
+    let columns: string[] | undefined;
+    const values: unknown[][] = [];
+
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      if (!Object.prototype.hasOwnProperty.call(rows, rowIndex)) {
+        throw new TypeError("insertMany does not accept sparse arrays.");
+      }
+      const row: unknown = rows[rowIndex];
+      if (
+        row === null ||
+        typeof row !== "object" ||
+        Array.isArray(row) ||
+        (Object.getPrototypeOf(row) !== Object.prototype &&
+          Object.getPrototypeOf(row) !== null)
+      ) {
+        throw new TypeError(`insertMany row ${rowIndex} must be a plain record.`);
+      }
+      const keys = Object.keys(row);
+      if (keys.length === 0) {
+        throw new TypeError("insertMany rows must provide at least one column.");
+      }
+      if (!columns) {
+        columns = [...keys].sort();
+      } else if (keys.length !== columns.length || keys.some((key) => !columns!.includes(key))) {
+        throw new TypeError("insertMany rows must provide the same column set.");
+      }
+
+      for (const key of keys) {
+        if (!knownColumns.has(key)) {
+          throw new TypeError(`Unknown column '${key}' on table '${this.schema.table}'.`);
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(row, key);
+        if (!descriptor || !("value" in descriptor)) {
+          throw new TypeError(`insertMany column '${key}' must be a data property.`);
+        }
+        if (descriptor.value === undefined) {
+          throw new TypeError(`insertMany column '${key}' cannot be undefined.`);
+        }
+      }
+      values.push(columns.map((key) => (row as Record<string, unknown>)[key]));
+    }
+
+    if (rows.length * columns!.length > 999) {
+      throw new RangeError("insertMany is limited to 999 bound values per call.");
+    }
+
+    const columnList = this.joinSql(
+      columns!.map((name) => this.identifier(name)),
+      sql`, `,
+    );
+    const valueRows = values.map((row) =>
+      sql`(${this.joinSql(row.map((value) => sql`${value}`), sql`, `)})`,
+    );
+    const statement = async (client: SQL): Promise<number> => {
+      const returned = await client<{ inserted: number }[]>`
+        INSERT OR ABORT INTO ${this.table} (${columnList})
+        VALUES ${this.joinSql(valueRows, sql`, `)}
+        RETURNING 1 AS inserted
+      `;
+      if (returned.length !== rows.length) {
+        throw new DatabaseError(
+          `SQLite inserted ${returned.length} of ${rows.length} requested records.`,
+        );
+      }
+      return returned.length;
+    };
+
+    const transactionClient = this.db as SQL & {
+      savepoint?: <R>(callback: (savepoint: SQL) => Promise<R>) => Promise<R>;
+    };
+    try {
+      if (typeof transactionClient.savepoint === "function") {
+        return await transactionClient.savepoint((savepoint) => statement(savepoint));
+      }
+      return await this.db.begin((transaction) => statement(transaction));
+    } catch (error) {
+      this.handleDbError(error);
+    }
+  }
+
   async insert(data: T): Promise<T | undefined> {
     try {
       if (this.dialect.name === "mysql" || this.dialect.name === "mariadb") {

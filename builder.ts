@@ -22,6 +22,21 @@ if (!result.success) {
   throw new Error("Bun bundling failed; refusing to produce package artifacts.");
 }
 
+const cli = await Bun.build({
+  entrypoints: ["./src/cli/main.ts"],
+  outdir: "./dist",
+  naming: "cli.js",
+  target: "bun",
+  splitting: false,
+  minify: false,
+  packages: "bundle",
+  external: ["bun", "reflect-metadata", "@modelcontextprotocol/server"],
+});
+if (!cli.success) {
+  for (const log of cli.logs) console.error(log);
+  throw new Error("Bun CLI bundling failed; refusing to produce package artifacts.");
+}
+
 const typecheck = Bun.spawnSync(
   ["./node_modules/.bin/tsc", "--project", "tsconfig.build.json"],
   { stdout: "inherit", stderr: "inherit" },
@@ -41,7 +56,7 @@ try {
 }
 await rename("./dist/index.bundle.d.ts", "./dist/index.d.ts");
 
-for (const path of ["./dist/index.js", "./dist/index.d.ts"]) {
+for (const path of ["./dist/index.js", "./dist/index.d.ts", "./dist/cli.js"]) {
   if (!(await Bun.file(path).exists())) {
     throw new Error(`Build did not produce required package target: ${path}`);
   }

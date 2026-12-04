@@ -46,6 +46,29 @@ await sessions.init();
 app.use(session(sessions));
 ```
 
+For opt-in shared sessions across Bun processes, pass the Redis store explicitly
+to the same constructor. The application creates and closes the Redis connection:
+
+```ts
+import { createRedisClient, createRedisSessionStore } from "rossa";
+
+const redis = await createRedisClient(process.env.REDIS_URL);
+const store = createRedisSessionStore<AccountSession>(redis.client, "auth-v2");
+const sessions = new SessionAuthInterface(config, process.env.SESSION_SECRET!, store);
+app.use(session(sessions));
+// During shutdown, stop serving requests before calling redis.close().
+```
+
+This adapter uses Bun 1.4.5's native client and was qualified with Redis 8.12.0.
+Each version check and mutation is atomic in Redis, and Redis enforces the
+requested TTL. A store error makes session middleware fail closed; there is no
+per-process fallback. The adapter validates versioned records up to 65,536
+UTF-8 bytes, rejects duplicate JSON object keys, limits JSON nesting to 64
+levels and SIDs to 1,024 UTF-16 code units. TTLs must leave room for a safe
+absolute expiry timestamp. Its Redis use does not promise high availability or
+cross-region consistency; see the [shared-state
+limits](shared-state-adapters.md#session-store).
+
 `createSessionStore` above is application code implementing the documented
 port; the constructor rejects a missing or malformed store and an empty
 signing secret with a migration error. Check the environment value at startup
@@ -191,3 +214,27 @@ it assumes the database contains application-owned values written by this
 adapter. If data can be modified outside the trusted application, validate its
 shape before relying on it. Malformed stored JSON also causes the adapter's
 load operation to fail rather than being repaired or treated as valid data.
+
+## 0.1.7 migration and rollback rehearsal
+
+The 0.1.7 session API used a subclass with `fetchData`, `saveSession`, and
+`deleteSession` hooks and allowed an omitted signing salt. The new constructor
+requires `(config, secret, store)`. The documented legacy fallback `salty` is
+public and must not be retained to avoid cookie invalidation. Existing cookies
+signed with that value do not authenticate under a newly configured secret.
+
+The repository's T478 fixture uses a temporary on-disk SQLite database. It
+checks rejection of a legacy-signed cookie by the new service, successful
+authentication after writing a new-secret session, rejection after revoking
+that session, an empty rollback namespace, preserved application data, and
+`PRAGMA integrity_check = ok`. Reproduce with:
+
+```sh
+bun test test/fixtures/release-migration/rollback-rehearsal.test.ts
+```
+
+This fixture demonstrates library-level namespace and integrity behavior; it
+does not execute the old 0.1.7 runtime, simulate deployment writer fencing, or
+qualify an application backup/restore system. A deployment must fence writers
+as described above and rehearse its own database recovery. Exact final-artifact
+qualification remains a release checklist gate.

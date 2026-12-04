@@ -10,7 +10,8 @@ directories, and applies these defaults: WAL journal for file-backed databases,
 `NORMAL` synchronous mode, foreign keys on, a 5 s busy timeout, and a per-
 connection page cache budget of about 31.25 MiB (`cache_size = -32000`). It
 leaves SQLite's temporary-store setting unchanged. In-memory databases remain
-in SQLite's `memory` journal mode.
+in SQLite's `memory` journal mode. If configuration fails during startup, the
+helper closes the connection it opened and preserves the setup error.
 
 ```ts
 import { createSqliteDatabase } from "rossa";
@@ -44,6 +45,34 @@ completing; inspect the returned counts because a requested checkpoint may be
 partial or busy. The focused test observes a blocked `TRUNCATE` checkpoint
 while a reader holds a snapshot, then a completed checkpoint after that
 reader commits. `sqliteIntegrityCheck(db)` reports corruption details.
+
+## Redis connection
+
+`createRedisClient()` uses Bun 1.4.5's native typed Redis client, so a separate
+Redis client package is not required. It connects and sends `PING` before it
+returns. With no URL argument, Bun reads `VALKEY_URL`, then `REDIS_URL`, then
+uses its localhost default. Pass a `redis://` or `rediss://` URL to select a
+server explicitly; Bun Redis options can be passed as the second argument.
+
+```ts
+import { createRedisClient } from "rossa";
+
+const connection = await createRedisClient();
+try {
+  await connection.client.set("health", "ok");
+  console.log(connection.connected, await connection.client.get("health"));
+} finally {
+  connection.close();
+}
+```
+
+The wrapper returns Bun's native client for typed commands, Lua scripts and
+Redis Pub/Sub. It does not add ORM semantics or change SQLite/PostgreSQL/MySQL
+dialect APIs. Use the capability interfaces in the
+[shared-state adapter guide](shared-state-adapters.md) when implementing
+cross-process state. Each app owns its connection lifecycle; close it during
+application shutdown. Bun's client reconnect and TLS options are forwarded
+without being reinterpreted by Rossa.
 
 WAL allows readers to continue while a writer commits, but SQLite still permits
 only one writer at a time. Set `busyTimeoutMs` to control how long a connection
@@ -132,7 +161,43 @@ const latest = await users.findMany({
 `where` accepts the same conditions as `findAll`. `orderBy.column` must be a
 schema column and the direction is `"asc"` (default) or `"desc"`; both are
 validated against the schema, and `limit` must be a positive safe integer. The
-`FindManyOptions<T>` type is exported.
+`FindManyOptions<T>` type is exported. For sequential pages over an indexed,
+unique, immutable key, use keyset pagination with an exclusive cursor:
+
+```ts
+let afterId = 0;
+const pageSize = 100;
+while (true) {
+  const page = await users.findMany({
+    where: { id: { operator: ">", value: afterId } },
+    orderBy: { column: "id", direction: "asc" },
+    limit: pageSize,
+  });
+  if (page.length === 0) break;
+  consume(page);
+  afterId = page[page.length - 1]!.id;
+}
+```
+
+An index on the cursor key supports this pattern, and gaps in key values do not
+change page boundaries. `paginate(page, limit, where?)` remains available for
+offset-based navigation, but it adds no `ORDER BY`, so callers must not assume
+stable ordering unless they establish it separately. Independent page requests
+also do not share a database snapshot; concurrent writes can affect later pages.
+
+### SQLite bulk insert
+
+`insertMany(rows)` accepts plain records with the same nonempty column set and
+returns the number of direct inserts. Omitted columns use SQLite defaults or
+generated values; explicit `null` binds SQL NULL. Each call uses one
+parameterized multi-row statement and is all-or-nothing. It is limited to 999
+bound values per call, counting rows times columns. Larger imports can use
+sequential batches inside `transaction()`; let an error escape the callback
+when the entire import must roll back. A batch inside a transaction uses a
+savepoint so a caught failure does not leave partial batch writes. Only the
+built-in SQLite dialect is qualified; other engines, views, and virtual tables
+are unsupported. Trigger side effects are not part of the returned direct
+insert count.
 
 ## Result types and runtime mapping
 
@@ -148,6 +213,36 @@ validate rows in application code before treating them as domain objects. A
 generic type argument alone is not runtime validation. PostgreSQL, MySQL, and
 MariaDB row-value mappings have not been qualified here; schema-rendering tests
 do not establish their runtime representations.
+
+For opt-in SQLite decoding, wrap a raw repository with `mapDbRepository()`:
+
+```ts
+import { mapDbRepository } from "rossa";
+
+const mappedUsers = mapDbRepository(users, (row) => ({
+  id: Number(row.id),
+  name: String(row.name),
+}));
+const rosa = await mappedUsers.find({ name: "Rosa" });
+```
+
+The decoder receives a read-only view of each returned raw row and its return
+type becomes the mapped result type. It must be synchronous and is responsible
+for validation and conversions; filters, ordering, and write inputs keep the raw
+repository's types. `find`, list methods, and CRUD writes decode returned rows
+once, while `count` and `exists` keep their scalar results. Missing rows,
+`null`, and empty lists are preserved. Decode failures reject with a
+`DbRowDecodeError` containing only the operation and optional zero-based list
+index. The mapped factory rejects non-SQLite repositories before issuing SQL.
+The original raw repository remains available and unchanged.
+
+Each direct mapped write runs in a SQLite transaction so a decode failure rolls
+back the write. `mappedUsers.transaction(async (tx) => ...)` provides a mapped
+view scoped to one transaction. Writes share that transaction; a write decode
+failure still rolls back if caught inside the callback. Read decode failures can
+be caught and recovered, while an uncaught error rolls back the callback. The
+scoped view is valid only until the callback finishes and exposes neither raw
+transaction handles nor nested transaction/context methods.
 
 ## Transactions
 
@@ -170,19 +265,42 @@ connection's configured `busyTimeoutMs` (5 seconds by default) and then fail
 with a database error; the enclosing failed transaction rolls back. No
 automatic retry is performed. A transaction callback may perform external
 side effects, so retrying it generically could duplicate work. Only application
-code that knows an operation is idempotent should apply a bounded retry policy.
+code that knows an operation is safe to repeat should apply a bounded retry
+policy. The runnable example at `examples/sqlite-retry/read.ts` shows an
+application-owned policy at the raw Bun SQL boundary. Its classifier
+retries only the driver's structured `code === "SQLITE_BUSY"`; it does not
+retry the repository's generic `DatabaseError`, constraint and decoder errors,
+or other SQLite lock codes. The policy caps total attempts, uses a monotonic
+scheduling deadline and capped exponential delay with full jitter, checks
+cancellation between attempts, propagates unknown failures immediately, and
+returns the final busy error when a budget is exhausted. The helper is example
+code and is not part of Rossa's package exports.
+
+The connection's `busyTimeoutMs` and the example's retry time budget are
+separate controls. The busy timeout is SQLite's per-attempt lock wait (5,000 ms
+by default); the retry deadline only controls whether another attempt may be
+scheduled and cannot interrupt a query already waiting inside the driver.
+Choose the busy timeout to fit the request budget. Retry each reference attempt
+outside a user transaction. Generic transaction callbacks and raw or mapped
+transaction work are ineligible because the framework cannot know whether
+replaying them duplicates effects or repeats a write whose commit outcome is
+unknown. A write is eligible only when the application can prove that the
+previous attempt did not commit or deduplicates it with a durable operation ID.
 
 `createSqliteDatabase()` returns the Bun SQL client and an explicit `close()`
-handle; the application owns its lifetime and should close it during shutdown.
+handle after configuration; the application owns its lifetime and should close
+it during shutdown (as the example does in `finally`).
 `DbRepository` borrows that client and does not create or own a separate
 connection pool. Pooling behavior beyond the SQLite helper is delegated to the
 selected Bun SQL client and has not been separately qualified here. These
 transaction, savepoint, and contention claims are runtime-qualified for Bun's
 SQLite backend by
 `test/DB/sqlite-qualification.test.ts` and
-`test/DB/sqlite-transaction-concurrency.test.ts`. Other adapters have no
-database-server transaction integration evidence, so their runtime behavior
-is not established here.
+`test/DB/sqlite-transaction-concurrency.test.ts`. The retry example's
+structured busy signal and deterministic policy cases are checked by
+`test/DB/sqlite-retry.test.ts` on the Bun 1.4.5 support floor. These are SQLite
+claims; they do not establish transaction, pooling, or retry behavior for
+PostgreSQL, MySQL, or other adapters.
 
 ## Indexes and auto-increment
 

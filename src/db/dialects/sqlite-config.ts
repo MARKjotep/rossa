@@ -193,15 +193,24 @@ export async function createSqliteDatabase(
 
   if (filename === ":memory:") {
     const db = new SQL(":memory:");
-    const info = await configureSqlite(db, options);
-    return {
-      db,
-      filename,
-      info,
-      close: async () => {
+    try {
+      const info = await configureSqlite(db, options);
+      return {
+        db,
+        filename,
+        info,
+        close: async () => {
+          await db.close();
+        },
+      };
+    } catch (error) {
+      try {
         await db.close();
-      },
-    };
+      } catch {
+        // Preserve the setup failure; closing is best-effort cleanup.
+      }
+      throw error;
+    }
   }
 
   const absolute = resolve(filename);
@@ -209,15 +218,24 @@ export async function createSqliteDatabase(
   // A file URL preserves characters such as `?` and `#`, which otherwise
   // have URL query and fragment meanings in a SQLite connection string.
   const db = new SQL({ filename: pathToFileURL(absolute) });
-  const info = await configureSqlite(db, options);
-  return {
-    db,
-    filename: absolute,
-    info,
-    close: async () => {
+  try {
+    const info = await configureSqlite(db, options);
+    return {
+      db,
+      filename: absolute,
+      info,
+      close: async () => {
+        await db.close();
+      },
+    };
+  } catch (error) {
+    try {
       await db.close();
-    },
-  };
+    } catch {
+      // Preserve the setup failure; closing is best-effort cleanup.
+    }
+    throw error;
+  }
 }
 
 /**

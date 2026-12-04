@@ -29,9 +29,21 @@ residual risks; [focused security evidence](doc/security-boundaries.md) links
 selected controls to their repository test evidence. See the [qualified deployment and
 support matrix](doc/production-support.md) before choosing a production deployment.
 
+See the [v0.2.0 HTTP benchmarks](doc/benchmarks.md) for throughput, latency, CPU
+and memory measurements on the packaged candidate.
+
 ## Install
 
-Rossa 1.0 requires Bun 1.4.5 or newer. TypeScript 5.9.3 or newer is required to
+The planned Rossa package release is 0.2.0. Its release qualification is still
+pending on the exact candidate; earlier CI evidence does not qualify this
+target. The [v0.2 release checklist](doc/release-checklist.md) defines the
+required gates and the complete 153-item release roadmap. The published `rossa@0.1.7` package is
+the migration comparison; after publication, the exact `rossa@0.2.0` artifact
+will be the baseline for later 0.2.x releases.
+Read the [planned 0.2.0 release notes](doc/release-notes-0.2.0.md) before
+upgrading; session adapters, signing secrets, compression defaults, and
+credentialed CORS have intentional migration requirements.
+The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
 build Rossa from source or typecheck its declarations. Applications running the
 published JavaScript do not need TypeScript installed. The hosted CI
 qualification targets Bun 1.4.5 and TypeScript 5.9.3 on Ubuntu 24.04 x64 and
@@ -43,6 +55,14 @@ its public API from `rossa`:
 
 ```sh
 bun add rossa
+```
+
+TypeScript applications should use Bun's type definitions (Bun-created
+projects include them by default). For a hand-written project that does not
+already declare them, add `@types/bun` as a development dependency:
+
+```sh
+bun add -d @types/bun@1.4.5
 ```
 
 The published package ships bundled JavaScript and TypeScript declarations under
@@ -86,7 +106,7 @@ any `basePath`, with parameter colons removed (for example `["/users/id"]`).
 | `dirPath`        | `"./src"`    | Anchor used to resolve a relative `clientPath`.                                                           |
 | `fileExtensions` | `[]`         | Additional extensions to recognize, with or without a leading dot. Built-in extensions remain recognized. |
 | `logError`       | `false`      | Log errors caught by the router pipeline.                                                                 |
-| `Encoding`       | `"br"`       | Response encoding; supports the `ContentEncodingType` values.                                             |
+| `Encoding`       | `"none"`     | Opt-in response encoding (`"br"`, `"gzip"`, `"deflate"`, `"zstd"`) negotiated against `Accept-Encoding`; automatic compression skips bodies under 2 KiB and non-textual types. |
 
 `app.serve(serverOptions, websocketOptions)` starts Bun's server. The first
 argument accepts Bun serve options plus an optional `fn(port, server)` ready
@@ -475,7 +495,10 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 | [`doc/websockets.md`](doc/websockets.md)                   | WebSocket client contract, lifecycle, and limits.          |
 | [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/) | Official MCP server docs for tools, resources, and prompts. |
 | [`doc/session-auth.md`](doc/session-auth.md)               | Session service implementation and login backend example.  |
-| [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | 1.x public API compatibility, deprecation, and release checks. |
+| [`doc/versioning-and-compatibility.md`](doc/versioning-and-compatibility.md) | 0.2.x compatibility intent, migration baselines, and release checks. |
+| [`doc/release-checklist.md`](doc/release-checklist.md) | Required v0.2.0 candidate, roadmap, security, platform, package, migration, and approval gates. |
+| [`doc/roadmap-v0.2.md`](doc/roadmap-v0.2.md) | Full 153-item engineering scope required for the v0.2.0 release. |
+| [`doc/design-principles.md`](doc/design-principles.md) | Naming conventions and explicit registration boundaries. |
 | [`doc/db.md`](doc/db.md)                                   | Repository, schema, dialects, and schema synchronization.  |
 | [`doc/field-scopes.md`](doc/field-scopes.md)               | Typed `Field` decorators and shared [`Scope`](doc/scopes.md) values. |
 | [`doc/routing-style.md`](doc/routing-style.md)             | Route registration and matching model.                     |

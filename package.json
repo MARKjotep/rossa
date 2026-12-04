@@ -1,6 +1,6 @@
 {
   "name": "rossa",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "description": "A Bun and TypeScript web framework with routing, middleware guards, WebSockets, authentication, and database tools.",
   "author": "Marky <markjotep@gmail.com>",
   "license": "MIT",
@@ -51,16 +51,19 @@
   },
   "homepage": "https://github.com/MARKjotep/rossa#readme",
   "dependencies": {
+    "@xyrah/u": "^0.0.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "reflect-metadata": "^0.2.2"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",
     "@xyrah/oven": "^0.0.3",
-    "@xyrah/u": "^0.0.2",
     "@redocly/cli": "2.82.0",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^5.9.3"
   },
-  "type": "module"
+  "type": "module",
+  "bin": {
+    "rossa": "dist/cli.js"
+  }
 }

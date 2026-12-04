@@ -52,11 +52,21 @@ afterward.
 | `dirPath`        | `string`              | `"./src"`    | Anchor for a relative `clientPath`. The client path resolves from the parent directory of this anchor.             |
 | `fileExtensions` | `string[]`            | `[]`         | Additional static-file extensions, with or without a leading dot. Built-in extensions are kept.                    |
 | `logError`       | `boolean`             | `false`      | Log messages for errors caught at the router pipeline boundary.                                                    |
-| `Encoding`       | `ContentEncodingType` | `"br"`       | Preferred response encoding. Supported values: `"br"`, `"gzip"`, `"deflate"`, `"zstd"`, and `"none"`.              |
+| `Encoding`       | `ContentEncodingType` | `"none"`     | Preferred response encoding. Defaults to identity; opt in with `"br"`, `"gzip"`, `"deflate"`, or `"zstd"`.        |
 
-Encoding is negotiated against the request's `Accept-Encoding` header. When the
-client does not accept the configured encoding, the response is sent unencoded.
+Encoding is negotiated against the request's `Accept-Encoding` header. The
+default is `"none"` (identity), so compression is opt-in. When the client does
+not accept the configured encoding, the response is sent unencoded.
 `res.encode(type)` changes the encoding for one response.
+
+Automatic compression is limited to textual representations (`text/*`,
+`application/json`, `+json`, `+xml`, `application/javascript`, and
+`image/svg+xml`) and to uncompressed bodies of at least 2 KiB. Smaller bodies
+and binary representations are sent identity when the request allows it; a
+request that forbids identity still compresses whenever a codec is available.
+The 2 KiB threshold and type filter are fixed internal defaults, not public
+options, and explicit `res.encode(type)` bypasses both. Negotiation priority
+and the existing codec implementations are unchanged.
 
 With the defaults, `dirPath` is `<cwd>/src`, so `clientPath: "./public"` resolves
 to `<cwd>/public`.
@@ -570,9 +580,9 @@ WebSockets for bidirectional messaging.
 SSE responses are always identity-encoded: the helpers remove any
 `Content-Encoding` the builder negotiated, because the frames are written as
 plain text. `res.event.*` therefore works with Bun `fetch`, `EventSource`, and
-browsers without sending `Accept-Encoding: identity` or constructing the app
-with `{ Encoding: "none" }`. Other (non-SSE) responses keep normal content
-negotiation.
+browsers without sending `Accept-Encoding: identity`. Compression is off by
+default (`Encoding: "none"`); when it is configured, SSE frames stay identity
+while other responses keep normal content negotiation.
 
 ## WebSockets
 

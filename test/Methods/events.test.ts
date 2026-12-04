@@ -113,7 +113,7 @@ describe("Methods.event routing", () => {
     }
   });
 
-  it("uses the regular GET handler without the event-stream accept header", async () => {
+  it("uses the regular GET handler for missing or wildcard Accept", async () => {
     const app = new Rossa({ Encoding: "none" });
     app.register(EventController);
 
@@ -123,6 +123,14 @@ describe("Methods.event routing", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("regular get");
+
+    const wildcard = await app.test(
+      new Request("http://localhost/events/updates", {
+        headers: { accept: "*/*" },
+      }),
+    );
+    expect(wildcard.status).toBe(200);
+    expect(await wildcard.text()).toBe("regular get");
   });
 
   it("does not route rejected event media types or non-GET methods to event", async () => {

@@ -1,0 +1,13 @@
+{
+  "name": "hono-notes-comparison",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun run server.ts"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "0.9.1",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  }
+}

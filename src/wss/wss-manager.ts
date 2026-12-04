@@ -1,12 +1,37 @@
-import {
-  DEFAULT_TOPIC_HISTORY_LIMIT,
-  WSSMAN,
-  type WssConfig,
-  type WssHistoryConfig,
-  type WssResourceLimits,
-} from "./config.wss";
+import type { WssConfig, WssHistoryConfig, WssResourceLimits } from "./config.wss";
 import type { ServerWebSocket } from "bun";
 import { resolveSocketIdentity } from "./websocket.wss";
+import { validateBroadcastEnvelope, type AdapterJSONValue, type BroadcastEnvelope, type BroadcastTransport, type PresenceLease, type PresenceStore } from "../adapters";
+
+export interface WssSharedStateOptions {
+  presenceStore: PresenceStore;
+  broadcastTransport: BroadcastTransport;
+  instanceId?: string;
+  leaseTtlMs?: number;
+  renewIntervalMs?: number;
+  /** Receives sanitized failures from shared presence and broadcast operations. */
+  onError?: (error: SharedWssBackendError) => void;
+}
+export type SharedWssOperation = "subscribe" | "unsubscribe" | "members" | "broadcast" | "presence" | "renew";
+/** Sanitized failure from a configured shared WSS capability. */
+export class SharedWssBackendError extends Error {
+  constructor(readonly operation: SharedWssOperation) {
+    super(`Shared WSS ${operation} failed`);
+    this.name = "SharedWssBackendError";
+  }
+}
+export interface SharedTopicMember extends PresenceLease { id: string }
+export interface SharedBroadcastResult {
+  transport: "accepted";
+  local: TopicPublishResult[];
+}
+
+function sharedTopicKey(tenantId: string, topic: string): string {
+  return `rossa:shared:${tenantId.length}:${tenantId}${topic.length}:${topic}`;
+}
+function assertSharedName(value: string, name: string): void {
+  if (typeof value !== "string" || value.length < 1 || value.length > 512) throw new TypeError(`${name} must be a non-empty string of at most 512 code units`);
+}
 
 export type TopicPublishStatus =
   "sent" | "backpressured" | "dropped" | "oversize";
@@ -46,6 +71,8 @@ export interface TopicMember {
   nickname: string;
   /** Identity id from the guard (`contextData.user`/`chatUser`/`principal`). */
   userId?: string;
+  /** Process-lifetime ID included for shared topic membership only. */
+  instanceId?: string;
 }
 
 /** Topic presence event names emitted when `WssConfig.presence` is enabled. */
@@ -82,10 +109,10 @@ export class TopicStateCapacityError extends Error {
 }
 
 function normalizeHistoryLimit(limit: number | undefined): number {
-  if (limit === undefined) return DEFAULT_TOPIC_HISTORY_LIMIT;
+  if (limit === undefined) return 50;
   return Number.isSafeInteger(limit) && limit > 0
     ? limit
-    : DEFAULT_TOPIC_HISTORY_LIMIT;
+    : 50;
 }
 
 export class subManager {
@@ -102,8 +129,11 @@ export class subManager {
   unsubscribe(topic: string) {
     WSSMAN.unsubscribe(this.id, topic);
   }
-  cleanup() {
+  cleanup(): void {
     WSSMAN.cleanup(this.id);
+  }
+  cleanupShared(): Promise<void> {
+    return WSSMAN.cleanupShared(this.id);
   }
   unregister() {
     WSSMAN.unregister(this.id);
@@ -124,6 +154,11 @@ export class subManager {
   members(topic: string): TopicMember[] {
     return WSSMAN.members(topic);
   }
+  setSharedTopicConfig(tenantId: string, topic: string, config: WssConfig = {}): void { WSSMAN.setSharedTopicConfig(tenantId, topic, config); }
+  subscribeShared(tenantId: string, topic: string): Promise<void> { return WSSMAN.subscribeShared(this.id, tenantId, topic); }
+  unsubscribeShared(tenantId: string, topic: string): Promise<void> { return WSSMAN.unsubscribeShared(this.id, tenantId, topic); }
+  membersShared(tenantId: string, topic: string): Promise<SharedTopicMember[]> { return WSSMAN.membersShared(tenantId, topic); }
+  broadcastShared(tenantId: string, topics: string[], frame: unknown, options?: TopicBroadcastOptions): Promise<SharedBroadcastResult> { return WSSMAN.broadcastShared(this.ws, tenantId, topics, frame, options); }
   /**
    * Publishes to unique topics and returns Bun's outcome for each topic.
    *
@@ -155,6 +190,262 @@ export class WssManager {
   private pendingHistorySaves = new Map<string, number>();
   private maxTopics: number | undefined;
   private maxPendingHistorySaves: number | undefined;
+  private shared?: {
+    presenceStore: PresenceStore;
+    broadcastTransport: BroadcastTransport;
+    instanceId: string;
+    leaseTtlMs: number;
+    renewIntervalMs: number;
+    onError?: (error: SharedWssBackendError) => void;
+  };
+  private sharedSubs = new Map<string, { refs: number; close: () => void | Promise<void> }>();
+  private pendingTenantSubscriptions = new Map<string, Promise<void>>();
+  private sharedSockets = new Map<string, Map<string, { tenantId: string; topic: string; physical: string }>>();
+  private sharedLeases = new Map<string, { id: string; tenantId: string; topic: string }>();
+  private pendingSharedSubscriptions = new Map<string, Promise<void>>();
+  private sharedTopicMetadata = new Map<string, { tenantId: string; topic: string }>();
+  private leaseOperations = new Map<string, Promise<void>>();
+  private renewalRunning = false;
+  private renewalTimer?: ReturnType<typeof setInterval>;
+
+  /** Process-wide gauges; these are not owned by any individual Rossa app. */
+  metricsSnapshot(): Readonly<{ scope: "process"; activeConnections: number; rooms: number; queuedHistorySaves: number }> {
+    let queuedHistorySaves = 0;
+    for (const count of this.pendingHistorySaves.values()) queuedHistorySaves += count;
+    return Object.freeze({ scope: "process", activeConnections: this.connections.size, rooms: this.topicRegistry.size, queuedHistorySaves });
+  }
+
+  configureSharedState(options?: WssSharedStateOptions): void {
+    if (!options) return;
+    const leaseTtlMs = options.leaseTtlMs ?? 30_000;
+    const renewIntervalMs = options.renewIntervalMs ?? Math.floor(leaseTtlMs / 3);
+    const reaperToleranceMs = options.presenceStore.reaperToleranceMs;
+    const transportLimits = options.broadcastTransport.limits;
+    if (!Number.isSafeInteger(reaperToleranceMs) || reaperToleranceMs <= 0 ||
+        !Number.isSafeInteger(transportLimits.maxEnvelopeBytes) || transportLimits.maxEnvelopeBytes <= 0 || transportLimits.maxEnvelopeBytes > 1_048_576 ||
+        !Number.isSafeInteger(transportLimits.duplicateWindowMs) || transportLimits.duplicateWindowMs <= 0 || transportLimits.duplicateWindowMs > 86_400_000 ||
+        !Number.isSafeInteger(transportLimits.maxRememberedMessageIds) || transportLimits.maxRememberedMessageIds <= 0 || transportLimits.maxRememberedMessageIds > 100_000 ||
+        !Number.isSafeInteger(leaseTtlMs) || leaseTtlMs <= 0 || leaseTtlMs > 59_000 || leaseTtlMs > reaperToleranceMs ||
+        !Number.isSafeInteger(renewIntervalMs) || renewIntervalMs <= 0 || renewIntervalMs > 30_000 || renewIntervalMs >= leaseTtlMs) throw new RangeError("Invalid shared WSS lease bounds");
+    if (this.shared && this.sharedSockets.size) throw new Error("Cannot replace shared WSS state while sockets are subscribed");
+    const instanceId = options.instanceId ?? this.shared?.instanceId ?? crypto.randomUUID();
+    assertSharedName(instanceId, "instanceId");
+    this.shared = { ...options, instanceId, leaseTtlMs, renewIntervalMs };
+    if (this.renewalTimer) clearInterval(this.renewalTimer);
+    this.renewalTimer = setInterval(() => void this.renewSharedLeases(), renewIntervalMs);
+    (this.renewalTimer as any).unref?.();
+  }
+
+  setSharedTopicConfig(tenantId: string, topic: string, config: WssConfig = {}): void {
+    assertSharedName(tenantId, "tenantId"); assertSharedName(topic, "topic");
+    const physical = sharedTopicKey(tenantId, topic);
+    this.sharedTopicMetadata.set(physical, { tenantId, topic });
+    this.setTopicConfig(physical, config);
+  }
+
+  private async acquireTenant(tenantId: string): Promise<void> {
+    const current = this.sharedSubs.get(tenantId);
+    if (current) { current.refs++; return; }
+    const pending = this.pendingTenantSubscriptions.get(tenantId);
+    if (pending) {
+      await pending;
+      const acquired = this.sharedSubs.get(tenantId);
+      if (!acquired) throw new Error("Shared WSS tenant subscription was not retained");
+      acquired.refs++;
+      return;
+    }
+    if (!this.shared) throw new Error("Shared WSS state is not configured");
+    const operation = Promise.resolve().then(() => this.shared!.broadcastTransport.subscribe(tenantId, envelope => this.receiveSharedEnvelope(tenantId, envelope)))
+      .catch(() => { throw this.sharedError("subscribe"); })
+      .then(close => { this.sharedSubs.set(tenantId, { refs: 1, close }); });
+    this.pendingTenantSubscriptions.set(tenantId, operation);
+    try { await operation; }
+    finally { this.pendingTenantSubscriptions.delete(tenantId); }
+  }
+  private async releaseTenant(tenantId: string): Promise<void> {
+    const entry = this.sharedSubs.get(tenantId); if (!entry) return;
+    entry.refs--;
+    if (entry.refs > 0) return;
+    this.sharedSubs.delete(tenantId);
+    try { await entry.close(); }
+    catch { throw this.sharedError("unsubscribe"); }
+  }
+  private sharedError(operation: SharedWssOperation): SharedWssBackendError {
+    const error = new SharedWssBackendError(operation);
+    try { this.shared?.onError?.(error); } catch {}
+    return error;
+  }
+  private async withLeaseOperation<T extends void>(membership: { tenantId: string; roomId: string; memberId: string; instanceId: string }, operation: () => Promise<T>): Promise<T> {
+    const key = JSON.stringify([membership.tenantId, membership.roomId, membership.memberId, membership.instanceId]);
+    const previous = this.leaseOperations.get(key) ?? Promise.resolve();
+    const current = previous.then(operation, operation);
+    const settled = current.then(() => undefined, () => undefined);
+    this.leaseOperations.set(key, settled);
+    try { return await current; }
+    finally { if (this.leaseOperations.get(key) === settled) this.leaseOperations.delete(key); }
+  }
+  private async receiveSharedEnvelope(tenantId: string, envelope: BroadcastEnvelope): Promise<void> {
+    const state = this.shared;
+    if (!state) return;
+    let validated: BroadcastEnvelope;
+    try { validated = validateBroadcastEnvelope(envelope, { maxEnvelopeBytes: state.broadcastTransport.limits.maxEnvelopeBytes }); }
+    catch { return; }
+    if (validated.tenantId !== tenantId || validated.sourceInstanceId === state.instanceId) return;
+    const payload = validated.payload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+    const value = payload as Record<string, unknown>;
+    if (Reflect.ownKeys(value).length !== 2 || typeof value.topic !== "string" || !Object.hasOwn(value, "frame") ||
+        !this.sharedTopicIsConfigured(tenantId, value.topic)) return;
+    let encoded: string;
+    try { encoded = typeof value.frame === "string" ? value.frame : JSON.stringify(value.frame); } catch { return; }
+    if (encoded === undefined) return;
+    const physical = sharedTopicKey(tenantId, value.topic);
+    const size = new TextEncoder().encode(encoded).byteLength;
+    if (this.isPayloadTooLarge(physical, size)) return;
+    for (const id of this.topicRegistry.get(physical) ?? []) {
+      try { this.connections.get(id)?.send(encoded); } catch {}
+    }
+  }
+  private sharedTopicIsConfigured(tenantId: string, topic: string): boolean { return this.topicConfigs.has(sharedTopicKey(tenantId, topic)); }
+
+  private async emitSharedPresence(tenantId: string, topic: string, physical: string, type: TopicPresenceEvent, member: TopicMember): Promise<void> {
+    if (!this.shared || !this.presenceFor(physical)[type]) return;
+    const roster = await this.membersShared(tenantId, topic);
+    const members: TopicMember[] = roster.map(lease => {
+      const local = lease.instanceId === this.shared!.instanceId ? this.memberDetails(lease.id) : undefined;
+      return local
+        ? { ...local, instanceId: lease.instanceId }
+        : { id: lease.id, nickname: "", instanceId: lease.instanceId };
+    });
+    const frame: TopicPresenceFrame = { type, topic, member, members };
+    const encoded = JSON.stringify(frame);
+    if (this.isPayloadTooLarge(physical, new TextEncoder().encode(encoded).byteLength)) throw this.sharedError("presence");
+    const envelope = {
+      version: 1 as const,
+      messageId: crypto.randomUUID(),
+      sourceInstanceId: this.shared.instanceId,
+      tenantId,
+      payload: { topic, frame: frame as unknown as AdapterJSONValue },
+    };
+    if (new TextEncoder().encode(JSON.stringify(envelope)).byteLength > this.shared.broadcastTransport.limits.maxEnvelopeBytes) throw this.sharedError("presence");
+    try { await this.shared.broadcastTransport.publish(envelope); }
+    catch { throw this.sharedError("presence"); }
+    // The source transport suppresses its own Pub/Sub copy, so fan out once
+    // locally only after Redis has accepted the event.
+    for (const id of this.topicRegistry.get(physical) ?? []) {
+      try { this.connections.get(id)?.send(encoded); } catch {}
+    }
+  }
+
+  subscribeShared(id: string, tenantId: string, topic: string): Promise<void> {
+    const key = `${id}\0${tenantId}\0${topic}`;
+    if (this.sharedLeases.has(key)) return Promise.resolve();
+    const pending = this.pendingSharedSubscriptions.get(key);
+    if (pending) return pending;
+    const operation = this.subscribeSharedOnce(id, tenantId, topic).finally(() => this.pendingSharedSubscriptions.delete(key));
+    this.pendingSharedSubscriptions.set(key, operation);
+    return operation;
+  }
+  private async subscribeSharedOnce(id: string, tenantId: string, topic: string): Promise<void> {
+    assertSharedName(tenantId, "tenantId"); assertSharedName(topic, "topic");
+    const state = this.shared; if (!state) throw new Error("Shared WSS state is not configured");
+    const ws = this.connections.get(id); if (!ws) throw new Error("Connection not found");
+    const physical = sharedTopicKey(tenantId, topic);
+    const leaseKey = `${id}\0${tenantId}\0${topic}`;
+    if (this.sharedLeases.has(leaseKey)) return;
+    try { await this.acquireTenant(tenantId); }
+    catch (error) { ws.close(1011, "Shared state unavailable"); throw error; }
+    let localSubscribed = false;
+    try {
+      this.sharedTopicMetadata.set(physical, { tenantId, topic });
+      this.setTopicConfigIfAbsent(physical);
+      this.subscribe(id, physical); localSubscribed = true;
+      await this.withLeaseOperation({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId }, () => Promise.resolve().then(() => state.presenceStore.renewLease({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId, leaseTtlMs: state.leaseTtlMs })).then(() => undefined).catch(() => { throw this.sharedError("subscribe"); }));
+      if (this.connections.get(id) !== ws) {
+        await this.withLeaseOperation({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId }, () => Promise.resolve().then(() => state.presenceStore.removeInstanceMembership({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId })).catch(() => { throw this.sharedError("unsubscribe"); }));
+        throw new Error("WebSocket closed during shared setup");
+      }
+      let perSocket = this.sharedSockets.get(id); if (!perSocket) this.sharedSockets.set(id, perSocket = new Map());
+      perSocket.set(leaseKey, { tenantId, topic, physical });
+      this.sharedLeases.set(leaseKey, { id, tenantId, topic });
+      const member = this.memberDetails(id);
+      if (member) await this.emitSharedPresence(tenantId, topic, physical, "join", { ...member, instanceId: state.instanceId });
+    } catch (error) {
+      this.sharedLeases.delete(leaseKey);
+      this.sharedSockets.get(id)?.delete(leaseKey);
+      if (this.sharedSockets.get(id)?.size === 0) this.sharedSockets.delete(id);
+      await this.withLeaseOperation({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId }, () => Promise.resolve().then(() => state.presenceStore.removeInstanceMembership({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId })).catch(() => { this.sharedError("unsubscribe"); })).catch(() => undefined);
+      if (localSubscribed) this.unsubscribe(id, physical);
+      await this.releaseTenant(tenantId).catch(() => undefined);
+      ws.close(1011, "Shared state unavailable");
+      throw error;
+    }
+  }
+  private setTopicConfigIfAbsent(physical: string): void { if (!this.topicConfigs.has(physical)) this.setTopicConfig(physical, {}); }
+  async unsubscribeShared(id: string, tenantId: string, topic: string): Promise<void> {
+    const state = this.shared; const leaseKey = `${id}\0${tenantId}\0${topic}`;
+    const lease = this.sharedSockets.get(id)?.get(leaseKey); if (!lease) return;
+    const departing = this.memberDetails(id);
+    this.sharedSockets.get(id)?.delete(leaseKey); if (!this.sharedSockets.get(id)?.size) this.sharedSockets.delete(id);
+    this.sharedLeases.delete(leaseKey);
+    this.unsubscribe(id, lease.physical);
+    try {
+      if (state) await this.withLeaseOperation({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId }, () => Promise.resolve().then(() => state.presenceStore.removeInstanceMembership({ tenantId, roomId: topic, memberId: id, instanceId: state.instanceId })).catch(() => { throw this.sharedError("unsubscribe"); }));
+    }
+    finally { await this.releaseTenant(tenantId); }
+    if (state && departing) await this.emitSharedPresence(tenantId, topic, lease.physical, "leave", { ...departing, instanceId: state.instanceId });
+  }
+  async membersShared(tenantId: string, topic: string): Promise<SharedTopicMember[]> {
+    assertSharedName(tenantId, "tenantId"); assertSharedName(topic, "topic");
+    if (!this.shared) throw new Error("Shared WSS state is not configured");
+    let members: readonly PresenceLease[];
+    try { members = await this.shared.presenceStore.listRoomMembers(tenantId, topic); }
+    catch { throw this.sharedError("members"); }
+    return members.map(member => ({ ...member, id: member.memberId }));
+  }
+  async broadcastShared(ws: ServerWebSocket<any>, tenantId: string, topics: string[], frame: unknown, options: TopicBroadcastOptions = {}): Promise<SharedBroadcastResult> {
+    assertSharedName(tenantId, "tenantId"); const state = this.shared; if (!state) throw new Error("Shared WSS state is not configured");
+    const frameJson = typeof frame === "string" ? frame : JSON.stringify(frame);
+    if (frameJson === undefined) throw new TypeError("Shared WSS frame must be JSON serializable");
+    const payloadFrame = (typeof frame === "string" ? frame : JSON.parse(frameJson)) as AdapterJSONValue;
+    const envelope = { version: 1 as const, messageId: crypto.randomUUID(), sourceInstanceId: state.instanceId, tenantId, payload: { topic: "", frame: payloadFrame } };
+    const resultByTopic = new Map<string, TopicPublishResult>();
+    const accepted: Array<{ topic: string; physical: string; encoded: string }> = [];
+    const uniqueTopics = [...new Set(topics)];
+    for (const topic of uniqueTopics) {
+      assertSharedName(topic, "topic"); const physical = sharedTopicKey(tenantId, topic);
+      const encoded = typeof frame === "string" ? frame : JSON.stringify(frame);
+      if (encoded === undefined || this.isPayloadTooLarge(physical, new TextEncoder().encode(encoded).byteLength)) { resultByTopic.set(topic, { topic, status: "oversize" }); continue; }
+      const scoped = { ...envelope, payload: { topic, frame: payloadFrame } };
+      if (new TextEncoder().encode(JSON.stringify(scoped)).byteLength > state.broadcastTransport.limits.maxEnvelopeBytes) { resultByTopic.set(topic, { topic, status: "oversize" }); continue; }
+      try { await state.broadcastTransport.publish(scoped); }
+      catch { throw this.sharedError("broadcast"); }
+      accepted.push({ topic, physical, encoded });
+    }
+    for (const item of accepted) {
+      const result = ws.publish(item.physical, item.encoded);
+      resultByTopic.set(item.topic, { topic: item.topic, status: result === 0 ? "dropped" : result === -1 ? "backpressured" : "sent" });
+    }
+    if (options.includeSelf && accepted.length > 0) { try { ws.send(accepted[0]!.encoded); } catch {} }
+    return { transport: "accepted", local: uniqueTopics.map(topic => resultByTopic.get(topic)!).filter(Boolean) };
+  }
+  private async renewSharedLeases(): Promise<void> {
+    const state = this.shared; if (!state || this.renewalRunning) return;
+    this.renewalRunning = true;
+    try {
+      for (const lease of this.sharedLeases.values()) {
+        try {
+          const membership = { tenantId: lease.tenantId, roomId: lease.topic, memberId: lease.id, instanceId: state.instanceId };
+          await this.withLeaseOperation(membership, async () => {
+            if (!this.sharedLeases.has(`${lease.id}\0${lease.tenantId}\0${lease.topic}`)) return;
+            try { await state.presenceStore.renewLease({ ...membership, leaseTtlMs: state.leaseTtlMs }); }
+            catch { throw new Error("renewal failed"); }
+          });
+        }
+        catch { this.sharedError("renew"); this.connections.get(lease.id)?.close(1011, "Shared presence unavailable"); void this.unsubscribeShared(lease.id, lease.tenantId, lease.topic).catch(() => undefined); }
+      }
+    } finally { this.renewalRunning = false; }
+  }
 
   // This is the "Blueprint" for all random/temp rooms
   private defaultTopicConfig: WssConfig = {
@@ -413,12 +704,20 @@ export class WssManager {
     type: TopicPresenceEvent,
     member: TopicMember,
   ): void {
+    // Shared events use Redis plus an authoritative roster in the async path.
+    // Keep this existing synchronous process-local path unchanged elsewhere.
+    if (this.sharedTopicMetadata.has(topic)) return;
     if (!this.presenceFor(topic)[type]) return;
 
-    const members = this.members(topic);
+    const metadata = this.sharedTopicMetadata.get(topic);
+    const members = this.members(topic).map(member => metadata && this.shared
+      ? { ...member, instanceId: this.shared.instanceId }
+      : member);
     if (type === "leave" && members.length === 0) return;
 
-    const frame: TopicPresenceFrame = { type, topic, member, members };
+    const publicTopic = metadata?.topic ?? topic;
+    const sharedMember = metadata && this.shared ? { ...member, instanceId: this.shared.instanceId } : member;
+    const frame: TopicPresenceFrame = { type, topic: publicTopic, member: sharedMember, members };
     const payload = JSON.stringify(frame);
 
     // Joins publish from the new member; leaves publish from a member that
@@ -611,17 +910,32 @@ export class WssManager {
     return results;
   }
 
-  /** Ensures all topics for a client are cleaned up on disconnect */
+  /** Synchronous process-local cleanup retained for existing callers. */
   cleanup(id: string): void {
     const topics = this.getUserTopics(id);
-    for (const topic of topics) {
-      this.unsubscribe(id, topic);
-    }
+    for (const topic of topics) this.unsubscribe(id, topic);
     for (const [topic, admins] of this.roomAdmins) {
       admins.delete(id);
       if (admins.size === 0) this.roomAdmins.delete(topic);
     }
-    // Remove connection from the registry
     this.connections.delete(id);
   }
+
+  /** Awaits shared lease removal before completing disconnect cleanup. */
+  async cleanupShared(id: string): Promise<void> {
+    const pendingPrefix = `${id}\0`;
+    const pending = [...this.pendingSharedSubscriptions].filter(([key]) => key.startsWith(pendingPrefix)).map(([, operation]) => operation.catch(() => undefined));
+    if (pending.length) await Promise.all(pending);
+    const leases = [...(this.sharedSockets.get(id)?.values() ?? [])];
+    let failure: unknown;
+    for (const lease of leases) {
+      try { await this.unsubscribeShared(id, lease.tenantId, lease.topic); }
+      catch (error) { failure ??= error; }
+    }
+    this.cleanup(id);
+    if (failure) throw failure;
+  }
 }
+
+/** The process-wide manager used by the default WSS lifecycle. */
+export const WSSMAN = new WssManager();

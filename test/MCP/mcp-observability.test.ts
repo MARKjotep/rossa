@@ -6,7 +6,7 @@ import { createObservabilityRuntime, runWithMcpExchange, type McpToolOutcomeEven
 function setup(sink: (event: McpToolOutcomeEvent) => void | Promise<void>, headers: Record<string, string> = {}, trustIncomingCorrelationId = false, requestSignal?: AbortSignal) {
   const context = { req: { request: new Request("http://localhost/mcp", { headers, ...(requestSignal ? { signal: requestSignal } : {}) }) } } as ctx;
   const events: McpToolOutcomeEvent[] = [];
-  const runtime = createObservabilityRuntime({ sink: (event) => { events.push(event); return sink(event); }, trustIncomingCorrelationId });
+  const runtime = createObservabilityRuntime({ sink: (event) => { if (event.type === "mcp.tool.outcome") { events.push(event); return sink(event); } }, trustIncomingCorrelationId });
   const run = <T>(name: string, callback: () => T | PromiseLike<T>, signal?: AbortSignal) =>
     runWithMcpExchange(context, "/api/mcp", runtime, () => observeMcpTool(context, name, callback as () => any, signal));
   return { context, events, runtime: runtime!, run };

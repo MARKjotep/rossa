@@ -57,7 +57,7 @@ const serve = async (app: Rossa) => {
 
 describe("SSE content encoding", () => {
   it("omits Content-Encoding for asyncStream when compression is accepted", async () => {
-    const app = new Rossa(); // negotiates br by default
+    const app = new Rossa({ Encoding: "br" });
     app.register(AsyncSseController);
     const { server, base } = await serve(app);
 
@@ -80,7 +80,7 @@ describe("SSE content encoding", () => {
   });
 
   it("omits Content-Encoding for readableStream when compression is accepted", async () => {
-    const app = new Rossa();
+    const app = new Rossa({ Encoding: "br" });
     app.register(ManualSseController);
     const { server, base } = await serve(app);
 
@@ -102,7 +102,7 @@ describe("SSE content encoding", () => {
   });
 
   it("omits Content-Encoding for eStream when compression is accepted", async () => {
-    const app = new Rossa();
+    const app = new Rossa({ Encoding: "br" });
     app.register(IntervalSseController);
     const { server, base } = await serve(app);
 
@@ -136,9 +136,11 @@ describe("SSE content encoding", () => {
       new StaticFileServer(process.cwd()),
     );
 
-    const response = builder.json({ ok: true });
+    // The body clears the 2 KiB automatic-compression threshold.
+    const body = { ok: true, data: "x".repeat(2048) };
+    const response = builder.json(body);
     expect(response.headers.get("content-encoding")).toBe("gzip");
     const decoded = gunzipSync(new Uint8Array(await response.arrayBuffer()));
-    expect(JSON.parse(new TextDecoder().decode(decoded))).toEqual({ ok: true });
+    expect(JSON.parse(new TextDecoder().decode(decoded))).toEqual(body);
   });
 });

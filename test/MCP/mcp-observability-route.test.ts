@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { McpController, McpServer, Rossa, header, observeMcpTool, mcp, z } from "../../src/index";
 import type { ctx } from "../../src/http/ctx";
-import type { McpToolOutcomeEvent } from "../../src/observability";
+import type { HttpRequestOutcomeEvent, McpToolOutcomeEvent, ObservabilityEvent } from "../../src/observability";
+import { getFreePort } from "../free-port";
 
 const headers = {
   "content-type": "application/json",
@@ -9,6 +10,7 @@ const headers = {
   "mcp-protocol-version": "2025-06-18",
 };
 let sdkCallbackSignal: unknown;
+let callbackCorrelationId: string | undefined;
 
 @mcp("/mcp")
 class ObservedController extends McpController {
@@ -16,6 +18,7 @@ class ObservedController extends McpController {
     server.registerTool("echo", { inputSchema: z.object({ value: z.string().min(2) }) },
       async ({ value }, mcpReq) => {
         sdkCallbackSignal = (mcpReq as typeof mcpReq & { signal?: AbortSignal }).signal;
+        callbackCorrelationId = context.correlationId;
         return observeMcpTool(context, "echo", () => ({ content: [{ type: "text", text: `callback-output-secret:${value}` }] }),
           (mcpReq as typeof mcpReq & { signal?: AbortSignal }).signal);
       });
@@ -24,12 +27,13 @@ class ObservedController extends McpController {
   }
 }
 
-async function call(app: Rossa, name: string, args: Record<string, unknown>, requestId = "request-1", callerMetadata?: string) {
-  return app.test(new Request("http://localhost/api/mcp", {
+async function call(app: Rossa, name: string, args: Record<string, unknown>, requestId: string | null = "request-1", callerMetadata?: string, origin?: URL) {
+  const request = new Request("http://localhost/api/mcp", {
     method: "POST",
-    headers: { ...headers, "x-request-id": requestId, ...(callerMetadata ? { "x-caller-metadata": callerMetadata } : {}) },
+    headers: { ...headers, ...(requestId === null ? {} : { "x-request-id": requestId }), ...(callerMetadata ? { "x-caller-metadata": callerMetadata } : {}) },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
-  }));
+  });
+  return origin ? fetch(new URL("/api/mcp", origin), request) : app.test(request);
 }
 
 async function read(response: Response): Promise<any> {
@@ -39,10 +43,56 @@ async function read(response: Response): Promise<any> {
 }
 
 describe("mounted MCP outcome events", () => {
+  it("uses one request correlation ID across callback, MCP, and HTTP outcomes", async () => {
+    const events: ObservabilityEvent[] = [];
+    const app = new Rossa({ basePath: "/api", observability: { sink: (event) => { events.push(event); }, trustIncomingCorrelationId: true } });
+    app.registerMCP(ObservedController);
+    const server = app.serve({ port: await getFreePort(), hostname: "127.0.0.1" });
+
+    try {
+      const cases: Array<[string | null, string | null]> = [[null, null], ["invalid id", null], ["trusted-1", "trusted-1"]];
+      for (const [requestId, expected] of cases) {
+        callbackCorrelationId = undefined;
+        const before = events.length;
+        const response = await call(app, "echo", { value: "valid" }, requestId, undefined, server.url);
+        expect(response.status).toBe(200);
+        const exchangeEvents = events.slice(before);
+        const mcp = exchangeEvents.find((event): event is McpToolOutcomeEvent => event.type === "mcp.tool.outcome");
+        const http = exchangeEvents.find((event): event is HttpRequestOutcomeEvent => event.type === "http.request.outcome");
+        expect(mcp).toBeDefined();
+        expect(http).toBeDefined();
+        expect(callbackCorrelationId).toBeTruthy();
+        expect(mcp!.correlationId).toBe(callbackCorrelationId!);
+        expect(http!.correlationId).toBe(callbackCorrelationId!);
+        if (expected) expect(callbackCorrelationId!).toBe(expected);
+        else expect(callbackCorrelationId).not.toBe(requestId);
+      }
+    } finally {
+      server.stop(true);
+    }
+
+    const untrustedEvents: ObservabilityEvent[] = [];
+    const untrustedApp = new Rossa({ basePath: "/api", observability: { sink: (event) => { untrustedEvents.push(event); } } });
+    untrustedApp.registerMCP(ObservedController);
+    const untrustedServer = untrustedApp.serve({ port: await getFreePort(), hostname: "127.0.0.1" });
+    try {
+      callbackCorrelationId = undefined;
+      await call(untrustedApp, "echo", { value: "valid" }, "untrusted-id", undefined, untrustedServer.url);
+      const untrustedMcp = untrustedEvents.find((event): event is McpToolOutcomeEvent => event.type === "mcp.tool.outcome");
+      const untrustedHttp = untrustedEvents.find((event): event is HttpRequestOutcomeEvent => event.type === "http.request.outcome");
+      expect(callbackCorrelationId).toBeTruthy();
+      expect(callbackCorrelationId).not.toBe("untrusted-id");
+      expect(untrustedMcp?.correlationId).toBe(callbackCorrelationId);
+      expect(untrustedHttp?.correlationId).toBe(callbackCorrelationId);
+    } finally {
+      untrustedServer.stop(true);
+    }
+  });
+
   it("correlates actual callbacks and excludes SDK input rejects and unknown tools", async () => {
     sdkCallbackSignal = undefined;
     const events: McpToolOutcomeEvent[] = [];
-    const app = new Rossa({ basePath: "/api", observability: { sink: (event) => { events.push(event); }, trustIncomingCorrelationId: true } });
+    const app = new Rossa({ basePath: "/api", observability: { sink: (event) => { if (event.type === "mcp.tool.outcome") events.push(event); }, trustIncomingCorrelationId: true } });
     app.registerMCP(ObservedController);
 
     const good = await call(app, "echo", { value: "tool-argument-secret" }, "request-1", "caller-metadata-secret");
@@ -76,7 +126,7 @@ describe("mounted MCP outcome events", () => {
 
   it("does not emit an event when a configured app guard denies the request", async () => {
     const events: McpToolOutcomeEvent[] = [];
-    const app = new Rossa({ basePath: "/api", observability: { sink: (event) => { events.push(event); } } });
+    const app = new Rossa({ basePath: "/api", observability: { sink: (event) => { if (event.type === "mcp.tool.outcome") events.push(event); } } });
     app.use(header("x-required-key"));
     app.registerMCP(ObservedController);
 

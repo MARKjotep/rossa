@@ -3,13 +3,28 @@ title = "Rossa secret scanning"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[[rules]]
+id = "private-key"
+
+[[rules.allowlists]]
 description = "The checked-in TLS key is a localhost-only integration-test fixture."
+condition = "AND"
 paths = ['''(^|/)test/fixtures/localhost-key\.pem$''']
 
-[[allowlists]]
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
 description = "These fixed API-key strings are documented local-demo values, not credentials."
 condition = "AND"
 paths = ['''(^|/)examples/guard-layers/README\.md$''']
 regexTarget = "secret"
 regexes = ['''^partner-(gold|silver)-key$''']
+
+[[rules.allowlists]]
+description = "The RFC 6455 sample nonce is public WebSocket test data, retained in one historical commit."
+condition = "AND"
+commits = ["c34161acc216f0226b3d5b5dad9bb8f86afe06af"]
+paths = ['''(^|/)scripts/release/smoke-packed-examples\.ts$''']
+regexTarget = "secret"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

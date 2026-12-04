@@ -2,6 +2,7 @@ import { createGuard } from "./@/base.guard";
 import { sendError } from "@/http/res";
 import { getIP } from "./shared/get-ip";
 import { checkRateLimit } from "./shared/rate-store";
+import type { AtomicRateLimitStore } from "../adapters";
 
 export interface RateLimitOptions {
   /** Maximum number of connections/requests allowed within the window. @default 100 */
@@ -10,6 +11,8 @@ export interface RateLimitOptions {
   windowMs?: number;
   /** Whether to attach X-RateLimit-* headers to responses. @default true */
   expose?: boolean;
+  /** Optional atomic shared store. Without one, counters stay local to this process. */
+  store?: AtomicRateLimitStore;
 }
 
 /**
@@ -24,17 +27,18 @@ export const rateLimit = createGuard<RateLimitOptions>(
       max = 100,
       windowMs = 60 * 1000, // 1 minute window
       expose = true,
+      store,
     } = options || {};
 
     const ip = getIP(ctx);
     const method = ctx.req.method;
     const routeKey = `rate_${ip}_${method}_${new URL(ctx.req.url).pathname}`;
 
-    const { allowed, remaining, resetTime } = checkRateLimit(
-      routeKey,
-      max,
-      windowMs,
-    );
+    const result = store
+      ? await store.consume(routeKey, max, windowMs)
+      : checkRateLimit(routeKey, max, windowMs);
+    const { allowed, remaining } = result;
+    const resetTime = "resetAtMs" in result ? result.resetAtMs : result.resetTime;
 
     const headers: Record<string, string> = {};
 

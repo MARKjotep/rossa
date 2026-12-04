@@ -1,6 +1,74 @@
 # Load and microbenchmark evidence
 
+The [v0.2.0 HTTP benchmark report](../../doc/benchmarks.md) describes the packaged
+candidate comparison, the recorded metrics and how to rerun it. The studies
+below retain measurements collected during earlier development and qualification.
+
 This directory contains the benchmark harnesses and the retained R06-01 measurements. Historical T016/T077/T080 source records remain under `.ai/logs/`. T127's clean-checkout outputs were captured in its temporary archive results directory and are summarized in [the T127 report](../../.ai/reports/T127.md); the staged JSON records preserve those outputs with the metadata additions described below.
+
+## Release qualification matrix (T476)
+
+The release scoring rules are fixed before any new candidate timing: use at least
+three baseline samples; add three samples when baseline RPS CV exceeds 10% or
+p95/p99 CV exceeds 15%; leave persistently noisy comparisons unscored. Flag a
+qualified delta only when it exceeds `max(10%, 2 × matching baseline CV)` (T016
+rule). Existing experiment-specific stricter gates remain in force. A candidate
+comparison must pair the same workload, runtime group, payload, concurrency,
+connection policy, guard/validation path, storage engine and durability mode.
+Record errors, drops and unfinished work; any nonzero count prevents a clean
+parity result. Record server and generator CPU/RSS separately where the harness
+supports it. The policy source is
+[ROSSA-V0.2-RELEASE-CLOSURE.md §17](../../.ai/plans/ROSSA-V0.2-RELEASE-CLOSURE.md).
+
+| Track | Paired workload and controls | Current evidence | Qualification status |
+|---|---|---|---|
+| Core HTTP | Bun raw fetch and Rossa, plain text and fixed JSON; keep-alive; matching request count/concurrency; sampled reuse | T464 package benchmark; rerunnable with `scripts/bench/run-v020-http.sh` | Historical JS hash retained; new candidate sessions pending |
+| Core guard/validation | Bun peers together, exact route/body assertions, same guard count and payload | Existing R06 policy harnesses; no candidate package-bound matched run | Open |
+| Practical HTTP | T474 file-backed SQLite notes app; same API, validation, SQLite file and persistence behavior | T474 working-tree smoke only | T477 must verify packed candidate before scoring |
+| SQLite repository | Repository versus parameterized Bun SQL; WAL, `synchronous=NORMAL`, 250 ms busy timeout, foreign keys on; fresh isolated DB each sample | `sql-equivalence-benchmark.ts` | Rerunnable; not evidence for another durability setting |
+| SQLite durability | Repository workload at fixed `NORMAL` versus `FULL` | `sqlite-durability-benchmark.ts` | Diagnostic only; compare within each setting, never pool the settings |
+| SSE/WSS | Existing raw Bun/Rossa SSE, WSS echo and broadcast equivalence runner | Historical T127 clean-source evidence; T016 has dirty-source WSS data | Repeat relevant runner before candidate claim; protocol rows remain workload-specific |
+| MCP | Raw Bun SDK versus Rossa MCP route, pinned protocol/tool payload | Historical T127 clean-source evidence | Repeat with pinned client/dependencies for candidate qualification |
+| Telemetry | Disabled and enabled app metrics as distinct modes; same route, payload and peer controls | T472 supplies bounded metrics and opt-in contract; no quantitative packaged pair yet | Required row remains unscored/open |
+| Next.js / Node | Separate Node 24 production App Router group; do not rank against Bun runtimes | T452 correctness smoke; host gate prevented scored run | Separate execution required |
+
+### Reproducible command set
+
+Use a serialized, quiet-host window for full measurements. The commands below
+write generated data under `/private/tmp/rossa-v020-qualification`; retain that
+directory with the run manifest and raw outputs. Do not edit source between
+qualification sessions. First create the production Next.js fixture and run the
+packaged reduced smoke; then run each measured group separately:
+
+```sh
+BENCH_SMOKE_ONLY=1 bash scripts/bench/run-v020-http.sh /private/tmp/rossa-v020-qualification/smoke
+ROSSA_CANDIDATE_TARBALL=/private/tmp/rossa-v020-qualification/rossa-0.2.0.tgz bash scripts/bench/run-v020-http.sh /private/tmp/rossa-v020-qualification/http
+BENCH_SQL_WARMUP_CYCLES=100 BENCH_SQL_CYCLES=1000 BENCH_SQL_SAMPLES=3 bun run test/load/sql-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/sql.json
+BENCH_REALTIME_SSE_CLIENTS=5 BENCH_REALTIME_SSE_INTERVAL_MS=1000 BENCH_REALTIME_SSE_EVENTS_PER_CLIENT=2 BENCH_REALTIME_SSE_WARMUP_EVENTS=1 BENCH_REALTIME_WSS_CLIENTS=20 BENCH_REALTIME_WSS_DURATION_SECONDS=2 BENCH_REALTIME_WSS_MESSAGES_PER_SECOND=50 BENCH_REALTIME_SAMPLES=3 bun run test/load/realtime-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/realtime.json
+BENCH_MCP_WARMUP_REQUESTS=100 BENCH_MCP_SAMPLE_REQUESTS=1000 BENCH_MCP_CONCURRENCY=8 BENCH_MCP_SAMPLES=3 bun run test/load/mcp-equivalence-benchmark.ts > /private/tmp/rossa-v020-qualification/mcp.json
+BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/next-framework-benchmark.mjs > /private/tmp/rossa-v020-qualification/next-node.json
+```
+
+The runner's two fixed JSON session configs use at least 3,000 warm-up requests
+plus 1 second warm-up, 100,000 requests at concurrency 8, keep-alive, five
+trials and reversed peer order. With `ROSSA_CANDIDATE_TARBALL` set, the runner
+consumes that exact archive instead of rebuilding or repacking; the digest in
+the run manifest identifies it. Do not use those configs for guard/validation
+workloads; keep those in a separate named group with matching raw Bun and Rossa
+settings. The script writes `run-manifest.json` before timing, binding the package, resolved
+`dist/index.js`, declarations, root and fixture lockfiles, Git base and host/tool
+identity. `BENCH_SMOKE_ONLY=1` exits after the reduced 128-request, one-trial,
+five-peer wire/body/accounting smoke and writes results outside the checkout.
+
+The R06 inventory remains grounded in its source state: clean 0.1.7 HTTP,
+SQLite, SSE and MCP artifacts bind to the `3a1cbb0` archive; T127's WSS rows
+share that source archive, while old T016 WSS rows have no commit identity.
+T464's v0.2 package results bind to their recorded JavaScript SHA in
+[`benchmarks-v0.2.0.json`](../../doc/benchmarks-v0.2.0.json). These are separate
+historical baselines and must not be combined. Required candidate telemetry,
+guarded HTTP, practical SQLite app, and Next.js/Node scored rows remain open
+until their exact packaged commands complete with wire/data parity and clean
+accounting.
 
 ## Recorded runtime and checkout context
 
@@ -64,6 +132,17 @@ The Node-runtime group ran separately under Node `v24.22.3` on the same host. It
 
 Reproduce the pinned installs with `bun install --cwd=test/load/bench-deps/bun --ignore-scripts` and `bun install --cwd=test/load/bench-deps/node --ignore-scripts`. Run the Bun group with `BENCH_DEPS_DIR=test/load/bench-deps/bun BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 bun run test/load/bun-framework-benchmark.ts`; run the Node group separately with `BENCH_DEPS_DIR=test/load/bench-deps/node BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/node-framework-benchmark.mjs`.
 
+### Next.js Node group (T452)
+
+The [T452 report](../../.ai/reports/T452.md) added a third, separate group: a Next.js 16.5.0 App Router fixture with pinned React 19.3.1 and React DOM 19.3.1 in `test/load/bench-deps/next/` (its own lockfile, SHA-256 `1dcc05666d28c59cbc73902b60ed4ed9da18d4ddf4e9806e78777fce9d9d7f72`). It runs on Node.js with the same three routes, warm-up, sample and `Connection: close` settings as the Node group, starting a production `next start` server per sample. The fixture must be built first:
+
+```sh
+bun install --cwd=test/load/bench-deps/next --ignore-scripts
+cd test/load/bench-deps/next && NEXT_TELEMETRY_DISABLED=1 ./node_modules/.bin/next build
+```
+
+Run it separately with `BENCH_HTTP_WARMUP_REQUESTS=1000 BENCH_HTTP_SAMPLE_REQUESTS=5000 BENCH_HTTP_SAMPLES=3 BENCH_HTTP_CONCURRENCY=8 node test/load/next-framework-benchmark.mjs`; it writes `test/load/results/2026-12-03/next-framework.json` and prints a summary. No scored Next.js artifact was produced for T452 because the host load gate failed (`mds_stores` and Time Machine `backupd` active, 1-minute load above 2.0); only the correctness smoke ran. Node-runtime Next.js numbers remain separate from the Bun-runtime table and are not a cross-runtime ranking.
+
 ## R06-03 expanded HTTP workload comparisons
 
 These runs use the same pinned runtime groups and sampling settings as R06-02: 1,000 warmups, 5,000 requests × 3 samples, concurrency 8, with a fresh server per sample. Every request must return its exact expected status, body and content type. Workloads cover a five-step no-op guard chain, deterministic query and JSON payload validation, a thrown error handled by each framework's configured error boundary, and a cached in-memory 4 KiB asset. The five no-op middleware/hook steps are installed globally and therefore execute on every route in each harness. The asset run does not measure disk I/O or qualify framework static-file APIs.
@@ -109,6 +188,15 @@ The separate Node group uses Node v24.22.3, Fastify 5.12.8, and NestJS 12.6.3 wi
 [Raw Bun-runtime results](results/2026-12-01/r06-03-bun-http-policy.json) contain 16 framework/workload records and 48 measured samples; [raw Node-runtime results](results/2026-12-01/r06-03-node-http-policy.json) contain 8 records and 24 measured samples. Both retained runs have zero warmup and measured request errors. These are short same-process localhost observations; CPU and RSS include the load generator and server. They do not establish general performance, regression thresholds, disk/static-file behavior, or cross-runtime equivalence. The retained artifacts use runtime-default connection behavior; the current harnesses set `Connection: close`, with separate sensitivity artifacts linked below.
 
 ## R06-04 equivalent SQL and protocol workloads
+
+The SQLite CRUD, SSE/WSS realtime, and MCP equivalence runners accept
+`ROSSA_CANDIDATE_TARBALL=/path/to/rossa-0.2.0.tgz`. They install that local
+archive into an isolated temporary package directory and use its `dist/index.js`
+for every Rossa peer. Output metadata then includes
+`benchmarkTarballSha256`, `benchmarkRuntimePath`, and
+`benchmarkRuntimeSha256`. The temporary install is removed when the runner
+exits, including failed setup. With the variable unset, each runner keeps using
+the checked-out `src/index` as before.
 
 These comparisons pair Rossa with raw Bun paths in the same runtime while preserving operation and delivery semantics. They are independent workload observations, not cross-protocol scores. Source was dirty at run time. The original SQL result retains the [120-file source manifest](results/2026-12-01/r06-04-source-manifest.json) captured for that run (source-tree SHA-256 `94952eb58d9b56eb7277b976be47771627a39dbe9f9d1424cfb8951d23b90690`; manifest SHA-256 `87bfaf0b5237ef7537aff22122c664eb8662d9d0ae8caff1f2a57a48b7c07439`). The refreshed MCP/realtime runs use a separate [120-file rerun source manifest](results/2026-12-01/r06-04-rerun-source-manifest.json) (source-tree SHA-256 `8d758ccfb64228737a535cc31525206bb201eeead760357f292c751598d8426e`; manifest SHA-256 `145370d86c8c3747fef369ffaf454b41720993d4344cf6a97f07cdbad59694a6`), which both result records reference. Git HEAD `3a1cbb037d894096a19624f034a5bf38589ed285` is only the base revision. The shared root `bun.lock` SHA-256 is `4361c95280d9a6feb2e40d50a705142bcbfdd8b6190cc514eabfbf9ecee1ffeb`. Result hostnames are redacted.
 
@@ -163,7 +251,7 @@ Reproduce with `bun run test/load/sustained-http-benchmark.ts`; it writes JSON t
 
 ## R06-06 explicit connection-close sensitivity profile
 
-To make short-lived HTTP connection behavior reproducible, the HTTP framework, HTTP policy, MCP and sustained HTTP clients now send `Connection: close`. The harness output records this setting. It disables connection reuse for these requests and measures a connection-close sensitivity profile; it is not a production profile. The existing runtime-default artifacts remain at their original paths and retain their prior source manifests.
+To make short-lived HTTP connection behavior reproducible, the HTTP framework, HTTP policy, MCP and sustained HTTP clients now send `Connection: close`. The harness output records this setting. It disables connection reuse for these requests and measures a connection-close sensitivity profile; it is not a production profile. The existing runtime-default artifacts remain at their original paths and retain their prior source manifests. The paired fixed-request harness samples every 64th measured request for socket identity, adding one request/response header only to sampled requests and keeping warm-up and measured samples separate.
 
 The refreshed no-reuse artifacts use the same payloads, concurrency, warm-up, trial and duration settings as their runtime-default counterparts:
 
@@ -259,3 +347,5 @@ Owner status update on 2026-12-02: R06-06 is checked with a yellow caveat. The l
 ## Artifact handling
 
 Historical staged files link to their source in the task reports: T016's `.ai/logs/rossa-1.0-bench-baseline-*.log`, [T077 raw JSON](../../.ai/logs/T077/response-validation.json), and [T080 raw JSON](../../.ai/logs/T080/route-indexing.json). The `.log` benchmark stdout sometimes contains command/ephemeral localhost URL lines before the JSON; staged files contain the recorded JSON payload. T127 clean-checkout source output was captured in the temporary archive results directory during the run; see its linked report for commands, run metadata, and comparisons to the staged copies. Staged clean records add archive revision and lock hash, plus the per-workload metadata noted above. Any hostname value is replaced with `[redacted-hostname]`; originals remain untouched. Measurements and workload configuration values are unchanged.
+
+`test/load/results/` is local evidence and is git-ignored; retained artifacts are committed deliberately when a report depends on them.

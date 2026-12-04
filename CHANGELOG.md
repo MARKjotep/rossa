@@ -6,6 +6,20 @@ Notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+The next package target is 0.2.0, with same-candidate release qualification
+still open. The published `rossa@0.1.7` package is the migration comparison;
+the exact published `rossa@0.2.0` artifact will become the baseline for later
+0.2.x releases. See the [v0.2 release checklist](doc/release-checklist.md)
+for the complete roadmap, migration, and release controls.
+
+## [0.2.0] — planned; date and final artifact pending
+
+See the [versioned release notes](doc/release-notes-0.2.0.md) for the published
+0.1.7 API comparison, intentional compatibility changes, migration examples,
+security boundaries, and rollback procedure. The declaration comparison is
+against the staged T477 tarball; exact-candidate qualification, hosted gates,
+and release approval remain open.
+
 ### Documentation
 
 - Added a deployment support matrix that separates tested, partial and
@@ -22,6 +36,9 @@ Notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- Added `createPlugin()` for reusable plugin factories and `app.usePlugin()`
+  for explicit registration. Includes opt-in liveness and request logging
+  plugins. See the [plugin guide](doc/plugins.md).
 - `app.lifecycle` exposes readiness state and explicit, deadline-bounded
   shutdown. `Rossa.serve()` also accepts optional HTTP in-flight and WebSocket
   connection limits; omitted limits preserve the prior unlimited behavior.
@@ -36,6 +53,18 @@ Notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- Reduced HTTP request setup and added a packaged v0.2.0 comparison with Bun,
+  Elysia, Hono, and Next.js. See the [benchmark report](doc/benchmarks.md) for
+  workloads, measurements, and reproduction steps.
+- Response compression is now opt-in: the default `Encoding` is `"none"`
+  (identity) instead of `"br"`. Set `Encoding: "br"`, `"gzip"`, `"deflate"`
+  or `"zstd"` to restore negotiated compression. Negotiation priority is
+  unchanged. Automatic compression now skips bodies below a fixed internal
+  2 KiB threshold (raised from 1 KiB) and non-textual representations when the
+  request allows identity, derives the emitted `Content-Encoding` from the
+  actual payload, and merges `Vary: Accept-Encoding` into existing `Vary`
+  values. The threshold is not a public option; explicit `res.encode()`
+  bypasses it.
 - Credentialed CORS no longer reflects arbitrary origins for `origin: "*"`,
   callbacks, or arrays that resolve to a wildcard. Use an explicit origin or
   allowlist when credentials are required.

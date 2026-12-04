@@ -29,14 +29,14 @@ class GlobalEchoController extends Methods {
   }
 }
 
-type Builders = { _headers: Record<string, string> };
+type Builders = { _headers?: Record<string, string> };
 
 @route("/poisoned")
 class PoisonedController extends Methods {
   get({ res }: ctx): Response {
     // Simulate a header written through a path that bypasses `res.header()`;
     // the assembler must drop/sanitize it instead of failing the response.
-    const headers = (res as unknown as Builders)._headers;
+    const headers = ((res as unknown as Builders)._headers ??= {});
     headers["X-Echo"] = "safe\r\nX-Injected: 1\0";
     headers["X\r\nInjected"] = "1";
     throw new Error("handler failure");

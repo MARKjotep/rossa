@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
 const consumerTypeScriptVersion = process.argv[2] ?? "5.9.3";
-const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-1.0.json"), "utf8")) as {
+const publicApi = JSON.parse(await readFile(join(import.meta.dir, "public-api-0.2.0.json"), "utf8")) as {
   schemaVersion: number;
   runtime: string[];
   types: string[];
@@ -17,6 +17,7 @@ if (!/^\d+\.\d+\.\d+$/.test(consumerTypeScriptVersion)) {
 }
 
 const staging = await mkdtemp(join(tmpdir(), "rossa-package-").replaceAll("\\", "/"));
+const suppliedTarball = process.env.ROSSA_PACKAGE_TARBALL ? resolve(process.env.ROSSA_PACKAGE_TARBALL) : undefined;
 
 async function run(args: string[], cwd: string, env?: Record<string, string>): Promise<void> {
   const child = Bun.spawn(args, { cwd, env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" });
@@ -66,36 +67,59 @@ async function verifyMarkdownTargets(packageRoot: string): Promise<void> {
 }
 
 try {
-  await mkdir(join(staging, "scripts"), { recursive: true });
-  for (const path of ["src", "doc", "scripts/release", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]) {
-    await cp(join(root, path), join(staging, path), { recursive: true });
+  const isolatedCache = process.env.ROSSA_BUN_CACHE_DIR
+    ? resolve(process.env.ROSSA_BUN_CACHE_DIR)
+    : join(staging, ".bun-cache");
+  await mkdir(isolatedCache, { recursive: true });
+  const packageRoot = join(staging, "package");
+  let packageArchive: string;
+  if (suppliedTarball) {
+    if (!(await Bun.file(suppliedTarball).exists())) throw new Error(`Supplied package archive does not exist: ${suppliedTarball}`);
+    await mkdir(packageRoot, { recursive: true });
+    await run(["tar", "-xzf", suppliedTarball, "-C", staging], staging);
+    packageArchive = suppliedTarball;
+  } else {
+    await mkdir(join(staging, "scripts"), { recursive: true });
+    for (const path of ["src", "doc", "scripts/release", "builder.ts", "tsconfig.json", "tsconfig.build.json", "package.json", "bun.lock", ".npmignore", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]) {
+      await cp(join(root, path), join(staging, path), { recursive: true });
+    }
+    await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${isolatedCache}`], staging);
+    await run(["bun", "run", "build"], staging);
+    await mkdir(join(staging, "pack"), { recursive: true });
+    await run(["bun", "pm", "pack", "--destination", join(staging, "pack")], staging);
+    const sourcePackage = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
+    const sourceArchiveName = `${sourcePackage.name.replace(/^@/, "").replaceAll("/", "-")}-${sourcePackage.version}.tgz`;
+    packageArchive = join(staging, "pack", sourceArchiveName);
+    if (!(await Bun.file(packageArchive).exists())) throw new Error(`Package pack did not produce the expected archive: ${sourceArchiveName}`);
+    await mkdir(packageRoot, { recursive: true });
+    await run(["tar", "-xzf", packageArchive, "-C", staging], staging);
   }
 
-  const isolatedCache = join(staging, ".bun-cache");
-  await run(["bun", "install", "--frozen-lockfile", `--cache-dir=${isolatedCache}`], staging);
-  await run(["bun", "run", "build"], staging);
-
-  const jsPath = join(staging, "dist/index.js");
-  const dtsPath = join(staging, "dist/index.d.ts");
+  const jsPath = join(packageRoot, "dist/index.js");
+  const dtsPath = join(packageRoot, "dist/index.d.ts");
   if (!(await Bun.file(jsPath).exists()) || !(await Bun.file(dtsPath).exists())) {
     throw new Error("Staged build is missing the manifest's JavaScript or declaration target.");
   }
 
-  const packageJson = JSON.parse(await readFile(join(staging, "package.json"), "utf8"));
+  const packageJson = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
   if (packageJson.main !== "dist/index.js" || packageJson.types !== "dist/index.d.ts") {
     throw new Error("Package manifest targets differ from the checked staged build outputs.");
   }
 
-  const packDir = join(staging, "pack");
-  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
-  await run(["bun", "pm", "pack", "--destination", packDir], staging);
-
-  const packageArchive = join(packDir, tarballName);
-  if (!(await Bun.file(packageArchive).exists())) {
-    throw new Error(`Package pack did not produce the expected archive: ${tarballName}`);
+  let redoclyBinary = join(staging, "node_modules", ".bin", "redocly");
+  if (!(await Bun.file(redoclyBinary).exists())) {
+    const tooling = join(staging, "redocly-tooling");
+    await mkdir(tooling, { recursive: true });
+    await writeFile(join(tooling, "package.json"), '{"private":true,"type":"module"}\n');
+    await run(["bun", "add", "@redocly/cli@2.82.0", `--cache-dir=${isolatedCache}`], tooling, {
+      BUN_INSTALL_GLOBAL_DIR: join(staging, ".tooling-global"), BUN_INSTALL_CACHE_DIR: isolatedCache,
+    });
+    redoclyBinary = join(tooling, "node_modules", ".bin", "redocly");
   }
+
+  const tarballName = `${packageJson.name.replace(/^@/, "").replaceAll("/", "-")}-${packageJson.version}.tgz`;
   const artifactDir = process.env.ROSSA_PACKAGE_ARTIFACT_DIR;
-  if (artifactDir) {
+  if (artifactDir && !suppliedTarball) {
     const output = resolve(artifactDir);
     await mkdir(output, { recursive: true });
     const archiveOutput = join(output, tarballName);
@@ -111,12 +135,14 @@ try {
       source: {
         repository: process.env.GITHUB_REPOSITORY ?? null,
         revision: process.env.GITHUB_SHA ?? null,
+        pullRequestHeadRevision: process.env.ROSSA_PR_HEAD_SHA ?? null,
       },
       workflow: {
         runId: process.env.GITHUB_RUN_ID ?? null,
         runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
       },
       toolchain: { bun: Bun.version, consumerTypeScript: consumerTypeScriptVersion },
+      platform: { os: process.platform, architecture: process.arch },
     }, null, 2)}\n`);
   }
 
@@ -129,14 +155,83 @@ import type { ${publicApi.types.map(name => `${name} as PublicType_${name}`).joi
 const expectedRuntimeExports = ${JSON.stringify(publicApi.runtime)} as const;
 const missingRuntimeExports = expectedRuntimeExports.filter(name => !(name in api));
 if (missingRuntimeExports.length > 0) {
-  throw new Error("The package is missing Rossa 1.0 API exports: " + missingRuntimeExports.join(", "));
+  throw new Error("The package is missing Rossa 0.2.0 API exports: " + missingRuntimeExports.join(", "));
 }
 const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
 void runtimeExportTypes;
+const adapterEnvelope = api.validateBroadcastEnvelope<{ kind: string }>({
+  version: api.BROADCAST_ENVELOPE_VERSION,
+  messageId: "packed-message",
+  sourceInstanceId: "packed-instance",
+  tenantId: "packed-tenant",
+  payload: { kind: "smoke" },
+});
+if (adapterEnvelope.version !== 1 || adapterEnvelope.payload.kind !== "smoke") {
+  throw new Error("Packed shared-state envelope validation did not preserve a valid version-1 payload.");
+}
+const adapterError = new api.AdapterBackendUnavailableError("rate-limit");
+if (adapterError.name !== "AdapterBackendUnavailableError" || adapterError.capability !== "rate-limit") {
+  throw new Error("Packed shared-state backend error did not preserve its capability.");
+}
 `;
   await writeFile(join(consumer, "public-api.ts"), publicApiFixture);
+  await writeFile(join(consumer, "plugin-api.types.ts"), `import { Rossa, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, healthPlugin, rateLimit, requestLoggingPlugin } from "rossa";
+import type { AtomicRateLimitStore, BroadcastTransport, PresenceStore, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RossaPlugin, RossaPluginContext, RossaServiceToken } from "rossa";
+import type { RedisClient } from "bun";
+
+interface Logger { info(message: string): void }
+declare const loggerToken: RossaServiceToken<Logger>;
+const plugin: RossaPlugin = {
+  id: "packed-plugin-contract",
+  dependencies: [],
+  async initialize(context: RossaPluginContext) {
+    context.provide(loggerToken, { info: (message) => { void message; } });
+    const logger: Logger = context.require(loggerToken);
+    logger.info("packed plugin API typecheck");
+    return async () => {};
+  },
+};
+type Assert<T extends true> = T;
+type App = InstanceType<typeof Rossa>;
+type UsePluginReturnsApp = Assert<ReturnType<App["usePlugin"]> extends App ? true : false>;
+type HasOneRegistrationAPI = Assert<"registerPlugin" extends keyof App ? false : true>;
+type StartReturnsPromise = Assert<ReturnType<App["start"]> extends Promise<unknown> ? true : false>;
+const configuredPlugin = createPlugin<{ label: string }>((_context, options) => {
+  const label: string = options.label;
+  void label;
+}, { id: "configured-plugin" });
+const app = new Rossa().usePlugin(plugin, configuredPlugin({ label: "packed" }), healthPlugin(), requestLoggingPlugin());
+void app;
+// @ts-expect-error A factory with required options must receive them.
+configuredPlugin();
+// @ts-expect-error Service tokens must be created through the public token helper.
+const forgedToken: RossaServiceToken<Logger> = { description: "forged" };
+void forgedToken;
+const redisOptions: RedisConnectionOptions = { autoReconnect: false, connectionTimeout: 1000 };
+type RedisConnectionResult = Assert<Awaited<ReturnType<typeof createRedisClient>> extends RedisConnection ? true : false>;
+type RedisRateLimitStoreResult = Assert<ReturnType<typeof createRedisRateLimitStore> extends AtomicRateLimitStore ? true : false>;
+type RedisPresenceStoreResult = Assert<ReturnType<typeof createRedisPresenceStore> extends PresenceStore ? true : false>;
+type RedisBroadcastTransportResult = Assert<ReturnType<typeof createRedisBroadcastTransport> extends BroadcastTransport ? true : false>;
+declare const redisCommandClient: RedisClient;
+const presenceStore = createRedisPresenceStore(redisCommandClient, "tenant-presence");
+const broadcastOptions: RedisBroadcastTransportOptions = { maxEnvelopeBytes: 8192, duplicateWindowMs: 5000 };
+const broadcastTransport = createRedisBroadcastTransport(redisCommandClient, redisCommandClient, broadcastOptions);
+void presenceStore;
+void broadcastTransport;
+const sharedRateLimitStore: AtomicRateLimitStore = {
+  async consume() { return { allowed: true, remaining: 0, resetAtMs: Date.now() + 60_000 }; },
+};
+const sharedRateLimitOptions: RateLimitOptions = { store: sharedRateLimitStore };
+void rateLimit(sharedRateLimitOptions);
+void redisOptions;
+void (null as unknown as RedisConnectionResult);
+void (null as unknown as RedisRateLimitStoreResult);
+void (null as unknown as RedisPresenceStoreResult);
+void (null as unknown as RedisBroadcastTransportResult);
+void plugin;
+`);
   await writeFile(join(consumer, "consumer.ts"), `import { Rossa, route, Methods, SessionAuthInterface, session } from "rossa";
-import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation } from "rossa";
+import type { ctx, RossaOptions, AuthConfig, SessionStore, SessionStoreMutation, DbRepository } from "rossa";
 type SessionData = { userId?: string };
 const options: RossaOptions = {};
 const config: AuthConfig = { COOKIE_SECURE: true };
@@ -156,12 +251,22 @@ const response = await app.test(new Request("http://localhost/package-smoke/item
 if (response.status !== 200 || (await response.json() as { id?: string }).id !== "item-7") {
   throw new Error("Packed decorated route did not extract and return its route parameter.");
 }
+type BatchRepository = DbRepository<{ id: number; name: string }>;
+type ReadonlyBatch = readonly Partial<{ id: number; name: string }>[];
+type Assert<T extends true> = T;
+type InsertManyAcceptsReadonlyBatch = Assert<
+  ReadonlyBatch extends Parameters<BatchRepository["insertMany"]>[0] ? true : false
+>;
+type InsertManyReturnsNumber = Assert<
+  Awaited<ReturnType<BatchRepository["insertMany"]>> extends number ? true : false
+>;
 void [route, Methods, session(auth)];
 `);
   await writeFile(join(consumer, "mcp-observability.ts"), `import { Rossa, observeMcpTool } from "rossa";
 import type { ctx, McpToolOutcomeEvent, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, RossaOptions } from "rossa";
 
 const sink: ObservabilitySink = (event: ObservabilityEvent) => {
+  if (event.type !== "mcp.tool.outcome") return;
   const outcomeEvent: McpToolOutcomeEvent = event;
   const eventType: "mcp.tool.outcome" = outcomeEvent.type;
   void eventType;
@@ -233,14 +338,21 @@ try {
 }
 `);
   await run(
-    ["bun", "add", join(packDir, tarballName), `typescript@${consumerTypeScriptVersion}`, `--cache-dir=${isolatedCache}`],
+    ["bun", "add", packageArchive, `typescript@${consumerTypeScriptVersion}`, "@types/bun@1.4.5", `--cache-dir=${isolatedCache}`],
     consumer,
     { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
   );
   await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
+  await run(["bun", "x", "rossa", "help"], consumer);
+  await run(["bun", "x", "rossa", "generate", "controller", "PackedSmoke", "--out", "cli-generated"], consumer);
+  await run(["bun", "x", "rossa", "generate", "resource", "PackedItem", "--out", "cli-generated"], consumer);
+  if (!(await Bun.file(join(consumer, "cli-generated/src/PackedSmokeController.ts")).exists())
+    || !(await Bun.file(join(consumer, "cli-generated/src/PackedItemResource.ts")).exists())) {
+    throw new Error("The installed package CLI did not create its controller and resource files.");
+  }
   await run(["bun", "contract-client-smoke.ts"], consumer);
   await run([
-    join(staging, "node_modules", ".bin", "redocly"),
+    redoclyBinary,
     "lint",
     join(consumer, "generated-openapi.json"),
   ], staging);
@@ -260,6 +372,20 @@ try {
     "--target",
     "esnext",
     "consumer.ts",
+  ], consumer);
+  await run([
+    "bun",
+    "./node_modules/typescript/bin/tsc",
+    ...ignoreStagingConfig,
+    "--strict",
+    "--noEmit",
+    "--moduleResolution",
+    "bundler",
+    "--module",
+    "esnext",
+    "--target",
+    "esnext",
+    "plugin-api.types.ts",
   ], consumer);
   await run([
     "bun",

@@ -1,8 +1,12 @@
-import { DbRepository, DbSchema, createSqliteDatabase, sqliteDialect, t } from "../../src/index";
+import { loadBenchmarkRuntime } from "./candidate-package-runtime";
+import type { DbRepository as DbRepositoryType } from "../../src/index";
 import type { SQL } from "bun";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir, cpus, hostname, release } from "node:os";
 import { join } from "node:path";
+
+const candidateRuntime = await loadBenchmarkRuntime();
+const { DbRepository, DbSchema, createSqliteDatabase, sqliteDialect, t } = candidateRuntime.exports as typeof import("../../src/index");
 
 interface Entry { id: number; label: string }
 type Mode = "repository" | "rawSql";
@@ -25,14 +29,14 @@ function percentile(values: number[], fraction: number): number | null {
   return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)]!;
 }
 
-function repository(db: SQL): DbRepository<Entry> {
+function repository(db: SQL): DbRepositoryType<Entry> {
   return new DbRepository<Entry>(db, new DbSchema<Entry>("bench_entries", {
     id: t.serial().primary,
     label: t.text().notNull,
   }, sqliteDialect));
 }
 
-async function repositoryCycle(entries: DbRepository<Entry>, id: number): Promise<void> {
+async function repositoryCycle(entries: DbRepositoryType<Entry>, id: number): Promise<void> {
   const label = `entry-${id}`;
   const inserted = await entries.insert({ label } as Entry);
   if (inserted?.id === undefined || inserted.label !== label) throw new Error("insert returned unexpected row");
@@ -150,6 +154,7 @@ console.log(JSON.stringify({
     peerOrder: "Alternates repository-first and raw-SQL-first by sample.",
     driver: "Bun.SQL with its bundled SQLite driver; identical SQLite engine and connection settings for both peers.",
     note: "Local SQLite peer comparison only; does not claim cross-engine, remote database, or equal server/resource costs.",
+    ...candidateRuntime.metadata,
   },
   results,
 }, null, 2));
