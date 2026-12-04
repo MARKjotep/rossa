@@ -99,6 +99,19 @@ broadcast meets the variability limits. These controlled local workloads are
 not connection-capacity claims. Exact archive, runtime, runner, config and lock
 hashes plus all 36 rows are in `realtime.latestCandidateRun`.
 
+The independently recalculated six-sample population CVs make the WSS
+disposition explicit:
+
+| WSS workload | Peer | Delivery-rate CV | p95 CV | p99 CV | Score |
+| --- | --- | ---: | ---: | ---: | --- |
+| Echo | Raw Bun | 0.423% | 18.996% | 39.755% | Unscored |
+| Echo | Rossa | 0.625% | 29.279% | 30.827% | Unscored |
+| Sender-excluding broadcast | Raw Bun | 0.936% | 24.522% | 27.713% | Unscored |
+| Sender-excluding broadcast | Rossa | 0.442% | 10.142% | 11.205% | Scored |
+
+The results agree with the retained `realtime.latestCandidateRun` scoring
+groups and an independent recalculation of its retained rows.
+
 The final-candidate MCP workload completed six samples per peer with zero
 warm-up or measured errors. Median throughput was 1,391 req/s for Rossa and
 1,359 req/s for raw Bun. Both peers remain unscored because p99 CV was still
