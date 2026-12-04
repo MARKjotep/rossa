@@ -10,7 +10,7 @@ The next package target is 0.2.1. The published `rossa@0.2.0` package is the
 compatibility baseline. See the [v0.2 release checklist](doc/release-checklist.md)
 for the original 0.2.0 qualification and migration evidence.
 
-## [0.2.1] — planned
+## [0.2.1]
 
 See the [0.2.1 release notes](doc/release-notes-0.2.1.md) for the patch scope
 and verification status.

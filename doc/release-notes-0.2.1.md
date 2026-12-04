@@ -1,8 +1,8 @@
 # Rossa 0.2.1 patch notes
 
-**Status: candidate.** This patch candidate fixes route capture for the valid
-parameter name `__proto__`. The published `rossa@0.2.0` package remains the
-compatibility baseline. Candidate qualification and publication are pending.
+Rossa 0.2.1 is published. It fixes route capture for the valid parameter name
+`__proto__`. The published `rossa@0.2.0` package remains the compatibility
+baseline.
 
 ## Fixed
 
@@ -15,5 +15,6 @@ compatibility baseline. Candidate qualification and publication are pending.
 
 The Rossa routing and WebSocket security suites passed on Bun 1.4.5. An isolated
 candidate build passed the Yvee HTTP differential and live WebSocket route
-parity at `/` and `/journal`. The packed consumer smoke remains pending because
-dependency downloads failed with DNS resolution errors in the local environment.
+parity at `/` and `/journal`. The packed consumer smoke could not complete in
+the local environment because dependency downloads failed with DNS resolution
+errors. The release was published by the package owner.

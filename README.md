@@ -34,9 +34,9 @@ and memory measurements on the packaged candidate.
 
 ## Install
 
-Rossa 0.2.0 is the published compatibility baseline. The [capability guide](doc/roadmap-v0.2.md)
+Rossa 0.2.1 is the current published patch. The [capability guide](doc/roadmap-v0.2.md)
 describes supported behavior and its acceptance guidelines. Read the
-[0.2.1 patch notes](doc/release-notes-0.2.1.md) before using the patch candidate.
+[0.2.1 patch notes](doc/release-notes-0.2.1.md) for the route-capture fix.
 Session adapters, signing secrets, compression defaults, and credentialed CORS
 have intentional migration requirements from the earlier 0.1.7 release.
 The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
