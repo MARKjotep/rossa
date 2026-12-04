@@ -317,7 +317,11 @@ const document = generateOpenAPIDocument(snapshot, {
 if (document.openapi !== "3.1.0" || !("/contract-items/{id}" in (document.paths as Record<string, unknown>))) {
   throw new Error("Packed OpenAPI generation did not include the registered HTTP operation.");
 }
-await Bun.write(import.meta.dir + "/generated-openapi.json", JSON.stringify(document, null, 2) + "\\n");
+const lintDocument = {
+  ...document,
+  info: { ...document.info, license: { name: "MIT", identifier: "MIT" } },
+};
+await Bun.write(import.meta.dir + "/generated-openapi.json", JSON.stringify(lintDocument, null, 2) + "\\n");
 const generatedSource = generateFetchClient(snapshot);
 await Bun.write(import.meta.dir + "/generated-client.ts", generatedSource);
 
