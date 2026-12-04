@@ -1,375 +1,320 @@
-# Rossa v0.2.0 Engineering Roadmap
+# Rossa v0.2 capability guide
 
-> Every item in this 153-item roadmap is required for the v0.2.0 release. Track final-candidate qualification in the [v0.2.0 release checklist](release-checklist.md). Items explicitly deferred by the owner remain required release gates and keep publication on hold.
+Rossa is a Bun-first TypeScript framework for HTTP APIs, WebSockets, SSE, and
+MCP. It includes typed validation, OpenAPI and Fetch client generation,
+SQLite repositories, and optional plugins, Redis adapters, and observability.
+The acceptance guidelines below describe the behavior to preserve as these
+capabilities evolve. The [support guide](production-support.md) lists
+qualified configurations, and the [release checklist](release-checklist.md)
+records acceptance of a specific package artifact.
 
-> Goal: make Rossa a reliable, competitive, Bun-native TypeScript application framework for HTTP APIs, real-time services and MCP, while preserving its resource-oriented class grammar.
+Use the acceptance guidance in each section when changing the corresponding
+area: preserve the documented public behavior, add focused regression coverage,
+and update the linked support documents when limits or qualification change.
+Treat a behavior as supported only within its stated scope. Keep open roadmap
+work, failed or unscored measurements, and evaluation-only integrations out of
+the supported capability claim until their own acceptance evidence passes.
 
-## How to use this roadmap
+## 1. Capability overview
 
-This is an audit and implementation checklist, not a claim that every listed feature is missing. Inspect the current source, tests and public API before changing anything. Mark each item as **Verified**, **Partial**, **Missing**, **Not applicable** or **Deferred**; record evidence and avoid duplicating existing capabilities. Priorities: P0 = release blocker; P1 = important competitive capability; P2 = post-core enhancement. A P1 feature shipped in v0.2.0 must meet the same correctness and security standards as P0 features. Do not change public grammar without an explicit design decision and migration path.
-
-## 1. Priority overview
-
-| ID  | Priority | Workstream                          | Target                                              |
-| --- | -------- | ----------------------------------- | --------------------------------------------------- |
-| R01 | P0       | Routing and HTTP semantics          | Correct and predictable dispatch                    |
-| R02 | P0       | Guards and lifecycle                | Deterministic ordering and error propagation        |
-| R03 | P0       | Security                            | Secure defaults and adversarial tests               |
-| R04 | P0       | Type safety and contracts           | Typed, validated inputs and outputs                 |
-| R05 | P0       | Reliability and resource management | Bounded resources and graceful shutdown             |
-| R06 | P0       | Performance                         | Reproducible comparative benchmarks                 |
-| R07 | P0       | Testing and CI                      | Regression protection across supported Bun versions |
-| R08 | P0       | Release and documentation           | Stable, reproducible public package                 |
-| R09 | P1       | OpenAPI and typed clients           | Single source of truth for contracts                |
-| R10 | P1       | WebSocket and SSE                   | Robust real-time infrastructure                     |
-| R11 | P1       | MCP                                 | Protocol compliance and safe AI tool exposure       |
-| R12 | P1       | SQL and repositories                | Safe, predictable database access                   |
-| R13 | P1       | Plugin architecture                 | Composable integrations                             |
-| R14 | P1       | Distributed infrastructure          | Optional shared state and horizontal scaling        |
-| R15 | P1       | Observability                       | Structured logs, metrics and tracing                |
-| R16 | P2       | Developer tooling                   | CLI, generators and diagnostics                     |
-| R17 | P2       | Jobs, scheduling and DI             | Optional application services                       |
+| ID | Area | Current capability |
+| --- | --- | --- |
+| R01 | HTTP and routing | Decorated HTTP controllers, deterministic route dispatch, request/response helpers, static files and in-process request testing. |
+| R02 | Guards and lifecycle | Global, class and method guard chains, wrapper behavior, request lifecycle hooks and managed shutdown. |
+| R03 | Security | Configurable security controls and application-owned authentication/authorization boundaries. |
+| R04 | Types and validation | Typed request context, schema parsing, input contracts, OpenAPI and generated Fetch clients. |
+| R05 | Reliability | Opt-in resource limits, cancellation and bounded cleanup within the documented process scope. |
+| R06 | Performance | Reproducible benchmark artifacts exist; only individually qualified rows support comparative claims. |
+| R07–R08 | Testing and release | Automated test/build/package checks and release controls; see the checklist for current gate status. |
+| R09 | OpenAPI and clients | Declared HTTP operations produce OpenAPI 3.1 and standalone typed Fetch clients. |
+| R10 | WebSocket and SSE | HTTP upgrade controllers, topics, optional shared WSS adapters, and one-way event streams. |
+| R11 | MCP | Guarded MCP controller integration with a tested, explicitly limited Streamable HTTP subset. |
+| R12 | SQL and repositories | Typed repository APIs and a runtime-qualified SQLite dialect; other SQL adapters are not runtime-qualified. |
+| R13 | Plugins | Explicit app-scoped registration, ordered startup and reverse-order cleanup. |
+| R14 | Shared state | Optional Redis adapters for specific rate-limit, session and WSS contracts; no general distributed runtime. |
+| R15 | Observability | Optional bounded events, metrics, DB timing and redacted diagnostics; no built-in exporter or endpoint. |
+| R16–R17 | Developer tools and services | Optional CLI, scaffolds and inspection tools; no built-in job queue, scheduler or general DI container. |
 
 ## 2. Core HTTP and routing (R01 — P0)
 
-- [x] Define exact route matching precedence: static, parameterized, wildcard and any explicitly supported constraints; reject ambiguous duplicates or document deterministic resolution. — Verified by T040, T038, `test/Routing/route-path-policy.test.ts`, MCP replacement coverage and the existing dispatch matrix. HTTP and WSS route namespaces stay separate. Static and named-parameter overlaps use registration order among eligible handlers. Duplicate HTTP/WSS paths reject. Programmatic MCP re-registration replaces its route and guards, while HTTP/MCP collision rejects. `*` is literal with no wildcard grammar.
-- [x] Test nested paths, trailing slashes, URL encoding, malformed percent escapes, Unicode, encoded separators, empty parameters and query strings. — Verified by the socketless matrix in T037, `test/Routing/route-edge-contract.test.ts` (4 tests, 19 assertions); encoded captures remain raw and query parameters remain separate from route matching.
-- [x] Define case sensitivity and path normalization consistently; prevent authorization bypass from differing normalization rules. — Verified by T040, `src/router/route-path.ts`, `test/Routing/route-path-policy.test.ts` and [routing path guidance](./routing-paths.md). Global guards and HTTP/EVENT/WSS/MCP dispatch share the same pre-guard route identity. Case, raw captures and the observed slash-alias boundary are covered.
-- [x] Verify GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS; document automatic HEAD/OPTIONS behavior, 404 vs 405, and Allow headers. — Verified in T038 and `test/Routing/method-dispatch-contract.test.ts` (5 tests, 30 assertions): explicit HEAD only, inherited OPTIONS with exact Allow, and 404 for unknown paths and unsupported methods.
-- [x] Verify 204/304 and HEAD responses never send prohibited bodies; support redirects and correct content types. — Verified by real-listener checks in T039 and `test/Routing/response-wire-contract.test.ts` (2 wire tests), combined with `test/Routing/dispatch-contract.test.ts` (HEAD/204/304 body suppression and ETag) and `test/Static/static-cache.test.ts` (conditional 304 validators). Root reran 29 tests/326 assertions plus typecheck and diff check successfully.
-- [x] Handle malformed JSON, unsupported content types, multipart limits, duplicate query parameters and client disconnects predictably. — Verified by `test/Request & Payload/{request,auto-body,body-caps}.test.ts`, `test/Security/guards-security.test.ts`, and real-listener SSE cancellation in `test/Methods/realtime-release.test.ts`; root ran 35 tests/163 assertions with typecheck and diff check. Query duplicate policy is explicit in [doc/guards.md](./guards.md).
-- [x] Audit response helpers, cookies, streaming, binary data, repeated Set-Cookie headers and header mutation after response commitment. — Verified with T041, T042, [response header guidance](./response-headers.md), and existing cookie, binary/file, SSE encoding and lifecycle tests. Builder snapshots, wrapper edits before return, separate Set-Cookie fields and headers after a delivered stream frame are tested. Root full suite passed 462 tests/2,221 assertions and the isolated package smoke passed.
-- [x] Reject invalid route definitions at startup; provide actionable errors with class, method and path. — T078 validates HTTP, WSS, MCP and programmatic declarations; T079 closes the explicit-null bypass. Root focused routing suite passed 37 tests/139 assertions with live HTTP/WSS, and the full suite passed 558/2,702. Typecheck and diff check passed. See T078, T079, and V013 finding and resolution.
-- [x] Compare route indexing with Bun native routing; avoid per-request route compilation, reflection and unnecessary allocations. — T080/T081 compare 1/10/100/500-route workloads with Bun native routes and preserve raw scoped evidence; V014 independently recalculated all populated table medians and rechecked the corrections. Source inspection confirms reflection and regex compilation occur at registration. T082 removes the avoidable query-split array while preserving HTTP/WSS query matching. Root focused suite passed 40/144 and full suite 561/2,707; typecheck and diff check passed. See T080, T081, T082, V014, and workspace-local raw data `.ai/logs/T080/route-indexing.json`.
-- [x] Define static serving semantics, MIME types, conditional requests, range requests where supported, cache-control and safe fallback behavior. — Verified for the tested GET/HEAD scope: MIME, validators, range/cache handling and path/symlink safety; see T035, `test/Static/*`, and `test/Request & Payload/static-files.test.ts`.
+Rossa registers class and method handlers through decorators and `Methods`,
+then dispatches Bun `Request` objects through a request context and response
+helpers. Route matching is case-sensitive and follows registration order for
+eligible literal and named-parameter overlaps. `*` is a literal character,
+not a wildcard. HTTP and WebSocket paths have separate route namespaces.
+Duplicate declarations and invalid route definitions fail during registration.
+HTTP provides explicit `HEAD`, inherited `OPTIONS` with `Allow`, and `404` for
+unknown paths or unsupported methods. `app.test(request)` exercises the HTTP
+pipeline without opening a socket.
 
-**Acceptance:** a table-driven route/HTTP conformance suite passes; ambiguous routes cannot silently shadow security-sensitive endpoints; error responses follow documented semantics.
+Responses include JSON, text, HTML, redirects, cookies, files, compression,
+conditional responses and byte ranges within the documented response
+contracts. Static serving confines resolved files to its configured root and
+supports the tested MIME, cache and validator behavior. See [routing style](routing-style.md),
+[routing path rules](routing-paths.md), [feature reference](features.md#routing),
+[response headers](response-headers.md), and [static-file behavior](features.md#static-files).
+
+**Acceptance guidance:** keep the route/method/overlap matrix passing, verify
+wire behavior for bodyless and conditional responses, preserve root
+containment, and update route identity or response compatibility guidance with
+any public behavior change.
 
 ## 3. Guards, middleware and lifecycle (R02 — P0)
 
-- [x] Audit actual global, class and method guard order against documentation. Preserve intended global-first, FILO behavior if confirmed; verify within each scope rather than assuming decorator evaluation order. — Verified by `test/Routing/guard-contract.test.ts` and T009.
-- [x] Define whether method-level guards exist and their precedence; test stacked decorators, inherited classes, registration across modules and repeated registration. — Verified by T045 and T047. Cross-module tests cover inherited/overridden handlers, stacked decorators, replacement by explicit guard ID, sibling/app isolation, duplicate registration and its error. Full suite passes 470 tests/2,260 assertions with typecheck and diff check.
-- [x] Distinguish pre-handler guards from around-handler middleware and post-response hooks; do not imply onion semantics unless implemented. — Verified wrapper unwind and documented behavior in `doc/features.md`; see T009.
-- [x] Test short-circuit responses, thrown errors, rejected promises, async guards, context propagation and double-next misuse (if applicable). — `test/Routing/guard-failure-contract.test.ts` plus the guard and async suites cover short-circuit, throw/reject, request context isolation and repeated-next misuse. Root full suite passed. `next()` should be called once; repeated-call behavior is observed and explicitly unsupported in [guard guidance](./guards.md). See T046.
-- [x] Ensure authentication and authorization dependencies are documented; provide executable ordering examples. — T048 and `test/Routing/auth-authorization-order.test.ts` assert missing and invalid JWTs stop at 401 before authorization; authenticated member policy fails at 403; authorized admin reaches the handler at 200. The order and runnable recipe are documented in [guard guidance](./guards.md). Root full suite passed 471 tests/2,269 assertions.
-- [x] Consider explicit append/prepend or ordered groups only if they improve clarity without silently breaking existing FILO semantics. — Retain global `app.use` FILO registration as the ordering API. An additional ordering API duplicates the current control and would increase migration and documentation surface. The existing order is tested in T009 and T046 and explained in [guard guidance](./guards.md).
-- [x] Define request start, validation, handler, response, error and shutdown lifecycle; specify which hooks run on failures or cancellation. — T049, [request lifecycle guide](./request-lifecycle.md), and `test/Routing/request-lifecycle-contract.test.ts` specify exact success, rejection, failure, response cancellation and aborted-request traces. Existing `test/Methods/managed-lifecycle.test.ts` and `test/Methods/realtime-release.test.ts` provide listener/shutdown evidence. Root full suite passed 485 tests/2,357 assertions, typecheck and package smoke.
-- [x] Ensure request state is isolated and never accidentally shared across concurrent requests. — `test/Routing/guard-failure-contract.test.ts` overlaps four socketless requests and proves each retains its route ID and unique `ctx.data.requestId`; `test/Load & TLS/concurrency.test.ts` verifies live HTTP route params and responses remain request-specific. Root full suite passed 471 tests/2,269 assertions and typecheck.
+`app.use()` registers global guards; `@use()` scopes guards to a controller or
+method. Later global registrations run earlier. HTTP runs global guards before
+route dispatch, then the selected route's class and method guards before its
+handler. Guards may short-circuit or wrap the downstream response with
+`await next()`. A guard should call `next()` once; repeated calls are observed
+behavior, not a supported contract. Request-local data belongs on `ctx`.
 
-**Acceptance:** tests assert exact execution traces for every scope, including rejection and error paths; README matches observed behavior.
+The managed lifecycle reports startup, readiness, draining and stopped states.
+Shutdown is idempotent and uses one deadline while closing accepted HTTP,
+SSE, WebSocket and plugin resources covered by the lifecycle contract. It does
+not cancel arbitrary handler promises that ignore cancellation and does not
+install process signal handlers. See [guard guidance](guards.md),
+[request lifecycle](request-lifecycle.md), [managed lifecycle and production
+limits](production-support.md#capability-and-evidence-matrix), and [plugins](plugins.md).
+
+**Acceptance guidance:** assert exact order on success, rejection, exception
+and cancellation paths; retain request isolation; test listener and resource
+cleanup on a live server; document work the application or host must perform.
 
 ## 4. Security (R03 — P0)
 
-- [x] Create a threat model for HTTP, cookies, JWT, WebSocket, SSE, MCP, SQL and static serving. — The maintained [threat model](./threat-model.md) covers all eight surfaces with assets, threat actors, trust boundaries, controls/evidence, residual risks, ownership and review triggers. It is discoverable in the README and security evidence guide. Independent V015 found no concrete issues; root package smoke passed install, build, pack, consumer typecheck/import, and packaged Markdown links. See T083.
-- [x] Audit JWT signature validation, algorithm allowlists, issuer/audience, expiry/not-before, key rotation and missing/invalid credentials. — T050 and [JWT security guidance](./jwt-security.md) document the implemented HS256/JWT allowlist, timing-safe signature verification, `iat`/`exp`, and fail-closed credential behavior. Audit found `nbf`, issuer/audience validation and key rotation are unsupported; they remain explicit security limitations and release risks rather than claimed capabilities. See the audit row.
-- [x] Audit session ID entropy, fixation prevention, expiration, invalidation, secure cookie settings and storage interfaces. — T084 identified the stale-write resurrection race; T085 corrected independent cookie/row expiry guidance; T086 approved the versioned atomic contract. T087 implemented the store and adapters, T088 qualified memory and two-connection SQLite commits plus guard failure/concurrency cases, and T089/T092 documented migration and corrected secondary guides. T090 preserves buffered response metadata; T093 bounds safe SQLite writer acquisition retries; T094 closed V016's two high/one medium findings; T095 verifies the public API from a packed consumer; T096 keeps anonymous flags unchanged during reset staging. Root validation passed 581 tests/2,862 assertions across 98 files, typecheck, diff check and package smoke. V017 independently rechecked the prior findings and found no unresolved high/medium issues. The SQLite example uses a fresh `sessions_v2` namespace and requires reauthentication; cross-process/shared backend qualification remains in R14. See T084, T085, T086, T087, T088, T089, T090, T092, T093, T094, T095, T096, V016, and V017.
-- [x] Test CSRF protection for cookie-authenticated state-changing requests, including origin validation and token handling. — `test/Security/csrf-modes.test.ts` plus T010; guard mounting remains application-owned.
-- [x] Validate CORS origin matching, credentials, preflight and Vary headers; avoid unsafe wildcard combinations. — T051, root correction T053, and independent V008 cover exact/callback/array origins, absent Origin, credentials, preflight headers, merged `Vary`, and denied response grants. A resolved `*` with credentials is rejected after all resolution branches. Root full suite passed 485 tests/2,363 assertions, typecheck, diff check and packed-consumer smoke. Synthetic `Origin: *` verifies header safety; it is not presented as proof of browser exploitability.
-- [x] Implement or verify security headers and explicit proxy trust; never blindly trust forwarded IP headers. — T055, [proxy and security-header guidance](./proxy-and-security-headers.md), `test/Security/proxy-identity-contract.test.ts`, and existing security-header/IP tests verify default/opt-in/opt-out headers and direct-peer precedence over spoofed forwarding data. There is no trusted-proxy API; the deployment boundary and socketless test fallback are documented. T056 removed source links excluded from the package; isolated packed-consumer smoke and diff check passed.
-- [x] Bound request bodies, headers where configurable, uploads, JSON depth/complexity where appropriate, connections and rate-limiter state. — Streamed byte limits and opt-in parser/guard caps are evidenced by T062, T063, T067, T068, T072, T073, and independent V009, V010, V011. [Resource bounds guide](./resource-bounds.md) documents raw-reader/body-guard `maxSize`, JSON depth/node limits, multipart part counts, per-server HTTP/WSS caps, and deployment-owned header sizing. The focused integrated suite passed 30 tests/165 assertions; full suite passed 527 tests/2,604 assertions, typecheck, diff check, and isolated package smoke. Bun CLI/proxy controls own header limits; raw helpers and structural caps remain opt-in; cached decoded text/FormData cannot recover exact original wire bytes, and multipart `maxParts` is checked after bounded FormData parsing.
-- [x] Test rate limiter concurrency, eviction, key selection, spoofed IPs, retry headers and failure modes. — T057, [rate-limit guidance](./rate-limits.md), and `test/Security/rate-limit-contract.test.ts` assert 200 concurrent attempts yield exactly 37 allowed, key separation by method/path/peer, Bun peer precedence over spoofed forwarding values, expiry sweep, 100,000-entry oldest-key eviction, 429 headers and downstream failure propagation. T058 corrected package-excluded source links. Root full suite passed 494 tests/2,399 assertions, typecheck, diff check and packed-consumer smoke.
-- [x] Prevent path traversal and symlink escapes in static serving, SQL injection, unsafe redirects, header injection and prototype pollution in object merging. — T060 and root correction T061 add JSON special-key merge regressions and scoped security guidance. The root combined cross-surface suite passed 47 tests/418 assertions across static containment/symlink, SQL query binding, redirects, real-listener header injection and prototype-safe merging; the T060 suite separately passed 44 tests/405 assertions, typecheck and diff check. These are named-path checks, not a complete security audit.
-- [x] Validate WebSocket origins and authorization at connection, subscription and message levels as appropriate; bound messages and fan-out. — T069 and [WSS security boundaries](./websocket-security-boundaries.md) verify an application-mounted Origin allowlist rejects hostile/missing origins before socket open; existing T013 evidence covers identity, handshake authorization, application room authorization, message-rate/frame/payload limits and cleanup. Rossa intentionally does not impose a universal Origin or room policy; custom app guards own those decisions. Tests do not claim distributed fan-out or real slow-consumer backpressure.
-- [x] Protect MCP tools by scope, identity and tenant; validate input/output and prevent unauthorized tool discovery or execution. — `test/MCP/mcp-guards.test.ts` and T014 cover guard rejection/order and per-request context; T097 adds output-schema advertisement/valid output/invalid output regressions alongside existing bounded input validation and alpha/beta discovery/call isolation. T025 and T027 report packed-example interoperability with official `@modelcontextprotocol/client@2.4.0` for initialize, tools/list, authenticated tools/call, tenant isolation and ordinary HTTP health. Independent V018 passed with no blocking findings. Root reran 30 MCP tests/145 assertions, typecheck, diff check and the packed client smoke successfully. Application policy provides identity/authorization; SDK output checks apply to declared structured schemas. Concurrent isolation across different tenants and unlisted MCP transport features remain unqualified. See T097.
-- [x] Redact secrets, cookies, tokens and sensitive data from errors and logs; production errors must not expose stack traces by default. — T010 verifies fixed error/session logging markers and the default request logger's method/path scope; T070 adds a regression for Rossa's opt-in framework error logger using the fixed marker `[rossa] Request failed.`. The [security-boundary guide](./security-boundaries.md) assigns custom logger formatters to application policy. Root focused tests passed 24 tests/122 assertions; full suite passed 527 tests/2,604 assertions, typecheck and diff check. This evidence covers framework-owned logging; application callbacks remain application-owned.
-- [x] Add dependency scanning, secret scanning, security policy and vulnerability reporting process. — CI runs `bun audit` and Gitleaks; local dependency audit reported zero advisories and T029 records a checksum-verified working-tree scan with zero findings after narrowly allowing a localhost test key and fixed local-demo values. The packaged disclosure policy is [SECURITY.md](../SECURITY.md); see T008 and T021. The Gitleaks action passed on hosted Ubuntu (runs [46574617280](https://github.com/MARKjotep/rossa/actions/runs/46574617280), [46574912584](https://github.com/MARKjotep/rossa/actions/runs/46574912584)); macOS runner assignment remains open under §20; latest Ubuntu results are [46575650751](https://github.com/MARKjotep/rossa/actions/runs/46575650751) and [46575657153](https://github.com/MARKjotep/rossa/actions/runs/46575657153). Current-tree and 22-commit scans are linked from T029.
+Rossa provides opt-in guards for bearer/JWT authentication, authorization,
+sessions, CSRF, CORS, content and URL validation, rate limiting, security
+headers, IP rules and request logging. Session signing requires an explicit
+non-empty secret and versioned stores prevent stale writes from replacing
+newer session state. JWT uses HS256; claim authorization, issuer/audience
+policy and key rotation remain application responsibilities. CORS and MCP
+Origin checks are not authentication. Live socket peer identity is used;
+there is no trusted-forwarded-proxy configuration.
 
-**Acceptance:** negative security tests cover each exposed attack surface; no known unresolved critical/high-severity release-blocking issue; security defaults and limitations are documented. Automated scanning is not a substitute for review.
+Body and parser limits are available as documented, with some limits opt-in.
+Static paths are root-confined and repository SQL values are bound. WSS
+handshake and subscription authorization are application policies. MCP tool
+identity, tenant authorization and side-effect policy also remain in app code.
+See [security policy](../SECURITY.md), [threat model](threat-model.md),
+[security boundaries](security-boundaries.md), [JWT guidance](jwt-security.md),
+[proxy and security headers](proxy-and-security-headers.md),
+[resource bounds](resource-bounds.md), and [WSS security boundaries](websocket-security-boundaries.md).
 
-## 5. Type system and validation (R04 — P0)
+**Acceptance guidance:** add negative tests at each changed trust boundary,
+prove secrets and rejected inputs are not exposed in framework responses or
+logs, and state which policy belongs to application code or deployment
+configuration. Do not turn a focused test into a blanket security claim.
 
-- [x] Preserve resource-oriented classes and HTTP method naming as the primary grammar. — Existing class grammar and route tests; audit evidence and T009.
-- [x] Define typed context for params, query, headers, body, auth state, custom state and response contracts. — T098 adds explicit trailing generics for JWT claims and application request data while preserving the original five generic positions; existing context/schema contracts cover params, session, body, query and form. Raw headers stay on `ctx.req.headers`; validation does not infer handler types. Response output remains a separate opt-in `responseSchema` contract. Root guide integration and focused type/runtime checks pass. See T012, T076, V012, and T098.
-- [x] Distinguish raw inputs from validated/coerced inputs; avoid unsafe implicit casts and undocumented coercion. — T099 makes unvalidated `req.json()` default to `unknown`, retains its explicit generic only as a documented unchecked caller assertion, and adds compile-time negative checks for raw readers. Runtime tests distinguish direct parsed JSON from schema-transformed `ctx.body`, retain the original raw text, and verify query coercion/issue paths. T012 and T099; root focused suite 19 tests passed, typecheck and diff check passed.
-- [x] Validate runtime data at trust boundaries; ensure TypeScript types alone are never treated as validation. — Framework JSON/query/form schema guards perform runtime `safeParse` before publishing `ctx.body/query/form` (T012); raw readers default to `unknown` (T099). The first-party login examples now use shared runtime schemas (T100); other example casts follow installed schema guards, and the webhook checks parsed unknown data. V019 found no high/medium issue; T101 documented the SQLite adapter's application-owned persistence assumption and its unchecked generic data cast. Header/route parameter and custom JWT-claim policy remain application-owned and are documented. See T012, T099, T100, T101, and V019.
-- [x] Support predictable optional, nullable, default, union, nested and array schemas; document unknown-field handling. — Existing modifiers, nested/array validation and unknown-key stripping are covered by T012; T074 adds ordered unions with transformed outputs and branch paths. `doc/schema.md` documents stripping (no strict/passthrough mode) and the supported shape. Root ran 26 schema/contract tests (128 assertions), typecheck and diff check. Unsupported tuple/record/custom refinements and JSON Schema transform projection remain documented. See T074, V012, and T102.
-- [x] Decide schema interoperability strategy (e.g., Standard Schema-compatible adapters and/or JSON Schema); document unsupported constructs and conversions. — Keep both Standard Schema `~standard.validate` and the supported JSON Schema projection. `doc/schema.md` and the masterplan decision state that target dialects are not distinguished, input/output projections are currently the same, transforms are not represented, and tuple/record/custom refinements are unsupported. Root interoperability suite passed 22 tests/116 assertions, typecheck and diff check. See T012, T074, V012, and T103.
-- [x] Standardize validation errors with field paths and stable machine-readable codes; support redaction. — Built-in issues carry documented stable codes and paths; `SchemaError` normalizes legacy code-less issues to `custom`, while Standard Schema stays `{ message, path }`. The JSON/query/form guard bodies remain unchanged by default; `includeIssues` opt-in returns only code/path/message. Root focused suite passed 68 tests/326 assertions, typecheck and diff check; V020 found no concrete defects. See T104 and V020.
-- [x] Make response validation configurable, with measured overhead and safe production behavior. — `responseSchema(statusMap, options?)` is opt-in and status-selective, validates only framework-buffered JSON under a configurable cap, preserves the original valid response, and fails safely without payload/schema details. T076 contract tests, V012 review, and T077's repeated direct-guard benchmark support the limited claim; root reran the six response tests, benchmark, typecheck and diff check. See T076, V012, T077, and T105.
-- [x] Add compile-time type tests for valid and invalid contracts, route parameters and inferred types; avoid widespread any. — Existing strict tests cover schema/context contracts; T106 adds a compile-only fixture for explicit route params, validated body/query/form output and coercion/trim inference, with expected errors for invalid assignments and undeclared exact params. `bun run typecheck` and `git diff --check` pass. Decorators do not infer handler types; explicit generics remain the documented contract. See T012, T098, T099, T106.
-- [x] Verify decorators and emitted declarations under the supported TypeScript/Bun configuration, including the chosen decorator model. — T107 extended the packed consumer to typecheck and run a decorated `@route` controller against generated declarations and JavaScript under Bun 1.4.5 / TypeScript 5.9.3 on Darwin arm64. The consumer registered the class and extracted a route parameter. Hosted Ubuntu passed the prior smoke, while the new decorator assertion has not yet run there; hosted macOS remains unassigned and these matrix limits stay open under R07/R08. See T008, T107.
+## 5. Types and validation (R04 — P0)
 
-**Acceptance:** type tests reject invalid usage; runtime tests reject invalid inputs; validated handler types reflect actual transformations. If full inference is not feasible with decorators alone, use explicit generics or generated declarations rather than promising impossible inference.
+Request context supports explicit generics for route parameters, session,
+validated body and application data. Raw request JSON defaults to `unknown`;
+schema guards provide the validated/coerced boundary. Rossa's schema builders
+support typed inference, parsing and issue paths, plus a documented subset of
+JSON Schema and Standard Schema. JSON Schema projection does not represent
+Rossa parsing transforms; unsupported constructs are reported rather than
+silently widened. Response validation is opt-in and preserves valid response
+bytes and metadata. See [schema guide](schema.md), [operation inputs](operation-input.md),
+and [response validation](response-validation.md).
+
+**Acceptance guidance:** check runtime output and inferred types independently,
+preserve issue paths and redaction, and test the documented schema subset and
+unsupported cases. Keep raw input distinct from parsed application values.
 
 ## 6. Reliability and lifecycle management (R05 — P0)
 
-- [x] Define startup, ready, draining and stopped states; clean up partially initialized resources on startup failure. — Real-listener readiness and startup rollback tests; T011.
-- [x] Support graceful shutdown: stop accepting new requests, drain in-flight work within a deadline, close streams/sockets and release resources. — HTTP drain, SSE deadline cancellation, WSS close and restart tests; arbitrary handler promises remain non-cancellable. See T011.
-- [x] Verify cancellation and AbortSignal propagation where supported; document limitations of non-cancellable operations. — Provided `Request.signal` reaches `ctx.req.request.signal`; tests show it reflects abort while pending handler work remains non-cancellable. Socketless response-body cancellation, live SSE disconnect cleanup and managed shutdown cancellation have regression coverage. The lifecycle guide explains these boundaries. Root loopback suite passed 18 tests/75 assertions, typecheck and diff check. See T075, T108, [request lifecycle guide](./request-lifecycle.md).
-- [x] Add request, idle and operation timeouts; distinguish timeouts from disconnects and failures. — Global `app.use(timeout(ms))` bounds the request-pipeline wait, route/class `@use(timeout(ms))` scopes the wait to an operation, and `serve({ idleTimeout })` forwards Bun's transport-inactivity setting. A socketless integration test proves global 408 behavior and continued handler work; existing tests distinguish abort and thrown failure. Docs state the cancellation and idle-time limits; public idleTimeout typecheck passes. Root suite passed 9 tests/34 assertions, typecheck and diff check. See T075, T109, and [lifecycle guide](./request-lifecycle.md).
-- [x] Bound caches, queues, connection state, session state and subscriptions; implement eviction or explicit capacity controls. — `smartCache` supports an opt-in incremental `maxEntryBytes` cap; static-file and rate-store caches already have fixed entry bounds. HTTP/WSS admission, topic membership and process-wide topic-state limits are opt-in. WSS history queues can be capped per topic; live broadcasts continue while a persistence copy is skipped at capacity. Session rows and durable topic-history retention remain adapter-owned. Root suites passed cache 13/81 and WSS 3/13, typecheck and diff check; V022/V023 passed. Loopback upgrade behavior was not rerun after sandbox `listen` EPERM. See T110, T111, T112, T113, T114, V022, V023, [resource bounds](./resource-bounds.md), and [production support](./production-support.md).
-- [x] Verify resource cleanup on every success, error, cancellation and reconnect path. — T011/T062/T064/T108 provide passing local evidence for request completion/error/cancellation, admission release, SSE disconnect/shutdown, WSS close/restart and stream/socket deadline cleanup. T115 explicitly cleans WSS manager state when controller `open()` throws and retains `finally` cleanup when `onClose()` throws; its socketless suite passed 3/10, typecheck and diff check. T116 reconciles ownership and release paths. Real upgrade throws and network `open()` rejection were not induced in the current permission scope. See T011, T062, T064, T108, T115, T116, and [managed lifecycle](./request-lifecycle.md).
-- [x] Test dependency failures, slow clients, malformed requests, overload, restart behavior and memory leaks. — T011 tests readiness dependency failure/startup rollback, a paused TCP client receiving a 16 MiB response, and two sequential managed WSS start/stop cycles. T062/T064 cover admission overload and error recovery. Root malformed request/body suites passed 25 tests/115 assertions. T117 checks 500 WSS map/history-state cycles; T118 checks 1,000 lifecycle lease cycles (6,509 assertions combined). These are framework state/counter churn checks, not heap profiling. Real WSS backpressure is not reproducibly forceable in-process (T013). See T011, T062, T064, T117, T118, and T119.
-- [x] Provide consistent error types, error hooks and stable response codes; avoid swallowing errors or unhandled rejections. — Preserved distinct existing contracts (`sendError` JSON, configurable `errorHandler` plain text, core bodyless 500, typed schema/request-body/database/WSS errors); tested `onError` propagation and async rejection handling. If an overridden core handler throws, final fallback is a bodyless 500 without its exception text. WSS history adapter failures log fixed redacted markers; circular/BigInt replay entries are skipped without rejecting the fire-and-forget replay, and later valid entries continue. Root final suite passed 13/51; independent V025 passed 5/18; loopback admission/history/async passed 18/93; typecheck and diff check passed. See T120, T121, T122, T124, V024, V025, and [error guidance](./guards.md).
-- [x] Provide health/readiness endpoints or helpers; readiness must reflect configured critical dependencies. — `app.lifecycle.isReady()` and registered synchronous readiness checks are exercised in T011.
+Configurable HTTP concurrency, WebSocket connection/topic, request-body,
+parser, cache and pending-history limits are available in their documented
+scopes. Many caps are opt-in; omitted options preserve the stated defaults.
+SSE cancellation releases helper-owned streams and timers. WSS cleanup and
+managed shutdown have local listener evidence. SQLite writer contention is
+bounded by its configured retry and timeout behavior. These controls do not
+bound Bun's lower-level transport buffers, arbitrary application work, or
+deployment-wide capacity. See [resource bounds](resource-bounds.md),
+[request lifecycle](request-lifecycle.md), [database guidance](db.md), and
+[production support](production-support.md).
 
-**Acceptance:** repeated start/stop and fault-injection tests pass; soak tests show no unexplained sustained memory growth; overload is bounded and observable.
+**Acceptance guidance:** test admission and release on normal completion,
+cancellation, rejection and failure; test deadline behavior against live
+connections; state process scope and any opt-in default. Do not infer a
+production capacity figure from a limit test.
 
 ## 7. Performance engineering (R06 — P0)
 
-- [x] Establish a benchmark repository with pinned Bun/framework versions, hardware/OS description, configuration, commands and raw results. — `test/load/README.md` indexes historical and clean-checkout measurements, records exact source revisions where available, runtime/package/hardware context, lock hash, configurations, reproduction commands and linked raw JSON. T016 dirty-worktree evidence remains separated from T127's clean archive reproduction; WSS historical revision is explicitly unknown. T125–T129 and independent V026 support the repository/provenance scope. Root acceptance parsed all 17 staged JSON records, resolved all 20 local README links, confirmed the lock hash and passed `git diff --check`. This establishes a reproducible repository, not peer comparisons or candidate regression scoring. See [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), T125, T126, T127, T129, and V026.
-- [x] Compare raw Bun.serve, Rossa, Elysia and Hono on equivalent Bun workloads; compare Fastify/NestJS separately with their supported runtime and clearly label runtime differences. — Bun 1.4.5 comparisons use matching plain-text, fixed-JSON and dynamic-JSON requests across raw Bun, Rossa, Elysia 1.4.32 and Hono 4.13.23; Node v24.22.3 comparisons separately cover Fastify 5.12.8 and NestJS 12.6.3/Express 5.3.0. Each of 18 framework/workload records has 3 samples, 1,000 warmups, 5,000 measured requests/sample at concurrency 8, exact HTTP 200/body assertions and zero warm-up/measured errors. Refreshed result files embed the 114-file manifest hash and source-tree hash; hostnames are redacted. These are short same-process localhost observations, not cross-runtime equivalence or regression-threshold evidence. See [comparison index and results](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), T130, T131, T175, V027, and V028.
-- [x] Benchmark plain text, JSON, static/dynamic routes, route-table growth, guard chains, validation, error paths and static serving. — T132 covers basic HTTP routes; T080 covers route-table growth; T077 measures direct response-validation overhead; T134–T141 add guard, deterministic query/payload validation, framework error-boundary and cached 4 KiB in-memory asset workloads. Bun 1.4.5/Rossa/Elysia/Hono produced 16 records/48 zero-error samples; Node 24/Fastify/NestJS-Express produced 8/24, with 1,000 warmups and 3×5,000 measured requests at concurrency 8. Root verified 24 median rows, 117 source hashes, shared manifest/lock provenance, local links and diff check; V029 passed. This is a short same-process localhost comparison; cached asset does not qualify disk I/O/static APIs, and runtimes are not directly compared. See [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), T136, V029.
-- [x] Benchmark SQL CRUD, WebSocket echo/broadcast, SSE and MCP only against equivalent workloads and semantics. — Raw Bun and Rossa use matched SQLite CRUD, SSE frames, WSS echo/sender-excluding broadcast, and the same MCP SDK handler/tool/request. Refreshed protocol artifacts retain zero warm-up/measured errors, exact SSE/WSS delivery counts and source-manifest bindings; MCP client/server processes are separate. Realtime/SQL remain same-process localhost observations. See [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), [metric summary](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/r06-metric-summary.md), T172, T174, and prior V030/V031. This is not a general performance ranking or independent MCP-client comparison.
-- [x] Report requests/messages per second, p50/p95/p99 latency, error rate, CPU, RSS, startup time and sustained-load behavior. — T152/T153 identified missing retained summaries and sustained data; T155 summarizes 52 prior workload rows. Refreshed R06-02/R06-04 summaries include manifest-bound raw artifacts; T170 retains all six warm-up records and 18 measured windows with zero errors. T173 independently recalculated per-window medians, server-only CPU and RSS ranges. Independent V032 previously passed after a low telemetry timestamp wording correction. This is bounded local Bun 1.4.5/macOS evidence, not production traffic, memory-bound, leak, or long-soak evidence. See [metric summary](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/r06-metric-summary.md), [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), T170, T173, and V032.
-- [x] 🟡 Use warm-up, multiple trials, realistic concurrency, separate load-generator resources where possible and consistent keep-alive/payload settings. — Partial: T167/T174 retain WSS/SSE warm-up delivery counts/errors; T168/T170 retain HTTP warm-up errors (zero in refreshed runs). T169/T171 verify isolated MCP client/server processes. T177/T178 add explicit `Connection: close` sensitivity for short-lived Bun/Node HTTP clients; T179 reruns R06-02/03/04 MCP/05 with zero warm-up/measured errors and separate manifests. T180/T181 establish that guidance gives no universal numeric concurrency target and production profiles must be workload-derived. T182/T183 isolate HTTP generators; T184/T185 implement a clearly exploratory 4/8/16 HTTP sensitivity bracket with 30/60/30-second ramp/plateau/ramp-down; T186 captures the profile and V035/V036 verify corrected summaries. T188/T190 isolate SSE/WSS clients from servers; T189 retains schema-v2 runtime evidence in an 18-row artifact with a 113-file source manifest; V037 findings were corrected under T191 and V038 passed. See [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md), [R06-06 reference summary](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/r06-06-reference-summary.md), [realtime artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-04-realtime-equivalence-isolated.json), [source manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-04-realtime-isolated-source-manifest.json), T180, T186, V036, T189, and V038. Owner later supplied a partial target: 10,000 HTTP requests/s and 5,000 total SSE/WSS. T201 reached the 5,000 local mixed connection count (assumed 2,500/2,500 split) for three 60-second samples per peer, with exact opens/cleanup and zero failures/drops; source-bound artifact and limits are in the [benchmark index](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md#owner-specified-mixed-realtime-target-local-evidence-only), [raw artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-5000-mixed-realtime.json), [manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-5000-mixed-realtime-source-manifest.json), and T201. This verifies the local numeric connection target only: WSS is idle, SSE sends comment heartbeats, and the protocol split/ramp are assumptions. T208 also attempted the exact 10,000 requests/s target using a short 1/3/1-second ramp/plateau/ramp profile. The strict 5 ms scheduler recorded late/dropped requests in all six rows (zero HTTP response errors), and the command exited 1; the [source-bound artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-attempt.json), [manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-attempt-source-manifest.json), and T208 retain the outcome. After T210 grouped expired-arrival accounting, a same-profile root rerun still exited 1 with measured drops in all six rows (raw Bun 438/91/1,758; Rossa 68/76/64), with zero response errors. See T210, the [post-T210 artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-t210-attempt.json), its [109-file manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-t210-attempt-source-manifest.json), and V040. Grouped late offers share one observation timestamp/window, so per-window attribution can differ from prior per-arrival bookkeeping. T215 repeated the exact short profile after T213 and again exited 1 with late drops in all six rows (raw Bun 1,556/553/799; Rossa 825/324/1,492) and zero response errors; see T215, the [post-T213 artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-post-t213.json), and its [109-file manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-post-t213-source-manifest.json). Its maximum batch was 368 versus a 50,000-observation sample capacity, so the T213 bulk-merge branch was not exercised. T212/T215 variation is descriptive, not causal; independent V044 verified the post-T213 artifact and row/window totals. T217 added T216 scheduler-work counters and again exited 1, with drops in all six rows and nine response errors in Rossa sample 3. Its group work summed to 6.039 ms (max 3.315 ms), while wake lateness reached 50.783 ms; no T213 bulk merge occurred. See T217, the [post-T216 artifact](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-post-t216.json), and its [109-file manifest](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-06-owner-10000-http-rps-post-t216-source-manifest.json). These observations do not establish cause or a capacity pass. Independent V045 verified the counter and artifact claims. Owner accepts R06-06 as complete with this caveat: the local 5,000 combined-connection count passed under the documented split assumptions, but the strict 10,000 requests/s HTTP runs did not pass and do not establish capacity or production realism. Evidence: T180, T184, T186, T201, V039, T217, V045, and T218. The yellow marker records owner-accepted completion with unresolved performance qualification. Release/publication hold remains in force until the rest of the checklist is complete.
-- [x] 🟡 Profile before optimizing; inspect routing, context allocation, serialization, guard composition, buffering and database queries. — Verified within a bounded local scope: T220/T224 profile matching raw SQL and DbRepository CRUD; T221/T223 profile the direct `Rossa.test(Request)` route/context/guard/JSON and buffered `responseSchema` pipeline; independent V048 confirms the retained evidence and limitations. Reproduction bundles: [SQL](https://github.com/MARKjotep/rossa/tree/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-07-sql-profile-final) and [direct HTTP](https://github.com/MARKjotep/rossa/tree/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/results/2026-12-02/r06-07-http-direct-profile-repro). Caveat: sandbox denied Bun listener binding (T219); no HTTP parser/socket profile or per-allocation attribution is available. CPU samples include setup/startup and are exploratory; no optimization or production claim follows. Release/publication hold remains.
-- [x] 🟡 Add regression thresholds based on measured variability and baseline; do not make arbitrary speed claims. — Apply the predeclared T016 rule: at least three baseline samples; if throughput CV >10% or p95/p99 CV >15%, add three samples and leave the workload unscored if still noisy; when qualified, flag throughput drops or latency rises above `max(10%, 2 × matching baseline CV)`. T028 applied this to HTTP and flagged the Rossa candidate medians; SQLite remains unscored after six baseline samples due CV 12.8% throughput/36.4% p95/51.3% p99. This is a manual local comparison policy, not an automated CI or production gate. See T016, T028, [threshold guidance](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/test/load/README.md#regression-threshold-policy-r06-08), and T228. Release/publication hold remains.
+Benchmark scripts and retained records cover selected HTTP, SQLite, SSE, WSS,
+MCP, telemetry and peer-framework workloads. A result supports only its
+recorded source/package/runtime, workload and machine configuration. Some
+required rows remain unscored because variability exceeds the qualification
+threshold; strict 10,000 RPS attempts failed and are retained as failures.
+The WSS smoke is not a capacity test, and local measurements are not
+production guarantees. There is no general performance or capacity claim.
+See [benchmark method and disposition](benchmarks.md),
+[qualification records](benchmarks-v0.2.0-qualification.json),
+[retained benchmark data](benchmarks-v0.2.0-final.json), and the
+[release checklist](release-checklist.md#candidate-and-same-revision-qualification).
 
-**Acceptance:** benchmark commands are independently reproducible; no unexplained material regression versus the agreed baseline; all comparisons disclose configuration and limitations.
+**Acceptance guidance:** publish comparisons only from reproducible,
+individually scored records with matching artifact and workload provenance.
+Keep failed, noisy and exploratory measurements visible as such; never promote
+them to supported performance behavior.
 
 ## 8. Testing and release engineering (R07–R08 — P0)
 
-- [x] Unit tests for router, guard composition, validation, response helpers, security and repository logic. — Full suite reported at 440 passing tests; focused coverage in T009, T010, T012, and T015.
-- [x] Integration tests using socketless HTTP where supported AND real sockets for streaming, network headers, disconnects and upgrades. — Verified by the existing socketless app tests and T229: 19 pass / 0 fail / 83 assertions across `app.test`, HTTPS, HTTP content-type/redirect headers, SSE abort cleanup, lifecycle cancellation, and loopback `ws://` upgrade/message delivery. V051 independently confirms the retained T229 test evidence; its workspace-local raw log is not part of the published source tree. HTTPS uses a local fixture certificate; secure `wss://` upgrade and deployed TLS termination are not covered. Release/publication hold remains.
-- [x] Property/fuzz tests for paths, parsers, schemas and malformed protocol messages; deterministic seeds for regressions. — T232 adds 48 fixed-seed route cases; T233/T234 cover deterministic parser/schema boundaries and malformed MCP JSON-RPC error envelopes. Root validation passed 42 tests / 801 assertions; V052 passed after tightening protocol assertions. These bounded reproducible corpora are not exhaustive fuzzing. T232 · T233 · T234 · V052
-- [x] Concurrency tests for request isolation, rate limits, session operations, room membership and transactions. — Existing tests verify 64 parallel HTTP responses, 37 admitted / 163 rejected concurrent rate-limit attempts, and one winner for concurrent same-version session updates. T235 adds competing WSS room admission with cleanup/reuse; T236 adds two-connection SQLite writer contention and atomic final-state checks, alongside existing WAL reader and callback rollback tests. Root passed the focused suite with loopback access (32 tests / 2,721 assertions); V053 PASS. Room contention is within the event loop; the competing SQLite writer fails on its first write, so no broader parallel-thread or general serializability claim is made. T235 · T236 · T237 · V053
-- [x] CI matrix for declared Bun versions and relevant OS/architectures; verify minimum supported version explicitly. — Bun 1.4.5 and TypeScript 5.9.3 passed the full hosted matrix on candidate `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. Ubuntu 24.04 x64 job [143158882382](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158882382) and macOS 15 arm64 job [143158881974](https://github.com/MARKjotep/rossa/actions/runs/46792704732/job/143158881974) passed frozen install, audit, typecheck, tests, build, both packed compiler smokes, packed MCP smoke and secret scan. T299 · T300 · T304 · [Run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732)
-- [x] Run type checking, tests, package build and consumer smoke tests on every release; test npm tarball rather than only workspace source. — `prepublishOnly` runs typecheck, the full test suite, build and packed-consumer smoke before source publishing; the workflow also runs these checks on push/PR. Root validation: typecheck passed, full suite 612 tests / 10,089 assertions, and isolated smoke built/packed a 128-file tarball, installed it into a clean consumer, and passed strict TypeScript, runtime route/import and packaged-doc-link checks. Build stayed in staging to preserve existing ignored `dist/`. Bun lifecycle docs confirm `prepublishOnly` runs before publishing when Bun packs the source package itself; no publish was performed. Retained review-artifact provenance and default-branch release evidence remain separate open items. T241 · T008 · [Bun lifecycle docs](https://bun.com/docs/pm/lifecycle)
-- [x] Verify exports, subpath exports, declaration files, package contents, license and runtime requirements. — The package declares one root export with JavaScript and declaration targets. T241 inspected the isolated 128-file package, including documentation, license and third-party notices. T299 records the Bun 1.4.5 runtime floor and TypeScript 5.9.3 build/declaration floor. T300 rebuilt and packed the candidate; consumer declaration/runtime smokes passed with TypeScript 5.9.3 and 7.0.2, and both hosted jobs passed on `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. No subpath exports are claimed. T241 · T299 · T300 · T301 · [Run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732)
-- [x] Add API compatibility tests and changelog; document migration steps for breaking changes. — T305 is ratified. T306’s packed root export and type import checks passed on both hosted platforms for `391a84f`. T307 audited and documented the 0.1.7 migration. The published 0.2.0 tarball and its checksum remain release evidence. T305 · T306 · T307 · [Hosted run 46795219020](https://github.com/MARKjotep/rossa/actions/runs/46795219020)
-- [x] Document installation, minimal app, routing, guards, validation, auth, WebSocket, SSE, MCP, SQL, testing, deployment and known limits. — README and focused guides cover these topics; T021 verified all packaged local Markdown links resolve in the isolated consumer.
-- [x] Publish runnable examples and verify them in CI; ensure docs describe actual defaults and grammar. — T302 covers seven runnable app compositions; both hosted platform jobs passed the full suite and packed MCP official-client smoke on candidate `3c6da759682c662c8b8ed30098fb8a5c3bbf7181`. T245 audited example defaults and grammar. Browser interactions are outside the covered checks. T244 · T245 · T246 · T302 · [Run 46792704732](https://github.com/MARKjotep/rossa/actions/runs/46792704732)
-- [x] 🟡 Maintain release checklist, provenance where available, issue templates, contribution guide and security disclosure policy. — T484 reconciled the current checklist, and local review confirmed the contribution guide, bug/feature forms and private vulnerability links. T485 passed the package-level staging rollback on exact local archives. Prior default-branch provenance remains documented in T349/T350/V005; current-candidate provenance and deployment-continuity review remain open and are required before release. T349 · T350 · T484 · T485 · V005
+The repository includes focused and integration tests, type/declaration checks,
+package-consumer checks and hosted runtime/OS workflows. The documented support
+floor is Bun 1.4.5 and TypeScript 5.9.3; TypeScript 7.0.2 is an additional
+consumer compatibility target. Qualification applies only to tested runtime,
+compiler, OS, architecture and candidate combinations. Package artifact
+retention, provenance, migrations, security review and benchmark gates have
+their own release criteria. The exact current pass/fail state changes over
+time, so use the [release checklist](release-checklist.md) and
+[support matrix](production-support.md#runtime-and-compiler-support) as the
+source of truth.
 
-**Acceptance:** clean consumer project can install and run the packed artifact; CI passes with no release-blocking defects; public API and compatibility policy are explicit.
+**Acceptance guidance:** qualify the exact candidate artifact and supported
+matrix, run the listed checks, preserve their results and close each checklist
+gate with evidence. A successful source test run alone does not qualify a
+published package or release.
 
 ## 9. OpenAPI, typed RPC and client integration (R09 — P1)
 
-- [x] Introduce a canonical endpoint contract describing method, path, params, query, headers, body, response variants and security requirements. — T310, T312, T313, and T314 verify the opt-in declaration, immutable descriptor snapshot, route registration and unchanged dispatch boundary. T311 ratifies runtime input semantics; T318 and T319 implement and correct them. Root typecheck, 27 focused tests, exact 142/142 suite, full 657/657 suite, diff check and package build pass; independent V056 passes. Standalone encoded dot segments normalize before route matching and return 404; encoded dot subsegments inside captured params return 400. V055 records the corrected findings.
-- [x] Generate OpenAPI 3.1 documents from registered contracts; validate the generated document and expose interactive documentation optionally. — T321 generates from an atomic router snapshot and provides an explicit ReDoc HTML response helper; Redocly CLI 2.82.0 validates the checked-in fixture. T322 corrects the V057 prototype-safety and route-precedence findings, and independent V058 passes. Root verification: typecheck, OpenAPI tests (7/31), Contracts/Routing (102/886), lint and diff check; the full suite (664/10,325) and package build passed at T322 integration. T320 · T323
-- [x] Support operation IDs, tags, descriptions, examples, deprecated endpoints, reusable schemas and multiple status codes. — The generated fixture and regression test assert each metadata field, a reusable `Item` component reference, and 200/404 response variants. T321 · T323
-- [x] 🟢 Generate a type-safe client with typed path parameters, query serialization, request bodies, response status discrimination and configurable auth. — The standalone Fetch generator emits path/query/header/body inputs and status-discriminated results, with configurable authentication. Root and independent verification cover runtime transport and schema-derived consumer types, including union siblings. T324 · T326 · T327 · T328 · V059 · V060 · V061 · V062 · T325
-- [x] 🟢 Support abort signals, configurable base URLs and injectable fetch; do not automatically retry non-idempotent requests. — Loopback integration verifies base path, injected Fetch, auth, abort and HTTP/status behavior. Generated transport contains no retry loop. T324 · T325 · V062
-- [x] 🟢 Make contract/client generation deterministic and detect stale generated output in CI. — Equivalent reordered snapshots generate byte-identical OpenAPI and Fetch client output. Checked-in samples have exact-byte `contracts:check` and explicit `contracts:generate` commands; local stale-output probes fail as expected and hosted validation runs check mode. T329 · T330 · T331 · V063
-- [x] 🟢 Keep generated clients usable independently of Bun and Rossa server internals; consider optional Yvee integration without requiring Yvee. — Generator output uses standard Fetch and compiles in an isolated packed consumer under TypeScript 5.9.3 and 7.0.2 without Bun or server internals; no Yvee dependency is required. T324 · T325 · V062
-- [x] 🟢 Explicitly distinguish HTTP typed clients from WebSocket and MCP contracts; design protocol-specific typed clients only where justified. — Rossa v0.2.0's generator is scoped to ordinary HTTP request/response operations. SSE requires streaming/reconnect behavior, WebSocket message formats are application-defined, and MCP uses JSON-RPC/SDK semantics; no shared protocol-specific client is justified. T332 · [OpenAPI/client guide](./openapi.md) · [WebSocket guide](./websockets.md) · [SSE guide](./sse.md) · [MCP guide](./features.md#mcp-model-context-protocol)
+Decorated HTTP operations expose immutable descriptors for generation of
+OpenAPI 3.1 documents and standalone TypeScript Fetch clients. The OpenAPI
+generator rejects unsupported schema projections and route conflicts. Client
+inputs model declared wire fields; results distinguish declared statuses,
+unexpected statuses and transport/input/auth/decode failures. Generated
+clients use standard Fetch and do not import Rossa or Bun. They make one
+request per invocation and do not generate WebSocket, MCP or SSE clients.
+See [OpenAPI and client generation](openapi.md) and [operation input contracts](operation-input.md).
 
-**Acceptance:** changing a server contract produces a meaningful client type change; OpenAPI validation passes; generated clients pass real-server integration tests; no duplicate handwritten API types are required for supported cases.
+**Acceptance guidance:** keep snapshots deterministic, verify generated output
+with a consumer compiler, and exercise declared and unsupported contract
+cases. Keep each non-HTTP protocol on its own contract.
 
 ## 10. Real-time infrastructure (R10 — P1)
 
-- [x] Audit existing WebSocket room, presence, broadcast, message history and throttling APIs before extending them. — T013 audited current room/presence/broadcast/history/throttling APIs before extension; source, tests and [WebSocket guide](./websockets.md) capture the existing scope. See T036 and T013.
-- [x] Define connection identity, subscription authorization, room capacity and membership cleanup semantics. — Guard-populated identity is carried to hooks; handshake authentication remains distinct from per-room/action authorization. `capacityTopics()` can reject pre-upgrade with 503, late `subscribe()` enforces capacity, and open/close failures clean membership. Root focused WSS/SSE rerun passed 23 tests/2,601 assertions; single-process only, with no cross-process or real slow-peer claim. See T250, T252, [WSS security boundaries](./websocket-security-boundaries.md), and T013.
-- [x] Define broadcast success/failure accounting, ordering guarantees and delivery limitations; distinguish accepted from actually delivered messages. — `doc/websockets.md` specifies per-topic `sent`/`dropped`/`backpressured`/`oversize`, sender-copy behavior, unique-topic de-duplication and first-seen call/result order. Positive Bun status is transport acceptance, not client consumption; 0 means dropped for a subscriber or no subscribers. Root passed focused publish tests (9/33), typecheck and diff check. No durable delivery, client acknowledgment, cross-topic/concurrent ordering or real slow-consumer guarantee is claimed. See T253, T254, [publish guide](./websockets.md), and [Bun publish result](https://bun.com/reference/bun/ServerWebSocket/publish).
-- [x] 🟡 Enforce bounded queues, backpressure handling, message size limits and slow-consumer policies. — Bun's `backpressureLimit`/`closeOnBackpressureLimit`, incoming `maxPayloadLength`, Rossa's topic payload limit and `drain()` forwarding are documented and locally checked; apps must also bound work queued before send. T293 observed a true non-reading loopback peer produce `send() === -1` and a positive buffered amount under a 32 KiB limit; T295 tightened handshake validation. This does not qualify `publish()`/drain timing, fairness, aggregate capacity, or application-owned queued work. See T255, T256, T293, T295, and [WebSocket guide](./websockets.md).
-- [x] 🟡 Support heartbeat/idle handling and predictable reconnection patterns; avoid promising exactly-once delivery. — The pinned Bun 1.4.5 `idleTimeout`/`sendPings` settings and client-owned reconnect/recovery are documented; root close-hook tests pass 3/5. T294 observed live idle closure with pings disabled and an 18-second open connection with Bun pings enabled. Bun's client handles protocol control frames internally, so pong frames were not directly observed. No proxy timing, reconnect guarantee, replay, or exactly-once claim is made. See T257, T258, T294, and [WebSocket guide](./websockets.md).
-- [x] Provide optional typed event contracts and runtime message validation. — The runnable group-chat example derives `ChatCommand` from an application-owned Rossa schema and calls `safeParse` before dispatch; its guide explains that `wssMessage<T>` is type-only. Loopback tests cover malformed JSON, wrong field types, unknown commands, stable non-reflective errors, no persisted side effect and a valid later join on the same connection. The compile fixture proves inferred field types. Root and independent V067 checks pass. See T335, V066, and V067.
-- [x] Define history storage interfaces, retention, pagination and tenant isolation; avoid unbounded in-memory history. — The existing `TopicHistoryStore.save(topic, frame)` / `recent(topic, limit)` remains the separate bounded join replay path. The runnable SQLite reference exposes authenticated application-owned HTTP pages with immutable positions, HMAC-signed expiring cursors bound to authorized tenant/topic scope, default 50 and max 100 pages, 10,000 retained rows per partition, and 64 KiB serialized-frame limit. Pages read newest first and return oldest-to-newest; strict cursor boundaries exclude appends, and a pruned anchor remains usable. Nine focused tests/32 assertions, typecheck, diff check, live seeded HTTP page and independent V069 pass at the demonstrated SQLite example scope. See T336, T337, T338, V068, V069, and T334.
-- [x] 🟡 Verify SSE framing, event IDs, retry hints, heartbeats, cancellation, proxy buffering guidance and Last-Event-ID semantics where replay is offered. — The SSE guide and focused loopback tests cover framing, metadata order, ID/retry behavior, the retry clamp, cancellation, no automatic heartbeat, and no framework-managed Last-Event-ID replay. Production guidance requires unbuffered pass-through and deployed-path timeout checks. No deployed proxy was tested or qualified. See T251, T252, T339, [SSE guide](./sse.md), and [production guidance](./production-support.md).
-- [x] 🟡 Test disconnect storms, room churn, burst traffic, slow consumers, malformed messages and long-lived connections. — Root focused WSS suite passed 14 tests/2,573 assertions across six files: 24 live clients closed concurrently; 500 manager-state churn cycles; repeated cleanup; message burst/frame limits; malformed application messages; and close lifecycle. T293 added a bounded true non-reading peer backpressure observation; T294 observed an otherwise-idle connection remain open for 18 seconds with Bun pings enabled. Production-scale storms, heap/long soak and proxy behavior remain open. See T261, T262, T263, T293, T294, and T117.
+Decorated WSS controllers support handshake guards, per-connection state,
+topics, membership, presence, broadcasts and configured message/capacity
+limits. Local manager state is process-scoped. Optional Redis-backed shared
+presence and broadcast adapters have separate-process tests, but Pub/Sub is
+best-effort: acceptance by a transport is not client delivery, and there is
+no durable broadcast, total order, high availability or cross-region claim.
+Topic history adapters own durable retention.
 
-**Acceptance:** under the declared load envelope, resource use stays bounded, unauthorized subscriptions fail and disconnected clients leave no stale membership. Real-time guarantees are explicit.
+SSE helpers emit server-to-client event streams and clean up supported
+producers on disconnect. Rossa does not retain an SSE replay log, read
+`Last-Event-ID` automatically, or send automatic heartbeats. Proxy buffering
+and timeout behavior must be checked in the deployment. See [WebSocket guide](websockets.md),
+[SSE guide](sse.md), and [shared-state adapters](shared-state-adapters.md).
+
+**Acceptance guidance:** test handshake authorization, membership cleanup,
+capacity and cancellation; distinguish attempted, accepted and delivered
+messages; test adapter failure and tenant boundaries; document replay and
+proxy behavior only when independently evidenced.
 
 ## 11. MCP and AI-connected services (R11 — P1)
 
-- [x] Audit supported MCP specification revisions, transport modes and capability negotiation; publish a compatibility table rather than claiming blanket compliance. — Verified at the declared matrix scope: installed server SDK 2.4.0 advertises five revisions and focused tests initialize all five; the production-support matrix identifies POST Streamable HTTP response modes, notifications, GET/DELETE limits, tools-only capability, the single `2026-07-28` probe, and unverified session resumption/GET SSE/resources/prompts/cancellation. Current root suite passed 30 tests/145 assertions. No blanket compliance claim. See T266, T014, T017, T025, T027, and T032.
-- [x] Test initialization, request IDs, JSON-RPC errors, notifications, tool listing and tool calls; verify optional capabilities only when advertised. — Tested advertised SDK revisions, tools-only capability, notifications and errors; pinned independent-client initialize/list/call and tenant isolation also pass. See T014 and T025.
-- [x] 🟡 Verify Streamable HTTP and session handling against the chosen specification; document compatibility with legacy transports if supported. — T264 confirms the tested legacy POST path returns no `Mcp-Session-Id`, serves calls independently, creates a fresh server per exchange and supplies each request context. Subscription delivery, replay, reconnect and session resumption remain unqualified; GET SSE, DELETE behavior beyond 405, and cross-process behavior are outside the probe. This is a bounded compatibility statement, not blanket Streamable HTTP conformance. See T264 and T298.
-- [x] Define tool metadata, descriptions, JSON Schema inputs/outputs and protocol-appropriate error handling. — Verified for the exercised tools: current MCP suite passed 30 tests/145 assertions covering descriptions, input JSON Schema, output schema/structured content, invalid inputs/outputs, missing tools, IDs and protocol errors. See T268, T014, and T032.
-- [x] Consider resources and prompts if useful; keep optional capabilities modular. — Considered: current checked-in applications have no resource/prompt use case, and Rossa controllers can register these SDK capabilities without a framework API change. Keep the v0.2 example tools-only and document the boundary; no additional built-in abstraction is justified. See T269 and [compatibility matrix](./production-support.md#capability-and-evidence-matrix).
-- [x] 🟡 Apply authentication, per-tool authorization, origin checks, tenant isolation, request limits and cancellation policies. — Existing auth/origin/tenant tests plus T265 confirm rejection before tool setup, SDK input-schema bounds, and request AbortSignal propagation for POST. Non-cooperative callback work continues after abort; per-tool/resource authorization and cooperative operation cancellation remain app-owned, and other modes are unqualified. See T265, T298, T014, and T032.
-- [x] Avoid executing arbitrary tool inputs as code, shell commands or unrestricted queries; require explicit tool author policies for side effects. — Verified for the checked-in example: fixed handlers, per-tool principal permissions, bounded Zod inputs and tenant-scoped bound data queries; packed official-client evidence covers tenant isolation. Arbitrary application tools remain application-author responsibility. See T267, T014, T025, and T027.
-- [x] Verified — local candidate snapshot. The shared R15 per-app sink emits the T340 six-field metadata-only callback outcome event with exchange correlation, bounded tool/mount identity and duration. Focused tests cover result classification/preservation, cancellation and listener cleanup, payload/error/caller-metadata redaction, sink isolation/saturation, guard/input/unknown-tool exclusion and the SDK output-validation boundary. The official packed MCP client smoke checks HTTP health, tenant isolation and telemetry for all three tools. A strict packed TypeScript consumer checks the helper and event/options declarations against the candidate API manifest. 51 focused tests/267 assertions, typecheck, packed MCP/package smokes and diff check passed; V071/V072 independently reviewed the corrections and declaration evidence. SDK 2.4.0 supplies no callback signal, so mounted cancellation comes from the HTTP request; batch, hosted and published artifacts are not claimed. R15 remains separate. T270 · T340 decision · T341 · T342 · T343 · V071 · V072 · T344 root acceptance
-- [x] Provide executable example exposing ordinary HTTP and MCP endpoints in one Rossa application; test against at least one independent MCP client. — `examples/mcp/server.ts` registers `GET /health` and the authenticated `/mcp` controller together; the packed-candidate smoke verifies both plus alpha/beta isolation using `@modelcontextprotocol/client@2.4.0`. See T027, T025, T024; V003 independently identified the initial missing HTTP route, now resolved.
+Rossa mounts decorated MCP controllers backed by the official server SDK.
+Global and class guards run before the configured handler, and request-local
+context is supplied to its builder. The qualified subset covers POST
+Streamable HTTP tool flows, notifications, selected JSON-RPC behavior and a
+packed official-client example. It does not establish blanket protocol
+compliance: GET SSE, session resumption, resources, prompts, subscription
+delivery and broader cancellation remain unqualified. Origin is not
+authentication; tool authorization and side-effect policy are application
+owned. See [MCP feature reference](features.md#mcp-model-context-protocol)
+and the [support matrix](production-support.md#capability-and-evidence-matrix).
 
-**Acceptance:** protocol conformance and interoperability tests pass for declared capabilities; unauthorized tools cannot be invoked; MCP failures do not destabilize unrelated HTTP services.
+**Acceptance guidance:** test the exact advertised capability and transport,
+guard-before-discovery/call ordering, tenant isolation and declared schemas
+with an independent client for interoperability claims. Name untested
+transports and capabilities.
 
 ## 12. SQL repository and storage (R12 — P1)
 
-- [x] Audit supported engines and native Bun integration; document SQLite-specific and other SQL dialect behavior separately. — Verified audit matrix: SQLite alone has runtime qualification; PostgreSQL/MySQL only have SQL-rendering assertions; MariaDB is registered but has neither an actual-server run nor independent renderer evidence. See T271, T272, and [database guide](./db.md).
-- [x] Ensure parameter binding for untrusted values; validate dynamic identifiers against allowed names rather than treating them as bindable values. — SQLite qualification confirms bound values and rejects unknown identifiers; see T015 and the existing audit evidence.
-- [x] Define transaction boundaries, rollback on exceptions, nested-transaction/savepoint behavior and concurrent access rules. — Verified for runtime-qualified SQLite: `transaction()` commits on resolution and rolls back/rethrows callback failures; nested `begin()` is rejected; callers can use explicit Bun savepoints; a competing writer is bounded by `busyTimeoutMs`. Root focused suite passed 4 tests/25 assertions. Other engines remain runtime-unqualified. See T273, T275, and [database guide](./db.md#transactions).
-- [x] Provide typed query results and explicit mapping behavior; avoid pretending compile-time SQL types guarantee database correctness. — T352 ratified and T354 verified the opt-in mapped repository view, explicit application decoder, sanitized decode errors, and rollback for mapped write decode failures. Focused SQLite suite, typecheck, package smoke, and independent V073 passed. Runtime result mapping on other registered SQL engines remains unqualified and is not claimed. T352 · T354 · V073
-- [x] Define connection lifecycle, busy/lock handling, connection pooling where relevant, and bounded retries for safe operations. — T356 ratified caller-owned bounded retries for safe SQLite reads. T357 documents connection ownership and timeout separation, adds a runnable app-owned example, qualifies structured `SQLITE_BUSY` on Bun 1.4.5, and verifies retry exhaustion, deadline, cancellation, and failure propagation. Root and independent V074 checks passed. T359 fixed the packed guide link; push and PR runs 46831447263 and 46831453655 passed on the corrected SHA. SQLite-only evidence; other engines remain unqualified. Decision · T357 · V074 · T359 · Existing SQLite evidence
-- [x] 🟡 Document SQLite WAL configuration, durability trade-offs, checkpoint behavior, indexes and deployment constraints; benchmark defaults before selecting them. — Config/index tests pass; a local three-sample-per-mode profile compared WAL/NORMAL and FULL with zero errors. NORMAL median 8,111.63 cycles/s versus FULL 4,200.21; this supports the trade-off for one sequential workload only, not production defaults. See T280, T284, T279, and [database guide](./db.md).
-- [x] 🟡 Provide migration/versioning strategy, schema compatibility checks and backup/restore guidance; do not silently apply destructive migrations. — App-owned ordered/versioned migration and compatibility checks plus restore-drill guidance are documented; `syncColumns()` remains a limited non-versioned helper. Root snapshot test passed `VACUUM INTO`, reopen, integrity and row checks. Rossa has no migration/backup helper and no production restore drill is claimed. See T281, T285, T279, and [database guide](./db.md#schema-changes).
-- [x] 🟢 Support pagination, bulk operations and efficient query patterns without requiring a full ORM. — T360 ratifies bounded, atomic SQLite `DbRepository.insertMany()` with a direct insert count, plus indexed keyset pagination guidance using `findMany()`. The existing offset `paginate()` has no explicit ordering. Root 110-test/466-assertion suite, typecheck and diff check pass; V075's packed-fixture issue was corrected and V076 passed. Hosted push and PR workflows both pass Ubuntu/macOS and TypeScript 5.9.3/7.0.2 packed consumer checks on exact SHA `8d926b862e921158591827ba0360cdf6f00bf2cc`. Decision · Implementation and hosted acceptance · V075 · V076 · Root acceptance · Audit
-- [x] Test constraints, transaction rollback, injection attempts, concurrent writes, large result sets and resource cleanup. — Root focused SQLite run passed 38 tests/176 assertions across four files: hostile bound values/identifier rejection and constraints; callback/savepoint rollback; bounded competing writers; ordered 1,200-row reads and immediate close/reopen. This is bounded local SQLite evidence, not a production-scale capacity claim. See T274, T277, T015, and T236.
+`DbRepository` offers typed CRUD/filter operations, schema definitions,
+transactions, indexes and inspection. Values are bound and dynamic identifiers
+are checked against repository metadata. SQLite is runtime-qualified for the
+documented file-backed setup, WAL and tested transaction/concurrency behavior.
+WAL still permits one writer at a time. PostgreSQL, MySQL and MariaDB adapters
+are exported, but have no real-engine runtime qualification. Rossa does not
+provide a general ORM or destructive migration runner. See [database guide](db.md)
+and [dialect support notes](../src/db/dialects/README.md).
 
-**Acceptance:** repository behavior is safe and deterministic across supported databases; rollback and failure tests pass; performance results disclose durability settings.
+**Acceptance guidance:** prove binding, transaction rollback, mapping,
+contention and cleanup against the real engine before extending an engine's
+support claim. Keep migration and backup responsibility explicit.
 
 ## 13. Plugins and extensibility (R13 — P1)
 
-- [x] 🟢 Define a minimal plugin contract with explicit registration, initialization and cleanup. — `usePlugin()` plus async `start()` preserves synchronous `serve()` for existing apps; optional async disposers run after drain or reverse rollback. Root, independent and hosted acceptance passed on `50268ae`. Decision · Implementation · V078 · Root acceptance
-- [x] 🟢 Specify ordering, dependency requirements, duplicate registration and failure semantics. — Full dependency preflight, stable topological order, duplicate/missing/self/cycle rejection, reverse rollback and aggregated cleanup errors are tested. Decision · Implementation · V078 · [Hosted run 46841419226](https://github.com/MARKjotep/rossa/actions/runs/46841419226)
-- [x] 🟢 Support scoped route/guard configuration if useful; prevent accidental leakage of plugin state across applications. — Two apps reuse plugin definitions and independently serve contributions/services; cleanup remains app-scoped. Root suite passed 24/96 and V078 passed. Implementation · V078 · [Hosted run 46841427492](https://github.com/MARKjotep/rossa/actions/runs/46841427492)
-- [x] 🟢 Provide stable extension points for schemas, logging, authentication, storage, WebSocket adapters and MCP integration. — Public context provides controller, guard, MCP controller and typed service ports; example and MCP/transitive-service tests exercise composition without claiming built-in adapters for every subsystem. Decision · [Plugin guide](./plugins.md) · [Example](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/examples/plugins/basic.ts) · V078
-- [x] 🟢 Avoid exposing private internals as a public plugin API; publish compatibility rules. — Context exposes only supported contribution methods; legacy sync `serve()` signature/handle is preserved for no-plugin apps. Root export declarations and both packed compiler consumers pass. Decision · [Plugin guide](./plugins.md) · Root acceptance · [Hosted run 46841419226](https://github.com/MARKjotep/rossa/actions/runs/46841419226)
-- [x] 🟢 Consider tree-shakable or optional subpath modules for heavyweight integrations; verify package exports and actual bundle behavior. — The package exports only `"."`; Bun 1.4.5 minified fixtures show the full root namespace adds 77,250 bytes over a `Rossa`-only import, while plugin helper/error exports add 185 bytes. Keep the root-only export for v0.2.0 based on the current bundle measurement; retain the R16 CLI/tooling acceptance work. Decision · Measurement · Root acceptance
-- [x] 🟢 Publish a minimal plugin example and test plugin composition, startup failure and teardown. — Runnable example plus ordering, isolation, MCP, service, initializer/bind/ready rollback, drain-before-dispose and exactly-once teardown tests pass locally, independently and in both hosted OS jobs. [Example](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/examples/plugins/basic.ts) · Implementation · V078 · Root acceptance
+`app.usePlugin(...plugins)` registers plugins explicitly on one app.
+`createPlugin()` defines reusable factories, and Rossa includes opt-in
+`healthPlugin()` and `requestLoggingPlugin()` factories. `app.start()` runs
+initializers in dependency order. Startup failure rolls back
+completed plugins; cleanup attempts all disposers and reports failures.
+Plugin contexts expose narrow controller, guard, MCP and typed-service
+contributions without exposing router internals. There is no general-purpose
+dependency-injection container or plugin subpath package API. See [plugin guide](plugins.md).
 
-**Acceptance:** independently authored plugins can compose without modifying Rossa core; documented lifecycle and ordering match tests.
+**Acceptance guidance:** test dependency ordering and cycles, duplicate
+registration, two-app isolation, startup rollback, cleanup failures and
+consumer-visible types. Keep additions within the documented extension
+boundary.
 
 ## 14. Horizontal scaling and distributed state (R14 — P1)
 
-- [x] Document all process-local state: rooms, presence, rate counters, sessions, caches and other stores, as applicable. Evidence: [`doc/production-support.md` process-local inventory](./production-support.md#process-local-state-inventory) (T286).
-- [x] 🟢 Define storage/transport adapter interfaces with explicit atomicity, TTL, serialization and failure semantics. — T374 ratified capability-specific atomic rate, versioned session, expiring presence and bounded broadcast contracts with strict JSON, TTL and failure rules. T375 implements and documents the ports; V080 passed after correcting lossy array serialization. Root packed manifest/runtime/type smoke passes. These are contracts only; no distributed backend is claimed. Decision · Interfaces · V080 · Packed API
-- [x] 🟢 Keep in-memory defaults for single-process use; provide optional Redis-compatible adapters where justified. — Existing behavior stays process-local by default. The Redis atomic rate store is opt-in and does not fall back locally on backend failure. The Redis integration and OS/package matrices pass on `86e6fd91c213a03341f6f96136eb2b7993f4ba5a`; see push run [46870408996](https://github.com/MARKjotep/rossa/actions/runs/46870408996) and PR run [46870424318](https://github.com/MARKjotep/rossa/actions/runs/46870424318).
-- [x] 🟢 Implement distributed rate-limit operations atomically; test concurrent instances, expiry and dependency failure. — Redis Lua performs fixed-window consume and expiry atomically; two independent clients/guards cover allowance, expiry, malformed counters and outage. Redis and OS/package gates pass on `86e6fd91c213a03341f6f96136eb2b7993f4ba5a`; see push run [46870408996](https://github.com/MARKjotep/rossa/actions/runs/46870408996) and PR run [46870424318](https://github.com/MARKjotep/rossa/actions/runs/46870424318).
-- [x] 🟢 Design cross-instance WebSocket broadcasting and presence with instance identity, stale-member cleanup, duplicate handling and documented delivery guarantees. — Redis-backed tenant-scoped `*Shared` APIs and two independent public Rossa processes verify fan-out, shared roster and stale lease cleanup. Root, V089 and same-SHA push/PR Redis plus OS/package jobs pass on `86e6fd91c213a03341f6f96136eb2b7993f4ba5a`; see T400, [WebSocket guide](./websockets.md), [push run](https://github.com/MARKjotep/rossa/actions/runs/46870408996) and [PR run](https://github.com/MARKjotep/rossa/actions/runs/46870424318).
-- [x] 🟢 Support shared session storage and revocation across instances if session functionality is offered. — `createRedisSessionStore()` atomically creates, updates, rotates and revokes versioned records with server-enforced TTL. Redis/session tests pass 8 tests/86 assertions, including two Rossa processes; Auth passes 66/412. Same-SHA push and PR Redis/Ubuntu/macOS workflows pass on `86e6fd91c213a03341f6f96136eb2b7993f4ba5a`; see T414, [session guide](./session-auth.md), [push run](https://github.com/MARKjotep/rossa/actions/runs/46870408996) and [PR run](https://github.com/MARKjotep/rossa/actions/runs/46870424318).
-- [x] 🟡 Document load-balancer requirements, sticky-session trade-offs, proxy timeouts, health checks and rolling deployment behavior. Generic guidance is documented in [`doc/production-support.md`](./production-support.md#load-balancers-and-rolling-replacement); no proxy or rolling deployment is qualified (T289).
-- [x] Test two or more independent Rossa processes; simulate adapter outages, reconnects and process termination. — T469/T481 verify distinct worker PIDs, shared rate/session/WSS behavior, fail-closed outage, Redis service restart, same-client reconnect, abrupt worker cleanup, and the bounded lost-reply/explicit-retry probe (Redis 8.12.0; 4 outer process tests and 49 nested contracts, zero skips). The lost-reply case uses native `INCR` with automatic reconnect disabled; it does not establish exactly-once behavior for adapter scripts or automatic replay. Hosted same-SHA gates remain in the release checklist. T469 · T481
+The default in-memory rate counters and WSS state are process-local. Optional
+Redis adapters provide atomic rate-limit storage, versioned session storage and
+shared WSS presence/broadcast APIs. Each adapter covers a specific contract;
+using one does not make unrelated framework state distributed. Redis Pub/Sub
+does not provide durable delivery or high availability. Redis HA, replication,
+cross-region consistency and deployment-wide capacity are not qualified. See
+[shared-state adapters](shared-state-adapters.md) and the
+[process-local state inventory](production-support.md#process-local-state-inventory).
 
-**Acceptance:** multi-instance examples behave according to documented consistency guarantees; failure policies are explicit and tested. Do not advertise distributed correctness before these tests pass.
+**Acceptance guidance:** specify atomicity, expiry, failure and recovery
+semantics per adapter; test independent clients or processes where the claim
+requires them; keep default local behavior and adapter limits distinct.
 
 ## 15. Observability and production operations (R15 — P1)
 
-- [x] Provide structured logging hooks and configurable logger adapters; include request ID, route, status, duration and error code. — T470 adds the typed per-app HTTP/MCP event sink, validated correlation and bounded trace context, fixed route/outcome labels, status, duration and stable error identification. Redaction, sink saturation/failure, and disabled-path behavior pass focused tests. Request duration ends at response selection; stream lifetime remains a separate connection metric. T470
-- [x] Accept or generate correlation IDs safely; propagate trace context where supported. — T470 shares trusted request-ID validation between HTTP/MCP, replaces invalid/untrusted IDs, validates bounded W3C version 00 context, and exposes values only to the opted-in request context. T487 additionally verifies one per-request ID across HTTP outcome, MCP callback context and MCP outcome for absent, invalid, untrusted and trusted-valid input. T470 · T487
-- [x] Expose optional metrics for latency, throughput, errors, active connections, room counts, queue pressure, database latency and MCP tool execution. — T472 adds opt-in per-app HTTP/MCP aggregation, explicit DB timing and process-scoped WSS gauges with fixed latency buckets and bounded asynchronous sink delivery. The adapter/exporter remains application-owned. T472
-- [x] Use bounded-cardinality labels; never place raw URLs, tokens or user IDs in metric labels by default. — T472 floods 10,000 observations and verifies fixed series shape; route, tool, SQL, request, user, tenant, token and payload data are not metric labels. Sink concurrency is capped at 64 with excess events dropped safely. T472
-- [x] Consider OpenTelemetry-compatible instrumentation and exporters as optional modules. — T472 records a semantic mapping and cost/boundary evaluation. No exporter dependency or public exporter API was added; adding one requires a separate interface decision. T472 · [OpenTelemetry evaluation](./observability.md#optional-bounded-metrics)
-- [x] Provide diagnostics for registered routes, guards and plugin lifecycle without exposing sensitive data publicly. — T471 adds a deterministic, frozen app-local snapshot with route/guard/plugin lifecycle metadata, redaction, isolation, startup rollback and disposal tests. It adds no public HTTP endpoint. T471
-- [x] 🟡 Publish deployment examples, reverse-proxy guidance and a production troubleshooting runbook. The single-process layout, generic proxy boundaries, and linked runbook are documented; no specific proxy or deployment is qualified (T287–T288).
+Optional framework events cover selected HTTP/MCP outcomes, bounded in-memory
+metrics, explicit database timing, process-scoped WSS gauges and deterministic
+redacted diagnostics. Sink delivery is bounded and best-effort; shutdown does
+not flush. Diagnostics and metrics are not exposed over HTTP by default.
+There is no OpenTelemetry exporter or deployment-wide telemetry guarantee.
+Applications own sink delivery, access control, retention and operational
+alerting. See [observability](observability.md), [diagnostics](diagnostics.md),
+[operations runbook](operations-runbook.md), and [security boundaries](security-boundaries.md).
 
-**Acceptance:** a developer can diagnose a slow request, failed guard, overloaded socket or failed tool call using correlated telemetry without exposing secrets.
+**Acceptance guidance:** assert stable event identity, request isolation,
+redaction, bounded storage and failure behavior. Treat custom sinks and local
+diagnostic snapshots as operational data requiring application controls.
 
 ## 16. Developer tooling and optional services (R16/R17 — P2)
 
-- [x] Provide a lightweight CLI for scaffolding, route listing, contract generation and diagnostics; avoid forcing a proprietary build workflow. — T473 packages an explicit-entry Bun CLI for help, scaffolding, route listing, contracts and redacted diagnostics. The packed CLI smoke and generated consumer tests pass; hosted OS validation remains in the release checklist. T473 · T477
-- [x] Provide controller/resource generators that use existing Rossa grammar and generate tests. — T473 emits class/controller and resource scaffolds plus registration tests using the existing route grammar. Packed consumer tests and strict TypeScript compilation pass. Resource creation intentionally returns 501 until application behavior is implemented. T473 · T477
-- [x] Consider file-based discovery as opt-in; explicit registration remains deterministic and supported. — T473 evaluated discovery and retained explicit app entry points and `app.usePlugin()` registration because filesystem order, re-exports and module side effects are ambiguous. The decision is documented; no discovery mechanism is claimed. T473 · [CLI guide](./cli.md#discovery-decision)
-- [x] 🟡 Document Bun 1.4.5 native `--watch` and existing startup cleanup/rethrow behavior; no Rossa watcher is added. This confirms the documented process-restart path but does not qualify editor-specific hot reload or cross-platform watcher behavior (T291).
-- [x] Provide starter applications for REST, authentication, SQLite, real-time and MCP. Existing runnable examples are indexed in [`examples/README.md`](https://github.com/MARKjotep/rossa/blob/bf587ac38a0a91a8a1db81de73032992bbeac2ed/examples/README.md); SQLite is shown through integrated apps and the database guide (T290).
-- [x] Consider lightweight dependency injection with explicit lifetime semantics (application/request/transient) only if real use cases justify it. — Considered: no checked-in application requires a general DI container. Keep explicit plugin service tokens and request context; do not add a second implicit resolution system. Reopen only with a concrete consumer requirement.
-- [x] Consider optional background jobs, scheduling and durable queues; define retry, idempotency, leasing and recovery before claiming reliability. — Considered: no current example requires an in-process scheduler or durable queue. Keep queue ownership with the application and add no reliability claim or subsystem without a concrete workload.
-- [x] Consider interoperability with existing logging, validation, database and queue ecosystems before implementing substitutes. T292 reviewed Standard Schema, Bun SQL/dialect adapters, the official MCP SDK, console logging and the absence of a general queue subsystem; retain these seams and add no substitute without a concrete use case. See T292.
+The optional `rossa` CLI scaffolds controller/resource files and inspects
+routes, contracts and redacted diagnostics from an explicit app entry point.
+Inspection does not start the server or discover/register files. Scaffolding
+refuses overwrite and escaping output paths. Bun's `--watch` is the documented
+development reload path; it is not a graceful async-resource shutdown
+guarantee. Runnable examples cover REST/guards, authentication, SQLite,
+real-time, MCP and plugins. See the [CLI guide](cli.md) and
+[repository example index](https://github.com/MARKjotep/rossa/blob/a679f990ee10f025df0ea8c1d54296525a2df3f3/examples/README.md).
 
-**Acceptance:** tooling reduces setup and debugging effort without increasing production dependencies or compromising the core grammar.
+Rossa intentionally does not include a background job queue, scheduler or
+durable job engine. Applications own those services and their persistence.
+Typed plugin services are app-scoped, not a general DI system. No capability
+claim is made for automatic project discovery or code generation beyond the
+documented CLI commands.
 
-## 17. Competitive differentiation checklist
+**Acceptance guidance:** verify packed CLI behavior in a clean consumer,
+including path safety and listener-free inspection; run advertised examples
+against the package artifact; keep queue, scheduler and DI proposals separate
+until they have explicit interfaces and acceptance criteria.
 
-| Competitor/category | Strength to learn from                           | Rossa response                                                             |
-| ------------------- | ------------------------------------------------ | -------------------------------------------------------------------------- |
-| Elysia              | Schema inference and typed clients               | Unified contracts without abandoning class-based routing                   |
-| Hono                | Minimal API and composability                    | Small core, optional integrations, clear helpers                           |
-| Fastify             | Validation, serialization, lifecycle and plugins | Measured fast paths, stable extension points, predictable hooks            |
-| NestJS              | Structured applications and mature tooling       | Resource-oriented classes, optional DI and modular integrations            |
-| Raw Bun             | Low overhead and native primitives               | Thin abstractions, native streaming and careful allocation                 |
-| Real-time libraries | Rooms, presence and distributed adapters         | Explicit reliability guarantees and optional cross-process transport       |
-| MCP SDKs            | Protocol compliance and interoperability         | First-class MCP integrated with existing security and application services |
+## Maintaining this guide
 
-- [x] Keep a consistent naming convention and minimize redundant decorators. — Use PascalCase controller classes, lower-case HTTP method names, lower-camel public APIs and one class-level `@route` or `@wss` declaration; keep guards and MCP registration explicit. Existing controller examples follow this grammar.
-- [x] Preserve explicit control of behavior; avoid excessive reflection, magic and implicit global state. — Registration remains explicit; route metadata is resolved once at registration, plugin services are app-scoped, and Redis/shared behavior is opt-in. Do not add implicit discovery or process-global service resolution.
-- [x] 🟡 Benchmark core overhead and practical application workloads separately. — T476 records the completed 140-row core/peer run against archive SHA `400daa7f47f404ba5e2cffa88d1f513af9abf7fc6e8269d0bf8da78b550ab74f`; noisy tail rows remain unscored. Against QA archive v6, T482's matched practical smoke and T483's disabled/enabled smoke pass behavior only (48 requests per app and 256 per telemetry mode); they do not establish throughput or overhead. Per owner direction, resume timed qualification only after benchmarks are the sole remaining release work. T476 · T482 · T483 · T484
-- [x] Publish a feature/support matrix with built-in, optional, experimental and unsupported labels. — `doc/production-support.md` separates availability from evidence status and labels each capability. The matrix defines all four labels, classifies optional rate limiting, unsupported trusted-proxy identity configuration, and built-in/optional integrations; no feature is designated experimental because none is identified as unstable. WSS and MCP evidence rows include the current bounded backpressure and POST cancellation-signal results. No new runtime qualification is implied. See T297 and [production support](./production-support.md#capability-and-evidence-matrix).
-- [x] Publish examples that demonstrate fewer moving parts than an equivalent multi-package stack. — T474 provides matched SQLite notes apps using Rossa and pinned Hono/Zod with the same API, validation, persistence, body limit, host and shutdown behavior. Both passed live parity and SIGTERM tests; the packed Rossa notes app also passed against QA archive v6. Direct dependency counts are 1 versus 3; transitive dependencies are excluded. T474 · T477 · T484
-- [x] Establish a clear compatibility policy and deprecation process. — T308 documents the ratified 0.x compatibility policy in the candidate, linked from README and production support. T305 · T308 · [Policy](./versioning-and-compatibility.md)
-
-## 18. Implementation sequence
-
-1. **Audit and baseline:** inventory current APIs, features, tests and documented behavior; reproduce bugs and record baseline metrics. No broad rewrite.
-2. **Correctness and security:** R01–R03, R05; address release blockers and add regression coverage.
-3. **Contracts and developer experience:** R04 and R09; establish schema/type boundaries before client generation.
-4. **Protocol hardening:** R10–R12; stabilize existing WebSocket, SSE, MCP and repository functionality. Security fixes in these areas belong in step 2, not later.
-5. **Extensibility and operations:** R13–R15; add adapters and telemetry only after interfaces and failure behavior are defined.
-6. **Release candidate:** R06–R08; run full test matrix, performance comparison, package smoke tests, documentation checks and migration review. Benchmarking and CI should also run throughout earlier steps.
-7. **Complete v0.2.0 scope:** execute R14–R17 after the preceding dependencies; all roadmap items are release gates.
-
-Parallel work: use separate branches/worktrees for independent tasks, with at most two implementation workers if using a two-worker agent workflow. Avoid simultaneous edits to shared router, context or contract interfaces. Integrate and independently verify changes before assigning dependent tasks.
-
-## 19. Audit tracker template
-
-Copy one row per checklist item into an implementation tracker. Split large items into independently verifiable tasks.
-
-| Task ID | Priority | Current status | Evidence / file / test | Gap                              | Proposed change                                      | Acceptance test                         | Owner |
-| ------- | -------- | -------------- | ---------------------- | -------------------------------- | ---------------------------------------------------- | --------------------------------------- | ----- |
-| R02-01  | P0       | Unverified     | —                      | Guard order needs audit          | Preserve confirmed semantics; correct docs if needed | Exact scope-order execution trace       | —     |
-| R04-01  | P0       | Unverified     | —                      | Determine typed context coverage | Only after source inspection                         | Compile-time and runtime contract tests | —     |
-| R06-01  | P0       | Unverified     | —                      | Determine benchmark coverage     | Reproduce existing baseline or create it             | Repeatable raw results                  | —     |
-
-Status values: Unverified / Verified / Partial / Missing / In progress / Blocked / Deferred / Not applicable. A task is not Verified merely because a README mentions it; require source and test evidence where applicable.
-
-## 20. Rossa v0.2.0 release gates
-
-- [x] 🟡 All applicable P0 items are verified or have a documented, explicitly approved exception that does not undermine security or correctness. — The Bun/TypeScript hosted matrix and local 964-test Redis suite pass; packed consumers, all 15 example inventory rows, MCP, rollback and contracts have v6 QA-archive evidence. Unscored required performance/SQLite rows, frozen-SHA hosted validation, and fresh final independent review keep this release gate open. T468 · T477 · T481 · T484–T488
-- [x] 🟡 Every advertised production feature passes relevant tests, regardless of priority. — T475's routing/lifecycle/protocol matrix, T487's cross-event request correlation test, and T488's v6 packed runtime matrix cover the documented capabilities, with known limits kept explicit. Final frozen-artifact and hosted OS/Redis qualification remain open. T475 · T477 · T484 · T487 · T488
-- [x] 🟡 No unresolved known critical/high release-blocking security issue or data-integrity defect. — T478's bounded source review found no critical/high issue in reviewed paths; root reran `bun audit` on the current lockfile (53 packages, no vulnerabilities). T485 verified session fencing, stale-cookie rejection, rollback reauthentication, SQLite restore and integrity on the exact local archive. This is not the final independent review or hosted secret scan; both remain open. T478 · T485
-- [x] Routing, guard ordering and failure semantics match the documentation. — T475's live release-behavior assertions and the routing/guard contract suite pass for ordering, rejection, unmatched routes, wrapper unwind and shutdown; the current router behavior is documented in `doc/guards.md` and `doc/routing-paths.md`. T475
-- [x] Decide and verify the supported Bun/TypeScript versions. — Bun 1.4.5 and TypeScript 5.9.3 passed the hosted Ubuntu 24.04 x64 and macOS 15 arm64 matrix on candidate c0db25b9ffd9d2806a2941514b1ce5bd2cfd9f79, including TS 5.9.3 and 7.0.2 packed consumers. T299 · T300 · [Run 46790654274](https://github.com/MARKjotep/rossa/actions/runs/46790654274)
-- [x] Public API and package exports are documented and compatibility-tested. — T305 sets the compatibility policy; T306's packed root export fixture and focused behavior suites passed both hosted jobs. T307 completes the documented-behavior and migration audit for the candidate source delta. The exact published 0.2.0 tarball will establish the 0.2.x comparison baseline. T305 · T306 · T307 · [Run 46790654274](https://github.com/MARKjotep/rossa/actions/runs/46790654274)
-- [x] 🟡 Graceful shutdown, overload limits and resource cleanup are tested. — T475 passes graceful/forced drain, admission and WSS capacity, SSE cancellation, WSS churn/backpressure, plugin disposal and Redis worker cleanup cases. The tests establish these local contracts, not production-wide capacity or every subprocess cleanup path; exact-host qualification remains open. T469 · T475 · T481
-- [x] 🟡 Benchmarks are reproducible and no unverified performance claims are published. — T464 publishes bounded descriptive local comparisons tied to its measured runtime; T476 preserves the later 140-row run and its noisy/unscored disposition. T482/T483 add QA-archive behavior smokes, not timing scores. The v3 timed continuation stopped at the owner's request and is excluded. No production-capacity or telemetry-overhead claim is made. Repeat the required matrix on the frozen candidate once benchmark work is the sole remaining gate. T016 · T464 · T476 · T482 · T483 · T484
-- [x] Real-time and MCP guarantees and limits are documented and tested if shipped. — T475 covers WSS capacity, idle/reconnect, churn, cleanup and live slow-reader backpressure; SSE framing/cancellation and declared MCP auth, origin, isolation, limits and cancellation pass their contracts. T477's packed official-client MCP flow also passes. Unsupported proxy, replay, subscription and cross-process limits remain explicit in the support guide. T475 · T477
-- [x] Single-process versus distributed deployment requirements are explicit. — `doc/production-support.md` limits qualification to one Bun process, identifies process-local state, and disclaims cross-process guarantees; see T017.
-- [x] 🟡 Package artifact installs successfully in a clean project; examples run against the packaged release. — V6 passed clean TypeScript 5.9.3/7.0.2 consumers against the same archive, all 15 packed example runtime rows, official-client MCP, matched notes app parity, and T485's 20-check package rollback. The archive has no frozen source revision and hosted artifact qualification remains open; repeat on the final retained artifact. T477 · T484 · T485 · T488
-- [x] 🟡 Changelog, migration guide, security policy and release notes are ready. — T478 prepared the versioned 0.2.0 release notes, migration guidance and security/support boundaries; T484 passed packaged documentation/link checks. Final source/artifact reconciliation and hosted review remain open. T478 · T484
-- [x] Independent final reviewer records residual risks, deferred work and go/no-go decision. — Process criterion complete: independent review V002 and the updated-branch review V005 record residual risks and a NO-GO. This does not pass the overall release gate or authorize release.
-
-## 21. Prompt for the coding orchestrator
-
-Use this prompt in the Rossa repository, with this roadmap saved at `doc/roadmap-v0.2.md`:
-
-```text
-Read doc/roadmap-v0.2.md and inspect the existing Rossa source, tests,
-package configuration, documentation and public APIs.
-
-PHASE 1 — AUDIT ONLY
-Do not implement or rewrite the framework yet. Create
-.ai/.ai/ROSSA-V0.2-ROADMAP.md with every checklist item classified as Verified,
-Partial, Missing, Deferred, Not applicable or Unverified. Cite exact
-source paths, symbols and test evidence. Separate actual defects from
-new feature proposals and documentation inconsistencies. Run existing
-validation commands if safe and record results. Do not assume a feature
-is missing just because it appears in the roadmap.
-
-Confirm the intended global-first FILO guard ordering with the actual
-implementation and tests. Do not convert FILO to FIFO without explicit
-approval. Preserve the existing resource-oriented class grammar and
-public compatibility unless a change has a justified migration plan.
-
-PHASE 2 — PLAN
-Produce .ai/ROSSA-V0.2-ROADMAP.md with prioritized, dependency-aware
-work packages, affected files, risks, acceptance tests and validation
-commands. Identify decisions requiring owner approval. Prefer fixing
-existing functionality over adding overlapping abstractions.
-
-PHASE 3 — IMPLEMENT ONLY AFTER PLAN APPROVAL
-Delegate at most two independent implementation workers concurrently.
-Give each worker a separate task specification and non-overlapping
-write scope. Use separate worktrees when necessary. Each task must
-include objective, relevant files, constraints, acceptance criteria,
-validation commands and a report path. Independently validate results,
-resolve integration failures and update the audit tracker. Never claim
-success for a skipped or failing validation command.
-
-Finish with a release-readiness report, benchmark evidence, unresolved
-risks and recommended next tasks. Do not publish a package or change
-production infrastructure without explicit authorization.
-```
-
-## Reference points for implementation research
-
-Use current upstream documentation and pin the applicable versions when implementing; these links are reference starting points, not evidence that Rossa currently implements a feature.
-
-- Bun HTTP and runtime APIs: https://bun.sh/docs
-- Rossa package: https://www.npmjs.com/package/rossa
-- Elysia: https://elysiajs.com/
-- Hono: https://hono.dev/
-- Fastify: https://fastify.dev/
-- NestJS: https://docs.nestjs.com/
-- OpenAPI: https://spec.openapis.org/oas/
-- MCP specification: https://modelcontextprotocol.io/specification/
-- Standard Schema: https://standardschema.dev/
-- OWASP: https://owasp.org/
-- OpenTelemetry: https://opentelemetry.io/docs/
-
-## Scope and limitations
-
-This roadmap expands the earlier published-documentation assessment. It is not a fresh source-code audit, benchmark, security certification or claim about current npm implementation completeness. Priorities are proposed engineering judgments. Verify each item against the current repository before implementation. Keep Rossa Bun-first; cross-runtime support, a full ORM, a full DI container and a durable queue engine are included in the v0.2.0 requirements unless the roadmap explicitly marks an item not applicable.
-
-- **2026-12-01** Root reconciled current evidence: marked R01-10, R07/R08-09 and R10-01 complete with direct report/test links; refreshed stale audit rows using T035/T036 evidence. The checklist is now 18/153 checked; 135 remain open. No implementation or tests were performed in this documentation-only reconciliation.
-- **2026-12-01** Closed R03-03 in checklist order after T087–T096 and V017. T094 corrected two high and one medium independent findings; T096 preserves accurate anonymous session flags during staged reset. Root full suite passed 581 tests/2,862 assertions across 98 files, typecheck, diff check and packed consumer/docs smoke. Roadmap count is now 43/153 checked, 110 open; next unchecked item is R03-11.
-- **2026-12-01** Closed R03-11 after T097 added MCP output-schema evidence and V018 independently passed. Root MCP suite passed 30 tests/145 assertions, typecheck, diff check and the packed official-client 2.4.0 smoke passed. Authorization policy is application-owned; output validation covers declared structured schemas; concurrent cross-tenant isolation and other MCP transports are unqualified. Count is 44/153 checked, 109 open; next unchecked item R04-02.
-- **2026-12-01** Closed R06-01 after T125–T129 and independent V026. The benchmark repository now indexes 17 retained raw JSON records and repeat commands, distinguishes dirty historical evidence from a clean `3a1cbb0` archive rerun, and records runtime, dependency and lock provenance with limits. Root acceptance resolved 20 local links, parsed every staged JSON record, confirmed the recorded lock hash, and passed `git diff --check`. R06-02 peer comparisons and later performance items remain open; release stays NO-GO. Count is 60/153 checked, 93 open; next item R06-02.
-- **2026-12-01** Closed R06-02 after T130–T133 and V028. Bun/Node groups produced 18 framework/workload records (54 zero-error measured samples) for three equivalent HTTP payload classes. V027 found missing dirty-source fingerprint/status precision; T133 corrected exact 200 checks and recorded a 114-file source manifest, and V028 passed the recheck. Root verified all 18 README medians, 23 local links, all source hashes, both lock hashes and `git diff --check`. This closes only R06-02; expanded workload classes remain open. Count is 61/153 checked, 92 open; next item R06-03. Release remains NO-GO.
-- **2026-12-01** Closed R04-02 with T098. Added typed JWT claims and request-local data generics after the original five context parameters; raw headers remain `Headers`, and response schemas stay separate from handler inference. Root focused tests passed 6/6, typecheck and diff check passed. Roadmap count is 45/153 checked, 108 open; next item R04-03.
-- **2026-12-01** Closed R04-03 with T099. Raw `req.json()` defaults to `unknown`; explicit generic overrides are documented as unchecked, while schema guards remain the validated/coerced boundary. Root request-payload/security focused suite passed 19/19 (65 assertions), typecheck and diff check passed. Roadmap count is 46/153 checked, 107 open; next item R04-04.
-
-- **2026-12-01** Closed R06-03 after T134–T141, T136, independent V029 and root acceptance. Final Bun/Node HTTP-policy runs passed 72 samples with zero errors; all 24 median rows and the 117-file dirty-source manifest passed independent/root checks. Error-handler, global guard, localhost/resource and in-memory asset limits are stated. Roadmap is 62/153 checked, 91 open; next is R06-04. Release remains NO-GO.
-
-- **2026-12-01** Closed R06-04 after SQL, realtime and MCP equivalent workloads passed with 30 zero-error rows. V030 findings were resolved; V031 passed, and root corrected its single low wording finding. Root rechecked ten medians, 120 source hashes, artifact provenance, links, MCP build and diff check. Roadmap is 63/153 checked, 90 open; R06-05 is next. Release remains NO-GO.
-- **2026-12-01** Closed R06-05 at scoped local evidence level after T157/T163, root acceptance and V032 PASS. The initial retained HTTP run had six records/18 measured windows with zero measured errors; warmup errors were not retained at that checkpoint. Root verified its 101 source hashes, artifact/manifest/tree/lock provenance, six summary rows, calculations and links. V032's low timestamp-boundary wording finding was corrected and rechecked. Roadmap was 64/153 checked, 89 open; release remained NO-GO.
-- **2026-12-01** Resumed R06-06 from verified repository state. T167/T168/T169/T174 corrected warm-up evidence; V033 passed for refreshed runtime-default data. T177/T178 added explicit no-reuse HTTP policy and T179 captured six artifacts across R06-02/03/04 MCP/05 with 114/117/120/101-file manifests, zero warm-up/measured errors, redacted hosts and unchanged runtime-default files. Independent V034 passed. R06-06 remains open because production workload targets are not available; release remains NO-GO.
+When a behavior, support claim, or acceptance guideline changes, update its
+section here and the linked reference. Record release-specific evidence in the
+checklist and keep the R01–R17 heading anchors stable.

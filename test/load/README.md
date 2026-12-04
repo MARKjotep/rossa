@@ -18,7 +18,7 @@ connection policy, guard/validation path, storage engine and durability mode.
 Record errors, drops and unfinished work; any nonzero count prevents a clean
 parity result. Record server and generator CPU/RSS separately where the harness
 supports it. The policy source is
-[ROSSA-V0.2-RELEASE-CLOSURE.md §17](../../.ai/plans/ROSSA-V0.2-RELEASE-CLOSURE.md).
+[ROSSA-V0.2-RELEASE-CLOSURE.md §17](../../.ai/archive/rossa-v0.2-roadmap/final-release/plans/ROSSA-V0.2-RELEASE-CLOSURE.md).
 
 | Track | Paired workload and controls | Current evidence | Qualification status |
 |---|---|---|---|
@@ -134,7 +134,7 @@ Reproduce the pinned installs with `bun install --cwd=test/load/bench-deps/bun -
 
 ### Next.js Node group (T452)
 
-The [T452 report](../../.ai/reports/T452.md) added a third, separate group: a Next.js 16.5.0 App Router fixture with pinned React 19.3.1 and React DOM 19.3.1 in `test/load/bench-deps/next/` (its own lockfile, SHA-256 `1dcc05666d28c59cbc73902b60ed4ed9da18d4ddf4e9806e78777fce9d9d7f72`). It runs on Node.js with the same three routes, warm-up, sample and `Connection: close` settings as the Node group, starting a production `next start` server per sample. The fixture must be built first:
+The [T452 report](../../.ai/archive/rossa-v0.2-roadmap/final-release/reports/T452.md) added a third, separate group: a Next.js 16.5.0 App Router fixture with pinned React 19.3.1 and React DOM 19.3.1 in `test/load/bench-deps/next/` (its own lockfile, SHA-256 `1dcc05666d28c59cbc73902b60ed4ed9da18d4ddf4e9806e78777fce9d9d7f72`). It runs on Node.js with the same three routes, warm-up, sample and `Connection: close` settings as the Node group, starting a production `next start` server per sample. The fixture must be built first:
 
 ```sh
 bun install --cwd=test/load/bench-deps/next --ignore-scripts

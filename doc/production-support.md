@@ -1,18 +1,13 @@
 # Qualified deployment and support
 
-This page states what the current repository evidence supports. It is not a
-production certification. The planned package release is Rossa 0.2.0. Exact
-candidate `06409b47f2da3e8838b5a6f2784acd6fcdb86273` passed the exact-SHA push
-matrix on Ubuntu 24.04 x64 and macOS 15 arm64, with Bun 1.4.5, TypeScript consumers
-5.9.3 and 7.0.2, Redis integration/process gates, packed examples, MCP and
-secret scanning. See exact push run
-[47137380730](https://github.com/MARKjotep/rossa/actions/runs/47137380730)
-and its PR run
-[47137397000](https://github.com/MARKjotep/rossa/actions/runs/47137397000).
-The PR run passed Ubuntu and Redis jobs; its macOS job was queued when this
-page was updated.
-This does not provide the default-branch retained artifact or signed
-attestation; those remain release gates. The planned support floors are Bun
+Rossa 0.2.0 has qualification evidence for source
+`a679f990ee10f025df0ea8c1d54296525a2df3f3`. The
+[default-branch validation run](https://github.com/MARKjotep/rossa/actions/runs/47244881051),
+attempt 2, passed Ubuntu 24.04 x64, macOS 15 arm64, and Redis integration and
+process gates, and retained the attested archive. The
+[release checklist](release-checklist.md) records the artifact digest and
+exact package checks, including TypeScript consumers, packed examples, and MCP.
+The support floors are Bun
 1.4.5 and TypeScript 5.9.3. Application builds and declaration checks require
 the TypeScript floor. Applications using published JavaScript do not need
 TypeScript installed. Other Bun versions and OS/architecture combinations are
@@ -45,7 +40,7 @@ configurations.
 | Package | Built-in | Tested on selected matrix | Exact candidate `06409b4` passed Ubuntu 24.04 x64 and macOS 15 arm64 hosted install, audit, typecheck, tests, build, TypeScript 5.9.3/7.0.2 consumer checks, packed examples, MCP, Redis gates and secret scans in push run [47137380730](https://github.com/MARKjotep/rossa/actions/runs/47137380730). PR run [47137397000](https://github.com/MARKjotep/rossa/actions/runs/47137397000) passed Ubuntu and Redis jobs; its macOS job was queued at this update. Default-branch artifact retention and attestation remain open release gates. |
 | CLI and generators | Optional | Packed smoke tested; application-owned entry required | The `rossa` CLI help, controller/resource scaffolds, explicit-entry route/contract inspection and redacted diagnostics passed isolated packed-consumer checks. It imports the specified app module and does not start the app. File writes reject traversal, symlink escape and overwrite attempts; run it with only the filesystem permissions needed for the destination. Discovery-by-convention was not adopted; plugin registration stays explicit. See [CLI guide](cli.md). |
 | Observability and diagnostics | Optional | Contract-tested; operational access remains application-owned | HTTP/MCP outcome events, bounded in-memory metrics, explicit DB timing, process-scoped WSS gauges, and deterministic redacted diagnostics have focused tests. Sink delivery is best-effort and bounded; shutdown does not flush. Metrics retain fixed labels, diagnostics expose structural route/plugin metadata, and neither surface is an HTTP endpoint by default. Protect local snapshots and custom sinks as operational data. No OpenTelemetry exporter or deployment-wide telemetry guarantee is provided. See [observability](observability.md) and [diagnostics](diagnostics.md). |
-| Performance | Optional | Descriptive measurements exist; T016 scoring remains open | Package-bound HTTP, SQLite, SSE, WSS, MCP, telemetry and peer-framework workloads are recorded in the benchmark documents. The practical rows remain unscored and some fixed-JSON tail-latency rows exceed variability thresholds. The HTTP/MCP/SQL/SSE client and server share one process; CPU/RSS include both. The WSS run is a short low-rate smoke, not a capacity test. Do not use these records as a final comparative score or production-capacity claim. |
+| Performance | Optional | Selected workloads qualified | The [benchmark guide](benchmarks.md) records package-bound results, including qualified HTTP, practical SQLite, SSE, and Rossa WSS broadcast measurements. Rows that exceeded variability limits remain unscored. Strict capacity attempts and their outcome are documented separately. Interpret each result within its recorded workload, host, and runtime. |
 
 "Tested" refers only to the described tests and environment. It does not imply
 formal certification, security audit, availability target, or support for
