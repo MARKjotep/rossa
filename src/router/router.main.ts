@@ -96,6 +96,19 @@ function routeSegmentCount(path: string): number {
   return count;
 }
 
+function buildParams(paramNames: string[], match: RegExpMatchArray | undefined): Record<string, string> {
+  const params: Record<string, string> = {};
+  paramNames.forEach((name, index) => {
+    Object.defineProperty(params, name, {
+      value: match?.[index + 1] ?? "",
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+  });
+  return params;
+}
+
 /**
  * Segment count of a request path as seen by the matcher. The route regex
  * admits at most one optional trailing slash, so trimming exactly one mirrors
@@ -545,10 +558,7 @@ export class RouterManager {
       const match = cleanUrl.match(route.regex);
       if (!match) continue;
 
-      const params: Record<string, string> = {};
-      route.paramNames.forEach((name, index) => {
-        params[name] = match[index + 1] ?? "";
-      });
+      const params = buildParams(route.paramNames, match);
 
       try {
         return {
@@ -668,10 +678,7 @@ export class RouterManager {
     const rm = route.methods[method];
     if (!rm) return { params: {} };
 
-    const params: Record<string, string> = {};
-    route.paramNames.forEach((name, index) => {
-      params[name] = match?.[index + 1] ?? "";
-    });
+    const params = buildParams(route.paramNames, match);
 
     try {
       return {

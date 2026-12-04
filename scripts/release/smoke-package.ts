@@ -155,7 +155,7 @@ import type { ${publicApi.types.map(name => `${name} as PublicType_${name}`).joi
 const expectedRuntimeExports = ${JSON.stringify(publicApi.runtime)} as const;
 const missingRuntimeExports = expectedRuntimeExports.filter(name => !(name in api));
 if (missingRuntimeExports.length > 0) {
-  throw new Error("The package is missing Rossa 0.2.0 API exports: " + missingRuntimeExports.join(", "));
+  throw new Error("The package is missing API exports from the 0.2.0 compatibility baseline: " + missingRuntimeExports.join(", "));
 }
 const runtimeExportTypes: Record<(typeof expectedRuntimeExports)[number], unknown> = api;
 void runtimeExportTypes;

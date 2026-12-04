@@ -77,7 +77,7 @@ jobs:
       - name: Packed consumer smoke with TypeScript 7
         run: bun run scripts/release/smoke-package.ts 7.0.2
         env:
-          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.1.tgz
       - name: Start disposable Redis for packed examples
         run: |
           redis-server --bind 127.0.0.1 --port 16379 --save "" --appendonly no --daemonize yes --pidfile "$RUNNER_TEMP/rossa-example-redis.pid"
@@ -88,19 +88,19 @@ jobs:
           echo "Disposable Redis did not become ready" >&2
           exit 1
       - name: Packed advertised examples
-        run: bun run scripts/release/smoke-packed-examples.ts "$RUNNER_TEMP/rossa-candidate/rossa-0.2.0.tgz"
+        run: bun run scripts/release/smoke-packed-examples.ts "$RUNNER_TEMP/rossa-candidate/rossa-0.2.1.tgz"
         env:
-          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.1.tgz
           REDIS_URL: redis://127.0.0.1:16379
       - name: Verify tested package provenance
         run: |
-          bun -e 'const fs=await import("node:fs/promises"); const path=process.env.RUNNER_TEMP+"/rossa-candidate/rossa-0.2.0.tgz"; const expected=(await fs.readFile(path+".sha256","utf8")).split(/\s+/)[0]; const actual=new Bun.CryptoHasher("sha256").update(await fs.readFile(path)).digest("hex"); if(actual!==expected) throw new Error("candidate SHA-256 mismatch"); const x=JSON.parse(await fs.readFile(process.env.RUNNER_TEMP+"/rossa-candidate/build-info.json","utf8")); if(x.sha256!==actual||x.source.revision!==process.env.GITHUB_SHA) throw new Error("candidate metadata does not match tested checkout/archive"); if(x.platform.os!==process.platform||x.platform.architecture!==process.arch) throw new Error("candidate platform metadata mismatch"); console.log(JSON.stringify(x,null,2))'
+          bun -e 'const fs=await import("node:fs/promises"); const path=process.env.RUNNER_TEMP+"/rossa-candidate/rossa-0.2.1.tgz"; const expected=(await fs.readFile(path+".sha256","utf8")).split(/\s+/)[0]; const actual=new Bun.CryptoHasher("sha256").update(await fs.readFile(path)).digest("hex"); if(actual!==expected) throw new Error("candidate SHA-256 mismatch"); const x=JSON.parse(await fs.readFile(process.env.RUNNER_TEMP+"/rossa-candidate/build-info.json","utf8")); if(x.sha256!==actual||x.source.revision!==process.env.GITHUB_SHA) throw new Error("candidate metadata does not match tested checkout/archive"); if(x.platform.os!==process.platform||x.platform.architecture!==process.arch) throw new Error("candidate platform metadata mismatch"); console.log(JSON.stringify(x,null,2))'
         env:
-          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.1.tgz
       - name: Packed notes MCP example with official client
         run: bun run scripts/release/smoke-mcp-example.ts
         env:
-          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.0.tgz
+          ROSSA_PACKAGE_TARBALL: ${{ runner.temp }}/rossa-candidate/rossa-0.2.1.tgz
       - name: Secret scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:

@@ -34,13 +34,11 @@ and memory measurements on the packaged candidate.
 
 ## Install
 
-The Rossa 0.2.0 candidate has passed the [release checklist](doc/release-checklist.md).
-The [capability guide](doc/roadmap-v0.2.md) describes what Rossa provides and
-the acceptance guidelines for maintaining it. The published `rossa@0.1.7`
-package is the migration baseline for this release.
-Read the [planned 0.2.0 release notes](doc/release-notes-0.2.0.md) before
-upgrading; session adapters, signing secrets, compression defaults, and
-credentialed CORS have intentional migration requirements.
+Rossa 0.2.0 is the published compatibility baseline. The [capability guide](doc/roadmap-v0.2.md)
+describes supported behavior and its acceptance guidelines. Read the
+[0.2.1 patch notes](doc/release-notes-0.2.1.md) before using the patch candidate.
+Session adapters, signing secrets, compression defaults, and credentialed CORS
+have intentional migration requirements from the earlier 0.1.7 release.
 The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
 build Rossa from source or typecheck its declarations. Applications running the
 published JavaScript do not need TypeScript installed. The hosted CI

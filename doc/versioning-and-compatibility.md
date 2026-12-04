@@ -5,8 +5,8 @@ baselines.
 
 ## The 0.2.x baseline
 
-The published `rossa@0.1.7` package is the concrete migration comparison for
-the planned 0.2.0 release. The 0.2.0 qualification gates and full-roadmap requirements are
+The published `rossa@0.2.0` package is the compatibility baseline for 0.2.x
+patch releases. The 0.2.0 qualification gates and full-roadmap requirements are
 listed in the [v0.2 release checklist](release-checklist.md). The session
 adapter and signing-secret changes are intentional migration steps; see the
 [session migration guide](session-auth.md) and [changelog](../CHANGELOG.md).
@@ -25,9 +25,9 @@ exact final archive must be compared again; see the [release comparison
 notes](release-notes-0.2.0.md). Candidate artifact identity is retained in the
 task evidence record rather than embedded in the package documentation.
 
-After publication, the exact `rossa@0.2.0` artifact establishes the comparison
-baseline for later 0.2.x releases. Record its source commit and tarball
-SHA-256. A 0.x package does not carry a 1.0 compatibility promise; compatibility
+The exact published `rossa@0.2.0` artifact establishes the comparison baseline
+for later 0.2.x releases. Record its source commit and tarball SHA-256 in each
+patch release's evidence. A 0.x package does not carry a 1.0 compatibility promise; compatibility
 changes still require clear release notes and migration guidance.
 
 For 0.2.x, Rossa intends to preserve the `rossa` root import, named runtime and

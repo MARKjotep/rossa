@@ -6,19 +6,29 @@ Notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-The next package target is 0.2.0, with same-candidate release qualification
-still open. The published `rossa@0.1.7` package is the migration comparison;
-the exact published `rossa@0.2.0` artifact will become the baseline for later
-0.2.x releases. See the [v0.2 release checklist](doc/release-checklist.md)
-for the complete roadmap, migration, and release controls.
+The next package target is 0.2.1. The published `rossa@0.2.0` package is the
+compatibility baseline. See the [v0.2 release checklist](doc/release-checklist.md)
+for the original 0.2.0 qualification and migration evidence.
 
-## [0.2.0] — planned; date and final artifact pending
+## [0.2.1] — planned
+
+See the [0.2.1 release notes](doc/release-notes-0.2.1.md) for the patch scope
+and verification status.
+
+### Fixed
+
+- Preserve route parameters named `__proto__` as enumerable own properties in
+  HTTP and WebSocket controller contexts. Keep the raw capture value and the
+  ordinary parameter-object prototype.
+
+## [0.2.0]
 
 See the [versioned release notes](doc/release-notes-0.2.0.md) for the published
 0.1.7 API comparison, intentional compatibility changes, migration examples,
 security boundaries, and rollback procedure. The declaration comparison is
-against the staged T477 tarball; exact-candidate qualification, hosted gates,
-and release approval remain open.
+against the staged T477 tarball. The published 0.2.0 artifact is the baseline
+for this patch release. Its release checklist and original release notes retain
+the historical qualification evidence.
 
 ### Documentation
 

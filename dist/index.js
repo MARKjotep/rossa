@@ -347,6 +347,9 @@ class ctx {
   query = {};
   form = {};
   req;
+  correlationId;
+  traceContext;
+  observabilityRouteId;
   method = "GET";
   methods = [];
   clientDirectory = "";
@@ -788,7 +791,7 @@ class eStream {
   }
 }
 
-// node_modules/@xyrah/u/dist/index.js
+// ../../../Users/Marky/Desktop/$/rossa/node_modules/@xyrah/u/dist/index.js
 var P = new Map;
 var _ = (e) => typeof e === "string";
 var x = (e) => Array.isArray(e);
@@ -2641,6 +2644,34 @@ function mergeGuards(classGuards, cs) {
   return finalCombinedWrappers;
 }
 
+// src/observability/diagnostics.ts
+function safeDiagnosticId(value) {
+  if (typeof value !== "string" || value.length > 64 || !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(value)) {
+    return;
+  }
+  return value;
+}
+function createDiagnosticsSnapshot(routes, globalGuards, plugins) {
+  return Object.freeze({
+    schemaVersion: 1,
+    routes: Object.freeze(routes.map((route) => Object.freeze({
+      transport: route.transport,
+      path: route.path,
+      methods: Object.freeze([...route.methods]),
+      guards: Object.freeze(Object.fromEntries(Object.entries(route.guards).map(([scope, ids]) => [
+        scope,
+        Object.freeze([...ids])
+      ])))
+    }))),
+    guards: Object.freeze({ global: Object.freeze([...globalGuards]) }),
+    plugins: Object.freeze(plugins.map((plugin) => Object.freeze({
+      id: plugin.id,
+      dependencies: Object.freeze([...plugin.dependencies]),
+      state: plugin.state
+    })))
+  });
+}
+
 // src/mcp/@.mcp.ts
 var MCP_KEY = "rossa:mcp";
 function getMcpMeta(target) {
@@ -2667,16 +2698,91 @@ import {
 // src/observability/index.ts
 import { AsyncLocalStorage } from "async_hooks";
 import { randomUUID } from "crypto";
+var METRIC_HISTOGRAM_BOUNDS_MS = Object.freeze([1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]);
+var MAX_METRIC_SERIES = 256;
+var outcomes = ["success", "short_circuit", "unmatched_route", "malformed_input", "admission_rejected", "error", "tool_error", "cancelled", "input_required"];
+
+class MetricsRegistry {
+  counters = new Map;
+  histograms = new Map;
+  droppedSeries = 0;
+  record(kind, outcome, durationMs, operation) {
+    const safeKind = kind;
+    const safeOutcome = outcomes.includes(outcome) ? outcome : "error";
+    const key = kind === "db" ? `db.${operation ?? "read"}.${safeOutcome}` : `${safeKind}.${safeOutcome}`;
+    if (!this.counters.has(key) && this.counters.size >= MAX_METRIC_SERIES) {
+      this.droppedSeries++;
+      return;
+    }
+    this.counters.set(key, (this.counters.get(key) ?? 0) + 1);
+    const hist = this.histograms.get(safeKind) ?? Array(METRIC_HISTOGRAM_BOUNDS_MS.length + 1).fill(0);
+    let bucket = METRIC_HISTOGRAM_BOUNDS_MS.findIndex((bound) => durationMs <= bound);
+    if (bucket < 0)
+      bucket = hist.length - 1;
+    hist[bucket] = hist[bucket] + 1;
+    this.histograms.set(safeKind, hist);
+  }
+  snapshot() {
+    return Object.freeze({
+      scope: "app",
+      counters: Object.freeze(Object.fromEntries(this.counters)),
+      latencyMs: Object.freeze(Object.fromEntries([...this.histograms].map(([key, value]) => [key, Object.freeze([...value])]))),
+      droppedSeries: this.droppedSeries
+    });
+  }
+}
+async function observeDatabase(metrics, operation, run) {
+  const started = performance.now();
+  try {
+    const result = await run();
+    metrics.record("db", "success", Math.max(0, performance.now() - started), operation);
+    return result;
+  } catch (error) {
+    metrics.record("db", "error", Math.max(0, performance.now() - started), operation);
+    throw error;
+  }
+}
 var exchangeStorage = new AsyncLocalStorage;
 var validId = /^[A-Za-z0-9_-]{1,64}$/;
 var validToolName = /^[A-Za-z0-9_.-]{1,128}$/;
+var validTraceparent = /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[0-9a-f]$/;
+function resolveCorrelationId(request, runtime) {
+  const incoming = runtime.options.trustIncomingCorrelationId ? request.headers.get("x-request-id") : null;
+  return incoming && validId.test(incoming) ? incoming : randomUUID();
+}
+function trustedTraceContext(request, runtime) {
+  if (!runtime.options.trustIncomingTraceContext)
+    return;
+  const traceparent = request.headers.get("traceparent");
+  if (!traceparent || !validTraceparent.test(traceparent))
+    return;
+  const traceId = traceparent.slice(3, 35);
+  const spanId = traceparent.slice(36, 52);
+  if (/^0+$/.test(traceId) || /^0+$/.test(spanId))
+    return;
+  const rawState = request.headers.get("tracestate");
+  if (!rawState)
+    return Object.freeze({ traceparent });
+  const members = rawState.split(",");
+  if (rawState.length > 512 || members.length > 32 || members.some((member) => {
+    const match = /^[ \t]*([a-z0-9][_0-9a-z*./-]{0,255}(?:@[a-z0-9][_0-9a-z*./-]{0,13})?)=([^,=]+)[ \t]*$/.exec(member);
+    return !match || !/^[\x20-\x7e]+$/.test(match[2]);
+  }))
+    return;
+  return Object.freeze({ traceparent, tracestate: rawState });
+}
+function emitHttpOutcome(runtime, correlationId, routeId, statusCode, durationMs, outcome) {
+  emitEvent(runtime, Object.freeze({ type: "http.request.outcome", correlationId, routeId, statusCode, durationMs, outcome }));
+}
 function createObservabilityRuntime(options) {
-  return options ? { options, inFlight: 0 } : undefined;
+  return options ? { options, inFlight: 0, ...options.metrics ? { metrics: new MetricsRegistry } : {} } : undefined;
 }
 function runWithMcpExchange(context, routeId, runtime, run) {
   const request = context.req.request;
-  const incoming = runtime?.options.trustIncomingCorrelationId ? request.headers.get("x-request-id") : null;
-  const correlationId = incoming && validId.test(incoming) ? incoming : randomUUID();
+  const correlationId = context.correlationId ?? (runtime ? resolveCorrelationId(request, runtime) : randomUUID());
+  context.correlationId = correlationId;
+  if (runtime)
+    context.traceContext = trustedTraceContext(request, runtime);
   return exchangeStorage.run({ context, routeId, correlationId, signal: request.signal, runtime }, run);
 }
 function classify(result) {
@@ -2695,7 +2801,7 @@ function classify(result) {
 }
 function emit(exchange, toolName, started, outcome) {
   const runtime = exchange.runtime;
-  if (!runtime || runtime.inFlight >= 64)
+  if (!runtime)
     return;
   const event = Object.freeze({
     type: "mcp.tool.outcome",
@@ -2705,6 +2811,14 @@ function emit(exchange, toolName, started, outcome) {
     durationMs: Math.max(0, performance.now() - started),
     outcome
   });
+  runtime.metrics?.record("mcp", outcome, event.durationMs);
+  emitEvent(runtime, event);
+}
+function emitEvent(runtime, event) {
+  if (event.type === "http.request.outcome")
+    runtime.metrics?.record("http", event.outcome, event.durationMs);
+  if (runtime.inFlight >= 64)
+    return;
   runtime.inFlight++;
   let delivery;
   try {
@@ -2859,6 +2973,18 @@ function routeSegmentCount(path) {
       count += 1;
   }
   return count;
+}
+function buildParams(paramNames, match) {
+  const params = {};
+  paramNames.forEach((name, index) => {
+    Object.defineProperty(params, name, {
+      value: match?.[index + 1] ?? "",
+      enumerable: true,
+      configurable: true,
+      writable: true
+    });
+  });
+  return params;
 }
 function requestSegmentCount(path) {
   const trimmed = path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
@@ -3062,6 +3188,32 @@ class RouterManager {
     })));
     return Object.freeze({ operations: this.httpOperations, routes });
   }
+  getDiagnosticsRoutes() {
+    const routes = this.httpRoutes.map((route) => {
+      const guards = {};
+      for (const [method, entry] of Object.entries(route.methods)) {
+        guards[method] = Object.freeze((entry?.guards ?? []).map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id)).filter((id) => id !== undefined));
+      }
+      return Object.freeze({
+        transport: "http",
+        path: route.path,
+        methods: Object.freeze([...route.methodKeys]),
+        guards: Object.freeze(guards)
+      });
+    });
+    for (const route of this.wssRoutes) {
+      routes.push(Object.freeze({
+        transport: "websocket",
+        path: route.path,
+        methods: Object.freeze(["open", "message", "close"].filter((method) => typeof route.instance.prototype[method] === "function")),
+        guards: Object.freeze({ websocket: Object.freeze(route.guards.map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id)).filter((id) => id !== undefined)) })
+      }));
+    }
+    return Object.freeze(routes);
+  }
+  getDiagnosticsGlobalGuards() {
+    return Object.freeze([...this.globalGuards].map((guard) => safeDiagnosticId(guard?._middlewareId ?? guard?.id)).filter((id) => id !== undefined));
+  }
   getOperationBinding(operationId) {
     return this.operationBindings.get(operationId);
   }
@@ -3142,10 +3294,7 @@ class RouterManager {
       const match = cleanUrl.match(route.regex);
       if (!match)
         continue;
-      const params = {};
-      route.paramNames.forEach((name, index) => {
-        params[name] = match[index + 1] ?? "";
-      });
+      const params = buildParams(route.paramNames, match);
       try {
         return {
           ...route,
@@ -3232,10 +3381,7 @@ class RouterManager {
     const rm = route.methods[method];
     if (!rm)
       return { params: {} };
-    const params = {};
-    route.paramNames.forEach((name, index) => {
-      params[name] = match?.[index + 1] ?? "";
-    });
+    const params = buildParams(route.paramNames, match);
     try {
       return {
         ...rm,
@@ -4348,6 +4494,12 @@ class WssManager {
   leaseOperations = new Map;
   renewalRunning = false;
   renewalTimer;
+  metricsSnapshot() {
+    let queuedHistorySaves = 0;
+    for (const count of this.pendingHistorySaves.values())
+      queuedHistorySaves += count;
+    return Object.freeze({ scope: "process", activeConnections: this.connections.size, rooms: this.topicRegistry.size, queuedHistorySaves });
+  }
   configureSharedState(options) {
     if (!options)
       return;
@@ -5188,6 +5340,7 @@ class PluginCleanupError extends Error {
 
 class PluginManager {
   plugins = [];
+  states = new Map;
   services = new Map;
   serviceOwners = new Map;
   disposers = [];
@@ -5210,6 +5363,15 @@ class PluginManager {
       ids.add(plugin.id);
     }
     this.plugins.push(...plugins);
+    for (const plugin of plugins)
+      this.states.set(plugin, "registered");
+  }
+  diagnostics() {
+    return Object.freeze(this.plugins.map((plugin) => Object.freeze({
+      id: safeDiagnosticId(plugin.id) ?? "<redacted>",
+      dependencies: Object.freeze((plugin.dependencies ?? []).map((id) => safeDiagnosticId(id)).filter((id) => id !== undefined)),
+      state: this.states.get(plugin) ?? "registered"
+    })));
   }
   order() {
     const ids = new Set(this.plugins.map(({ id }) => id));
@@ -5242,6 +5404,7 @@ class PluginManager {
   async initialize(ordered, contributions) {
     const byId = new Map(ordered.map((plugin) => [plugin.id, plugin]));
     for (const plugin of ordered) {
+      this.states.set(plugin, "starting");
       const visibleProviders = new Set([plugin.id]);
       const includeDependencies = (id) => {
         const dependency = byId.get(id);
@@ -5275,12 +5438,18 @@ class PluginManager {
           return this.services.get(token);
         }
       });
-      const disposer = await plugin.initialize(context);
-      if (disposer !== undefined && typeof disposer !== "function") {
-        throw new TypeError(`Plugin ${plugin.id} initializer must return a disposer function or void`);
+      try {
+        const disposer = await plugin.initialize(context);
+        if (disposer !== undefined && typeof disposer !== "function") {
+          throw new TypeError(`Plugin ${plugin.id} initializer must return a disposer function or void`);
+        }
+        if (disposer)
+          this.disposers.push({ plugin, dispose: disposer });
+        this.states.set(plugin, "ready");
+      } catch (error) {
+        this.states.set(plugin, "failed");
+        throw error;
       }
-      if (disposer)
-        this.disposers.push(disposer);
     }
   }
   cleanup() {
@@ -5289,12 +5458,18 @@ class PluginManager {
     const disposers = this.disposers.splice(0).reverse();
     this.cleanupPromise = (async () => {
       const errors = [];
-      for (const dispose of disposers) {
+      for (const entry of disposers) {
         try {
-          await dispose();
+          await entry.dispose();
+          this.states.set(entry.plugin, "disposed");
         } catch (error) {
+          this.states.set(entry.plugin, "failed");
           errors.push(error);
         }
+      }
+      for (const plugin of this.plugins) {
+        if (this.states.get(plugin) === "ready")
+          this.states.set(plugin, "disposed");
       }
       this.services.clear();
       this.serviceOwners.clear();
@@ -5313,6 +5488,14 @@ function asResponse(value) {
   return new Response("Internal Server Error: guard factory not invoked", {
     status: 500
   });
+}
+function recordHttpResponse(runtime, correlationId, started, response, routeId, forced) {
+  if (!runtime || correlationId === undefined)
+    return response;
+  const status = response.status;
+  const outcome = forced ?? (status === 404 ? "unmatched_route" : status >= 500 ? "error" : status === 401 || status === 403 || status === 429 || status === 503 ? "short_circuit" : status >= 400 ? "malformed_input" : "success");
+  emitHttpOutcome(runtime, correlationId, routeId, status, Math.max(0, performance.now() - started), outcome);
+  return response;
 }
 function createGuardStage(ctx, guards, terminal) {
   const state = { index: 0 };
@@ -5347,6 +5530,17 @@ class Rossa extends RouterManager {
   }
   getMcpObservabilityRuntime() {
     return this.observabilityRuntime;
+  }
+  getDiagnostics() {
+    return createDiagnosticsSnapshot(this.getDiagnosticsRoutes(), this.getDiagnosticsGlobalGuards(), this.plugins.diagnostics());
+  }
+  getMetrics() {
+    const metrics = this.observabilityRuntime?.metrics;
+    return metrics ? Object.freeze({ app: metrics.snapshot(), wss: WSSMAN.metricsSnapshot() }) : undefined;
+  }
+  observeDatabase(operation, run) {
+    const metrics = this.observabilityRuntime?.metrics;
+    return metrics ? observeDatabase(metrics, operation, run) : Promise.resolve().then(run);
   }
   usePlugin(...plugins) {
     if (this.pluginStartAttempted || this.lifecycle.state !== "starting") {
@@ -5426,6 +5620,9 @@ class Rossa extends RouterManager {
     } = this.match(_method, currentPathname);
     if (!handler)
       return ctx.res.null(404);
+    if (this.observabilityRuntime) {
+      ctx.observabilityRouteId = this.httpRoutes.find((entry) => entry.controller === controller && entry.methodKeys.includes(_method) && entry.regex.test(currentPathname))?.path ?? "<matched>";
+    }
     ctx.params = params;
     ctx.method = _method;
     ctx.methods = methodKeys;
@@ -5541,15 +5738,22 @@ class Rossa extends RouterManager {
         ..._server,
         port: _port,
         fetch: async (request, server) => {
+          const observability = this.observabilityRuntime;
+          const started = observability ? performance.now() : 0;
+          const correlationId = observability ? resolveCorrelationId(request, observability) : undefined;
           if (!this.lifecycle.acceptsWork()) {
-            return new Response("Service Unavailable", { status: 503 });
+            return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
           }
           if (maxConcurrentRequests !== undefined && activeRequests >= maxConcurrentRequests) {
-            return new Response("Service Unavailable", { status: 503 });
+            return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
           }
           const fileServer = this.fileServer;
           const _ctx = new ctx(new res({ encoding: this.options.Encoding }, new req(request, server, this.boundFileDetector(fileServer)), fileServer, server));
           _ctx.clientDirectory = this.clientRoot;
+          if (observability && correlationId !== undefined) {
+            _ctx.correlationId = correlationId;
+            _ctx.traceContext = trustedTraceContext(request, observability);
+          }
           if (maxConcurrentRequests !== undefined)
             activeRequests += 1;
           let requestAdmissionReleased = false;
@@ -5563,7 +5767,7 @@ class Rossa extends RouterManager {
           const isWebSocketRequest = _ctx.req.isWSS;
           if (isWebSocketRequest && maxConnections !== undefined && activeConnections >= maxConnections) {
             releaseRequestAdmission();
-            return new Response("Service Unavailable", { status: 503 });
+            return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
           }
           let connectionPromoted = false;
           let connectionAdmissionReleased = false;
@@ -5597,7 +5801,8 @@ class Rossa extends RouterManager {
               releaseConnectionAdmission();
             if (!response.body || isBufferedResponse(response)) {
               releaseRequest();
-              return response;
+              const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+              return recordHttpResponse(observability, correlationId, started, response, routeId, response.status >= 500 ? "error" : undefined);
             }
             const reader = response.body.getReader();
             let controller;
@@ -5645,17 +5850,19 @@ class Rossa extends RouterManager {
                 }
               }
             });
-            return new Response(body, {
+            const selected = new Response(body, {
               status: response.status,
               statusText: response.statusText,
               headers: response.headers
             });
+            const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+            return recordHttpResponse(observability, correlationId, started, selected, routeId, response.status >= 500 ? "error" : undefined);
           } catch {
             if (isWebSocketRequest && !connectionPromoted) {
               releaseConnectionAdmission();
             }
             releaseRequest();
-            return _ctx.res.null(500);
+            return recordHttpResponse(observability, correlationId, started, _ctx.res.null(500), "<error>", "error");
           }
         },
         websocket: {
@@ -10808,9 +11015,11 @@ export {
   InvalidBroadcastEnvelopeError,
   JWTAuthService,
   JwtEngine,
+  METRIC_HISTOGRAM_BOUNDS_MS,
   McpController,
   McpServer2 as McpServer,
   Methods,
+  MetricsRegistry,
   NumberSchema,
   ObjectSchema,
   PluginCleanupError,
@@ -10873,6 +11082,7 @@ export {
   mcp,
   multipart,
   mysqlDialect,
+  observeDatabase,
   observeMcpTool,
   openAPIDocsHTML,
   operation,

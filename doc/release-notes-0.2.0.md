@@ -7,6 +7,12 @@ and [qualified support matrix](production-support.md).
 
 ## Compatibility comparison with 0.1.7
 
+## Fixes in the staged candidate
+
+- Route parameters named `__proto__` are preserved as enumerable own
+  properties for HTTP and WebSocket routes. The capture value remains raw.
+  Existing parameter names and route selection retain their behavior.
+
 The published `rossa@0.1.7` archive was fetched from npm. Its registry integrity
 is `sha512-tAqqmxQq8ZWj3M90VsvJA8ioDe+t0x76blUU0w+cXntJVHTGTIcTe8PtcEtSkNVv6Ni7HO6qqaOtkZxaNkrbNQ==`
 and its SHA-256 is

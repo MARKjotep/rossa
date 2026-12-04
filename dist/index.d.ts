@@ -383,6 +383,15 @@ declare class ctx<Args extends Record<string, string> = Record<string, string>, 
     /** Form data after any validation/coercion guard has run. */
     form: FormType;
     readonly req: req;
+    /** Trusted or server-generated request correlation ID when observability is enabled. */
+    correlationId?: string;
+    /** Validated W3C trace context from configured trusted ingress. */
+    traceContext?: Readonly<{
+        traceparent: string;
+        tracestate?: string;
+    }> | undefined;
+    /** @internal Matched, registered route template used by outcome events. */
+    observabilityRouteId?: string;
     method: string;
     methods: string[];
     clientDirectory: string;
@@ -1248,6 +1257,13 @@ declare class WssManager {
     private leaseOperations;
     private renewalRunning;
     private renewalTimer?;
+    /** Process-wide gauges; these are not owned by any individual Rossa app. */
+    metricsSnapshot(): Readonly<{
+        scope: "process";
+        activeConnections: number;
+        rooms: number;
+        queuedHistorySaves: number;
+    }>;
     configureSharedState(options?: WssSharedStateOptions): void;
     setSharedTopicConfig(tenantId: string, topic: string, config?: WssConfig): void;
     private acquireTenant;
@@ -1887,19 +1903,73 @@ interface McpToolOutcomeEvent {
     readonly durationMs: number;
     readonly outcome: "success" | "tool_error" | "error" | "cancelled" | "input_required";
 }
-type ObservabilityEvent = McpToolOutcomeEvent;
+interface HttpRequestOutcomeEvent {
+    readonly type: "http.request.outcome";
+    readonly correlationId: string;
+    readonly routeId: string;
+    readonly statusCode: number;
+    readonly durationMs: number;
+    readonly outcome: "success" | "short_circuit" | "unmatched_route" | "malformed_input" | "admission_rejected" | "error";
+}
+type ObservabilityEvent = McpToolOutcomeEvent | HttpRequestOutcomeEvent;
 type ObservabilitySink = (event: ObservabilityEvent) => void | Promise<void>;
 interface ObservabilityOptions {
     readonly sink: ObservabilitySink;
     readonly trustIncomingCorrelationId?: boolean;
+    /** Accept W3C trace context only when the ingress is trusted. */
+    readonly trustIncomingTraceContext?: boolean;
+    /** Enable bounded in-process metric aggregation for HTTP and MCP events. */
+    readonly metrics?: boolean;
 }
 /** @internal Per-Rossa bounded sink state. */
 interface ObservabilityRuntime {
     readonly options: ObservabilityOptions;
     inFlight: number;
+    readonly metrics?: MetricsRegistry;
 }
+/** Fixed bounds keep the histogram layout stable and cheap to scrape. */
+declare const METRIC_HISTOGRAM_BOUNDS_MS: readonly [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
+interface MetricSnapshot {
+    readonly scope: "app";
+    readonly counters: Readonly<Record<string, number>>;
+    readonly latencyMs: Readonly<Record<string, readonly number[]>>;
+    readonly droppedSeries: number;
+}
+/** Bounded aggregate store. Labels are enums only; route and tool identifiers are deliberately omitted. */
+declare class MetricsRegistry {
+    private readonly counters;
+    private readonly histograms;
+    private droppedSeries;
+    record(kind: "http" | "mcp" | "db", outcome: string, durationMs: number, operation?: "read" | "write" | "transaction"): void;
+    snapshot(): MetricSnapshot;
+}
+/** Explicit opt-in helper for timing a DB operation owned by the caller. */
+declare function observeDatabase<T>(metrics: MetricsRegistry, operation: "read" | "write" | "transaction", run: () => T | PromiseLike<T>): Promise<T>;
 /** Observe one SDK tool callback while preserving its value or exception. */
 declare function observeMcpTool<T extends CallToolResult | InputRequiredResult>(context: ctx, toolName: string, run: () => T | PromiseLike<T>, signal?: AbortSignal): Promise<T>;
+
+/** Public, redacted application diagnostics suitable for deterministic JSON output. */
+interface DiagnosticsSnapshot {
+    readonly schemaVersion: 1;
+    readonly routes: readonly DiagnosticsRoute[];
+    readonly guards: DiagnosticsGuardSnapshot;
+    readonly plugins: readonly DiagnosticsPlugin[];
+}
+interface DiagnosticsRoute {
+    readonly transport: "http" | "websocket";
+    readonly path: string;
+    readonly methods: readonly string[];
+    readonly guards: Readonly<Record<string, readonly string[]>>;
+}
+interface DiagnosticsGuardSnapshot {
+    readonly global: readonly string[];
+}
+type DiagnosticsPluginState = "registered" | "starting" | "ready" | "failed" | "disposed";
+interface DiagnosticsPlugin {
+    readonly id: string;
+    readonly dependencies: readonly string[];
+    readonly state: DiagnosticsPluginState;
+}
 
 /**
  * Base class for decorator-driven MCP endpoints.
@@ -2018,6 +2088,10 @@ declare class RouterManager {
     getHttpOperations(): readonly HttpOperationDescriptor[];
     /** Returns contract descriptors and dispatch-order facts from one synchronous router read. */
     getOpenAPISnapshot(): OpenAPIRouterSnapshot;
+    /** Returns registered route templates and explicitly named guards for diagnostics. */
+    getDiagnosticsRoutes(): readonly DiagnosticsRoute[];
+    /** Returns the current global guard chain in request execution order. */
+    getDiagnosticsGlobalGuards(): readonly string[];
     /** @internal Resolve the private validator binding for matched dispatch only. */
     protected getOperationBinding(operationId: string): OperationBinding | undefined;
     /**
@@ -2265,6 +2339,15 @@ declare class Rossa extends RouterManager {
     private pluginStartAttempted;
     constructor(options?: RossaOptions);
     protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
+    /** Returns an immutable, redacted snapshot for local operational tooling. */
+    getDiagnostics(): DiagnosticsSnapshot;
+    /** Returns bounded metrics when `observability.metrics` was enabled at construction. */
+    getMetrics(): Readonly<{
+        app: MetricSnapshot;
+        wss: ReturnType<typeof WSSMAN.metricsSnapshot>;
+    }> | undefined;
+    /** Times one explicitly owned DB operation when metrics are enabled. */
+    observeDatabase<T>(operation: "read" | "write" | "transaction", run: () => T | PromiseLike<T>): Promise<T>;
     /**
      * Registers one or more plugin definitions on this app before startup.
      *
@@ -4032,5 +4115,5 @@ interface ScopeStatic {
 type Scope = _Scope;
 declare const Scope: ScopeStatic;
 
-export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, McpController, Methods, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
-export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DenyConfig, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };
+export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, METRIC_HISTOGRAM_BOUNDS_MS, McpController, Methods, MetricsRegistry, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeDatabase, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
+export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DenyConfig, DiagnosticsGuardSnapshot, DiagnosticsPlugin, DiagnosticsPluginState, DiagnosticsRoute, DiagnosticsSnapshot, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MetricSnapshot, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };
