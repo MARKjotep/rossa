@@ -6,9 +6,29 @@ Notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-The next package target is 0.2.1. The published `rossa@0.2.0` package is the
+The next package target is 0.2.3. The published `rossa@0.2.2` package is the
 compatibility baseline. See the [v0.2 release checklist](doc/release-checklist.md)
 for the original 0.2.0 qualification and migration evidence.
+
+## [0.2.2]
+
+See the [0.2.2 release notes](doc/release-notes-0.2.2.md) for the patch scope
+and verification status.
+
+### Added
+
+- Added automatic HEAD-to-GET dispatch for GET routes, with a route-level opt-out;
+  opt-in `405` responses with `Allow`; and a base-path-scoped document fallback.
+- Added opt-in SQLite `IMMEDIATE` write transactions for read-then-write
+  callbacks, without callback replay.
+
+### Changed
+
+- Changed the default static client directory to `./client`; applications using
+  the former `./public` default can set `clientPath: "./public"` explicitly.
+- Preserved `Vary: Accept-Encoding` on conditional file responses and aligned
+  small cached static-file length, modification time, and byte-range headers
+  with the streamed-file path.
 
 ## [0.2.1]
 
