@@ -117,6 +117,25 @@ const findHeaderEntry = (
   return match;
 };
 
+/** Merges one member into a `Headers` Vary field without changing `*`. */
+const mergeVaryHeader = (headers: Headers, value: string): void => {
+  const existing = headers.get("Vary");
+  if (existing === null) {
+    headers.set("Vary", value);
+    return;
+  }
+  if (existing.trim() === "*") return;
+
+  const members = existing
+    .split(",")
+    .map((member) => member.trim())
+    .filter(Boolean);
+  if (!members.some((member) => member.toLowerCase() === value.toLowerCase())) {
+    members.push(value);
+    headers.set("Vary", members.join(", "));
+  }
+};
+
 /**
  * Whether the request permits an identity representation. `identity;q=0` (or
  * `*;q=0` without a more specific `identity` entry) forbids it, so automatic
@@ -992,6 +1011,7 @@ export class res {
 
     const currentEtag = baseHeaders.get("ETag") ?? undefined;
     const lastModified = meta?.lastModified;
+    const negotiatedEncoding = this._configuredEncoding ?? this._encoding;
 
     // F2: conditional GETs are evaluated before range handling, so a matching
     // validator wins even when the request also asks for a byte range.
@@ -1001,7 +1021,11 @@ export class res {
       currentEtag !== undefined &&
       ifNoneMatchMatches(ifNoneMatch, currentEtag)
     ) {
-      return new Response(null, { status: 304, headers: baseHeaders });
+      const notModifiedHeaders = new Headers(baseHeaders);
+      if (negotiatedEncoding && negotiatedEncoding !== "none") {
+        mergeVaryHeader(notModifiedHeaders, "Accept-Encoding");
+      }
+      return new Response(null, { status: 304, headers: notModifiedHeaders });
     }
 
     const ifModifiedSince = this.req.headers.get("if-modified-since");
@@ -1017,7 +1041,11 @@ export class res {
         Number.isFinite(since) &&
         Math.floor(lastModified / 1000) <= Math.floor(since / 1000)
       ) {
-        return new Response(null, { status: 304, headers: baseHeaders });
+        const notModifiedHeaders = new Headers(baseHeaders);
+        if (negotiatedEncoding && negotiatedEncoding !== "none") {
+          mergeVaryHeader(notModifiedHeaders, "Accept-Encoding");
+        }
+        return new Response(null, { status: 304, headers: notModifiedHeaders });
       }
     }
 
@@ -1095,19 +1123,8 @@ export class res {
 
     // B6: the full body depends on Accept-Encoding whenever compression is
     // configured, even if negotiation chose identity for this request.
-    const negotiatedEncoding = this._configuredEncoding ?? this._encoding;
     if (negotiatedEncoding && negotiatedEncoding !== "none") {
-      const vary = finalHeaders.get("Vary");
-      if (vary === null) {
-        finalHeaders.set("Vary", "Accept-Encoding");
-      } else if (
-        vary.trim() !== "*" &&
-        !vary
-          .split(",")
-          .some((item) => item.trim().toLowerCase() === "accept-encoding")
-      ) {
-        finalHeaders.set("Vary", `${vary}, Accept-Encoding`);
-      }
+      mergeVaryHeader(finalHeaders, "Accept-Encoding");
     }
 
     return new Response(body, {

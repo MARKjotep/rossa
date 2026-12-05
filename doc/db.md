@@ -185,6 +185,32 @@ offset-based navigation, but it adds no `ORDER BY`, so callers must not assume
 stable ordering unless they establish it separately. Independent page requests
 also do not share a database snapshot; concurrent writes can affect later pages.
 
+### SQLite transaction write intent
+
+Repository transactions use Bun's deferred transaction behavior by default. Pass
+`{ sqliteMode: "immediate" }` when a callback must read and then make a write
+based on that read, such as a count-then-seed operation:
+
+```ts
+await users.transaction(async (tx) => {
+  if (await tx.count() === 0) {
+    await tx.insert({ name: "initial user" });
+  }
+}, { sqliteMode: "immediate" });
+```
+
+Immediate transactions acquire SQLite's write reservation before the callback
+runs. On Bun 1.4.5, Rossa queues participating immediate transactions by
+canonical primary database filename within the current event loop, preventing
+same-process connections from blocking the event loop while waiting for one
+another. Same-file nested immediate transactions reject promptly. Distinct
+files can proceed independently. SQLite's configured `busyTimeoutMs` still
+controls contention with other processes or clients that do not participate in
+this queue; that external contention can still produce the mapped busy error.
+The callback is never replayed. The `sqliteMode` option is available on raw and
+mapped repositories and is SQLite-only; mapped write decoding retains its
+existing rollback behavior.
+
 ### SQLite bulk insert
 
 `insertMany(rows)` accepts plain records with the same nonempty column set and

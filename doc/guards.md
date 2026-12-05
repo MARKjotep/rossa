@@ -584,15 +584,16 @@ the default shown above.
 
 Every declared path answers OPTIONS with `204 No Content`, an empty body, and an
 `Allow` header listing every method registered for that path, including
-`OPTIONS`. OPTIONS on a path with no route returns `404`.
+`OPTIONS` and implicit `HEAD` when GET is available. OPTIONS on a path with no
+route returns `404`.
 
 | Request | Result |
 | --- | --- |
-| OPTIONS on a declared path | `204`, empty body, `Allow: <declared methods + OPTIONS>` |
+| OPTIONS on a declared path | `204`, empty body, `Allow: <effective methods + OPTIONS>`; includes implicit HEAD for GET |
 | OPTIONS on an undeclared path | `404` |
 | HEAD with a `head` handler | That handler's response (HTTP suppresses the body) |
-| HEAD without a `head` handler | `404`; there is no automatic GET fallback |
-| A method with no handler on a declared path | `404` |
+| HEAD without a `head` handler | Runs GET once unless `@route(path, { headFallback: false })` opts out; result has no body |
+| A method with no handler on a declared path | `404` by default; `Rossa({ methodNotAllowed: true })` opts into empty `405` with `Allow` |
 
 Override the inherited `options` method to customize the response. The CORS guard
 still owns preflight headers; the inherited handler only advertises methods.

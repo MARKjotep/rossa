@@ -23,7 +23,7 @@ describe("default OPTIONS route behavior", () => {
     );
 
     expect(response.status).toBe(204);
-    expect(response.headers.get("allow")).toBe("GET, POST, OPTIONS");
+    expect(response.headers.get("allow")).toBe("GET, POST, HEAD, OPTIONS");
     expect(await response.text()).toBe("");
   });
 

@@ -34,7 +34,7 @@ import { Rossa } from "rossa";
 
 const app = new Rossa({
   basePath: "/api",
-  clientPath: "./public",
+  clientPath: "./client",
   Encoding: "br",
 });
 ```
@@ -48,8 +48,9 @@ afterward.
 | Option           | Type                  | Default      | Behavior                                                                                                           |
 | ---------------- | --------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
 | `basePath`       | `string`              | `""`         | Prefix for HTTP and WebSocket routes. A leading slash is added when missing.                                       |
-| `clientPath`     | `string`              | `"./public"` | Root directory for static files and `res.fileServer()`.                                                            |
+| `clientPath`     | `string`              | `"./client"` | Root directory for static files and `res.fileServer()`.                                                            |
 | `dirPath`        | `string`              | `"./src"`    | Anchor for a relative `clientPath`. The client path resolves from the parent directory of this anchor.             |
+| `methodNotAllowed` | `boolean`           | `false`      | Return `405` with `Allow` for known ordinary HTTP paths when no handler matches the request method.                 |
 | `fileExtensions` | `string[]`            | `[]`         | Additional static-file extensions, with or without a leading dot. Built-in extensions are kept.                    |
 | `logError`       | `boolean`             | `false`      | Log messages for errors caught at the router pipeline boundary.                                                    |
 | `Encoding`       | `ContentEncodingType` | `"none"`     | Preferred response encoding. Defaults to identity; opt in with `"br"`, `"gzip"`, `"deflate"`, or `"zstd"`.        |
@@ -68,8 +69,8 @@ The 2 KiB threshold and type filter are fixed internal defaults, not public
 options, and explicit `res.encode(type)` bypasses both. Negotiation priority
 and the existing codec implementations are unchanged.
 
-With the defaults, `dirPath` is `<cwd>/src`, so `clientPath: "./public"` resolves
-to `<cwd>/public`.
+With the defaults, `dirPath` is `<cwd>/src`, so `clientPath: "./client"` resolves
+to `<cwd>/client`. Set `clientPath: "./public"` explicitly to use `<cwd>/public`.
 
 ### Registration and serving
 
@@ -193,16 +194,39 @@ app.register(Users);
 
 `Methods` supplies an inherited `options` handler. Every declared path accepts
 OPTIONS and returns an empty `204` response with an `Allow` header built from the
-methods registered for that path, including OPTIONS. Override `options` to
-customize the response.
+methods registered for that path, including OPTIONS and implicit HEAD for a
+GET handler. Override `options` to customize the response. An explicit `head`
+handler takes precedence; otherwise HEAD runs the GET guards and handler once
+and keeps the status and headers while discarding the body. Use
+`@route(path, { headFallback: false })` to opt a route out. Set
+`methodNotAllowed: true` to opt into empty 405 responses with a stable `Allow`
+header for known paths; the default remains 404.
+
+An app can register one document fallback controller without `@route`:
+
+```ts
+class Documents extends Methods {
+  get({ req, res }: ctx) {
+    return new Response(`<main>Not found: ${req.url.pathname}</main>`, {
+      status: 404,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
+  }
+}
+
+app.registerFallback(Documents);
+```
+
+It handles GET and HEAD misses after concrete routes, scoped to the app's
+`basePath` segment boundary. Its GET response can choose a themed 404 status.
 
 | Request | Result |
 | --- | --- |
-| OPTIONS on a declared path | `204`, empty body, `Allow: <declared methods + OPTIONS>` |
+| OPTIONS on a declared path | `204`, empty body, `Allow: <effective methods + OPTIONS>`; includes implicit HEAD for GET |
 | OPTIONS on an undeclared path | `404` |
 | HEAD with a `head` handler | That handler's response; HTTP suppresses the body |
-| HEAD without a `head` handler | `404` — there is no automatic GET fallback |
-| Any method with no handler on a declared path | `404` |
+| HEAD without a `head` handler | Runs GET unless opted out; returns the same status and headers with no body |
+| Any method with no handler on a declared path | `404` by default; opt-in `405` with `Allow` |
 
 CORS preflight behavior is controlled by the CORS guard; the inherited OPTIONS
 handler only advertises allowed methods.

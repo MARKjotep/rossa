@@ -5,7 +5,12 @@ export {
   UniqueConstraintError,
 } from "./errors";
 export { DbInspector } from "./inspector";
-export { DbRepository, type FindManyOptions, type Where } from "./repository";
+export {
+  DbRepository,
+  type DbTransactionOptions,
+  type FindManyOptions,
+  type Where,
+} from "./repository";
 export {
   DbRowDecodeError,
   mapDbRepository,

@@ -308,6 +308,52 @@ describe("res.file validators and conditional GETs", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("keeps encoding Vary consistent on both bodyless validator responses", async () => {
+    const conditions = [
+      { "If-None-Match": '"abc123"' },
+      { "If-Modified-Since": new Date(LAST_MODIFIED).toUTCString() },
+    ];
+
+    for (const condition of conditions) {
+      const full = await serveSample({}, meta, "br");
+      const notModified = await serveSample(condition, meta, "br");
+
+      expect(full.status).toBe(200);
+      expect(full.headers.get("content-encoding")).toBeNull();
+      expect(notModified.status).toBe(304);
+      expect(await bodyBytes(notModified)).toHaveLength(0);
+      expect(notModified.headers.get("vary")).toBe(full.headers.get("vary"));
+      expect(notModified.headers.get("vary")).toBe("Accept-Encoding");
+    }
+  });
+
+  it("merges caller Vary members case-insensitively on 304", async () => {
+    const res = makeRes(request({ "If-None-Match": '"abc123"' }), "br");
+    res.header({ vArY: "Origin, aCcEpT-LaNgUaGe" });
+    const response = await res.file(Bun.file(samplePath), meta);
+
+    expect(response.status).toBe(304);
+    expect(response.headers.get("vary")).toBe(
+      "Origin, aCcEpT-LaNgUaGe, Accept-Encoding",
+    );
+  });
+
+  it("preserves Vary star and does not add Vary when encoding is disabled", async () => {
+    const wildcard = makeRes(request({ "If-None-Match": '"abc123"' }), "br");
+    wildcard.header({ Vary: "*" });
+    const wildcardResponse = await wildcard.file(Bun.file(samplePath), meta);
+    expect(wildcardResponse.status).toBe(304);
+    expect(wildcardResponse.headers.get("vary")).toBe("*");
+
+    const unconfigured = await serveSample(
+      { "If-None-Match": '"abc123"' },
+      meta,
+      "none",
+    );
+    expect(unconfigured.status).toBe(304);
+    expect(unconfigured.headers.get("vary")).toBeNull();
+  });
+
   it("serves 200 for an older If-Modified-Since date", async () => {
     const response = await serveSample(
       { "If-Modified-Since": new Date(LAST_MODIFIED - 86_400_000).toUTCString() },
@@ -319,12 +365,18 @@ describe("res.file validators and conditional GETs", () => {
 
   it("evaluates If-None-Match before range handling", async () => {
     const response = await serveSample(
-      { "If-None-Match": '"abc123"', Range: "bytes=0-1" },
+      {
+        "If-None-Match": '"abc123"',
+        Range: "bytes=0-1",
+        "Accept-Encoding": "identity",
+      },
       meta,
+      "br",
     );
 
     expect(response.status).toBe(304);
     expect(await response.text()).toBe("");
+    expect(response.headers.get("vary")).toBe("Accept-Encoding");
   });
 
   it("prefers If-None-Match over If-Modified-Since", async () => {

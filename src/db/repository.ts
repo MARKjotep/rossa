@@ -7,6 +7,10 @@ import {
 } from "./errors";
 import { DbInspector } from "./inspector";
 import { DbSchema } from "./schema";
+import {
+  registerSqliteTransactionContext,
+  withSqliteImmediateLock,
+} from "./dialects/sqlite-transaction";
 
 export type Where<T> = {
   [K in keyof T]?: T[K] | { operator: string; value: unknown };
@@ -20,6 +24,12 @@ export interface FindManyOptions<T> {
   orderBy?: { column: keyof T & string; direction?: "asc" | "desc" };
   /** Maximum number of rows to return; must be a positive safe integer. */
   limit?: number;
+}
+
+/** Transaction options supported by the SQLite repository. */
+export interface DbTransactionOptions {
+  /** Acquire SQLite's write reservation before running the callback. */
+  sqliteMode?: "deferred" | "immediate";
 }
 
 const ORDER_DIRECTIONS: Record<string, "ASC" | "DESC"> = {
@@ -481,11 +491,38 @@ export class DbRepository<T extends Record<string, any>> {
 
   async transaction<R>(
     callback: (repository: DbRepository<T>, tx: SQL) => Promise<R>,
+    options?: DbTransactionOptions,
   ): Promise<R> {
     try {
-      return await this.db.begin(async (tx) =>
-        callback(this.withContext(tx), tx),
-      );
+      if (options !== undefined) {
+        if (options === null || typeof options !== "object") {
+          throw new TypeError("Transaction options must be an object.");
+        }
+        if (
+          options.sqliteMode !== undefined &&
+          options.sqliteMode !== "deferred" &&
+          options.sqliteMode !== "immediate"
+        ) {
+          throw new TypeError('Unsupported SQLite transaction mode. Use "deferred" or "immediate".');
+        }
+        if (options.sqliteMode !== undefined && this.dialect.name !== "sqlite") {
+          throw new TypeError("SQLite transaction modes are supported only by the SQLite dialect.");
+        }
+      }
+
+      const run = (tx: SQL) => callback(this.withContext(tx), tx);
+      if (options?.sqliteMode === "immediate") {
+        return await withSqliteImmediateLock(this.db, (identity) =>
+          this.db.begin("IMMEDIATE", async (tx) => {
+            registerSqliteTransactionContext(tx, identity);
+            return run(tx);
+          }),
+        );
+      }
+      if (options?.sqliteMode === "deferred") {
+        return await this.db.begin("DEFERRED", run);
+      }
+      return await this.db.begin(run);
     } catch (error) {
       this.handleDbError(error);
     }

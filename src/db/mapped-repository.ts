@@ -1,4 +1,9 @@
-import type { DbRepository, FindManyOptions, Where } from "./repository";
+import type {
+  DbRepository,
+  DbTransactionOptions,
+  FindManyOptions,
+  Where,
+} from "./repository";
 
 export type DbRowOperation =
   | "find"
@@ -50,6 +55,7 @@ export interface MappedDbRepositoryWithTransaction<
     callback: (
       repository: MappedDbRepository<TRaw, TDomain>,
     ) => Promise<R>,
+    options?: DbTransactionOptions,
   ): Promise<R>;
 }
 
@@ -168,7 +174,10 @@ export function mapDbRepository<
   const topLevel = createView<TRaw, TDomain>(raw, decode, {}, false, () => true);
   const result: MappedDbRepositoryWithTransaction<TRaw, TDomain> = {
     ...topLevel,
-    async transaction<R>(callback: (repository: MappedDbRepository<TRaw, TDomain>) => Promise<R>): Promise<R> {
+    async transaction<R>(
+      callback: (repository: MappedDbRepository<TRaw, TDomain>) => Promise<R>,
+      options?: DbTransactionOptions,
+    ): Promise<R> {
       let active = true;
       const state: FailureState = {};
       try {
@@ -183,7 +192,7 @@ export function mapDbRepository<
           const value = await callback(scoped);
           if (state.writeDecodeError) throw state.writeDecodeError;
           return value;
-        });
+        }, options);
       } finally {
         active = false;
       }

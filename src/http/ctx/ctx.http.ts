@@ -37,6 +37,8 @@ export class ctx<
   public traceContext?: Readonly<{ traceparent: string; tracestate?: string }> | undefined;
   /** @internal Matched, registered route template used by outcome events. */
   public observabilityRouteId?: string;
+  /** @internal Indicates a GET response selected for an inbound HEAD request. */
+  public synthesizedHead = false;
   public method: string = "GET";
   public methods: string[] = [];
   public clientDirectory: string = "";

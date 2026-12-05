@@ -55,6 +55,7 @@ export interface HttpRouteConfig {
   methods: methodGuards;
   methodKeys: string[];
   paramNames: string[];
+  headFallback?: boolean;
   operations?: Readonly<Partial<Record<methodsKeys, HttpOperationDescriptor>>>;
 }
 
@@ -63,6 +64,18 @@ export interface HttpRouteMatch extends Partial<handlerGuard> {
   methodKeys?: string[];
   params: Record<string, string>;
   operation?: HttpOperationDescriptor;
+  headFallback?: boolean;
+}
+
+export interface HttpPathPolicy {
+  methods: methodsKeys[];
+  headFallback: boolean;
+}
+
+export interface FallbackRouteConfig {
+  controller: Class;
+  methods: methodGuards;
+  methodKeys: string[];
 }
 
 interface HttpRouteIndexEntry {
@@ -143,6 +156,7 @@ export class RouterManager {
   };
   private httpIndexDirty = true;
   private httpIndexRouteCount = 0;
+  private fallbackRoute?: FallbackRouteConfig;
 
   // ---  ---------------------------------------------------------------
 
@@ -346,6 +360,7 @@ export class RouterManager {
           paramNames,
           controller: _cs,
           operations: Object.freeze(operations),
+          headFallback: _rmeta.headFallback !== false,
         };
       }
 
@@ -422,6 +437,61 @@ export class RouterManager {
   /** @internal Resolve the private validator binding for matched dispatch only. */
   protected getOperationBinding(operationId: string): OperationBinding | undefined {
     return this.operationBindings.get(operationId);
+  }
+
+  /** Returns effective methods for the first concrete path match, without dispatching it. */
+  protected inspectHttpPath(url: string): HttpPathPolicy | undefined {
+    const cleanUrl = this.stripQuery(url);
+    const matching = this.httpRoutes.filter((candidate) => candidate.regex.test(cleanUrl));
+    if (!matching.length) return undefined;
+    const methods = new Set<methodsKeys>();
+    for (const route of matching) {
+      for (const method of route.methodKeys) {
+        if (method !== "EVENT") methods.add(method as methodsKeys);
+      }
+    }
+    const getWinner = matching.find((route) => Boolean(route.methods.GET));
+    if (getWinner) {
+      methods.add("GET");
+      if (getWinner.headFallback) methods.add("HEAD");
+    }
+    return { methods: METHODS.filter((method) => methods.has(method) && method !== "EVENT"), headFallback: Boolean(getWinner?.headFallback) };
+  }
+
+  /** Registers the single application-level document fallback controller. */
+  registerFallback(ControllerClass: typeof Methods): void {
+    if (this.fallbackRoute) throw new Error("[Router Error] A fallback controller is already registered.");
+    if (!(ControllerClass.prototype instanceof Methods)) throw new TypeError("[Router Error] Fallback controller must extend Methods.");
+    const instance = new ControllerClass() as Methods;
+    const getHandler = instance.get;
+    const headHandler = instance.head;
+    if (typeof getHandler !== "function") throw new Error("[Router Error] Fallback controller must define get().");
+    for (const [method, handler] of [["GET", getHandler], ["HEAD", headHandler]] as const) {
+      if (typeof handler !== "function") continue;
+      if (Refl.get.method(OPERATION_KEY, handler as Function).length) {
+        throw new Error(`[Contract Error] @operation is not supported on fallback ${method.toLowerCase()} handlers.`);
+      }
+    }
+    const classGuards = Refl.get.class(GUARD_KEY, ControllerClass);
+    const methods: methodGuards = {};
+    const methodKeys: string[] = [];
+    for (const method of ["GET", "HEAD"] as const) {
+      const handler = method === "GET" ? getHandler : headHandler;
+      if (typeof handler !== "function") continue;
+      methods[method] = { guards: mergeGuards(classGuards, handler), handler: handler.bind(instance) };
+      methodKeys.push(method);
+    }
+    this.fallbackRoute = { controller: ControllerClass, methods, methodKeys };
+  }
+
+  /** @internal Returns the registered document fallback if its base path contains this path. */
+  protected getFallback(url: string): FallbackRouteConfig | undefined {
+    if (!this.fallbackRoute) return undefined;
+    const path = this.stripQuery(url);
+    const basePath = this.globalBasePath.replace(/\/+$/, "");
+    return !basePath || path === basePath || path.startsWith(`${basePath}/`)
+      ? this.fallbackRoute
+      : undefined;
   }
 
   /**
@@ -681,12 +751,15 @@ export class RouterManager {
     const params = buildParams(route.paramNames, match);
 
     try {
+      const effectiveMethods = new Set(route.methodKeys as methodsKeys[]);
+      if (route.methods.GET && route.headFallback) effectiveMethods.add("HEAD");
       return {
         ...rm,
         ...(route.operations?.[method] ? { operation: route.operations[method] } : {}),
-        methodKeys: route.methodKeys,
+        methodKeys: METHODS.filter((candidate) => effectiveMethods.has(candidate)),
         controller: route.controller,
         params,
+        ...(route.headFallback === undefined ? {} : { headFallback: route.headFallback }),
       };
     } catch (error) {
       console.error(

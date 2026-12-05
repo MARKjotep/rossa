@@ -8,6 +8,7 @@ export const ROUTE_KEY = "rossa:route";
 export interface ClassRouteMeta {
   basePath?: string;
   wss?: boolean;
+  headFallback?: boolean;
 }
 
 /**
@@ -15,9 +16,15 @@ export interface ClassRouteMeta {
  * @param basePath - /url/:hello
  * @returns
  */
-export function route(basePath: string = "/") {
+export function route(
+  basePath: string = "/",
+  options: { headFallback?: boolean } = {},
+) {
   return Refl.decorateClass<Methods, ClassRouteMeta>(ROUTE_KEY, () => ({
     basePath,
+    ...(options.headFallback === undefined
+      ? {}
+      : { headFallback: options.headFallback }),
   }));
 }
 

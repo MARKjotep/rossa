@@ -197,6 +197,11 @@ describe("SQLite mapped repository", () => {
       expect(await raw.find({ label: "rolled back" })).toBeNull();
 
       await expect(mapped.transaction(async (tx) => {
+        await tx.insert({ label: "bad", enabled: 0 } as RawItem);
+      }, { sqliteMode: "immediate" })).rejects.toBeInstanceOf(DbRowDecodeError);
+      expect(await raw.find({ label: "bad" })).toBeNull();
+
+      await expect(mapped.transaction(async (tx) => {
         try {
           await tx.insert({ label: "bad", enabled: 0 } as RawItem);
         } catch {

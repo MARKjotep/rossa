@@ -98,11 +98,14 @@ any `basePath`, with parameter colons removed (for example `["/users/id"]`).
 | Option           | Default      | Purpose                                                                                                   |
 | ---------------- | ------------ | --------------------------------------------------------------------------------------------------------- |
 | `basePath`       | `""`         | Prefix added to registered HTTP and WebSocket routes.                                                     |
-| `clientPath`     | `"./public"` | Directory used by `res.fileServer()`. A relative path is resolved from the parent of `dirPath`.           |
+| `clientPath`     | `"./client"` | Directory used by `res.fileServer()`. A relative path is resolved from the parent of `dirPath`.           |
 | `dirPath`        | `"./src"`    | Anchor used to resolve a relative `clientPath`.                                                           |
+| `methodNotAllowed` | `false`     | Return `405` with `Allow` for known HTTP paths when no handler matches the method.                         |
 | `fileExtensions` | `[]`         | Additional extensions to recognize, with or without a leading dot. Built-in extensions remain recognized. |
 | `logError`       | `false`      | Log errors caught by the router pipeline.                                                                 |
 | `Encoding`       | `"none"`     | Opt-in response encoding (`"br"`, `"gzip"`, `"deflate"`, `"zstd"`) negotiated against `Accept-Encoding`; automatic compression skips bodies under 2 KiB and non-textual types. |
+
+Set `clientPath: "./public"` explicitly if your assets are in `public/`.
 
 `app.serve(serverOptions, websocketOptions)` starts Bun's server. The first
 argument accepts Bun serve options plus an optional `fn(port, server)` ready
@@ -136,9 +139,14 @@ class Notes extends Methods {
 
 Rossa supplies an inherited `options` handler for each declared path. It
 returns `204` with an `Allow` header built from the methods registered for that
-path, including `OPTIONS`. OPTIONS on an undeclared path returns `404`, and a
-`HEAD` request without an implemented `head` handler also returns `404` — there
-is no automatic GET fallback.
+path, including `OPTIONS` and an implicit `HEAD` when GET is available. HEAD
+uses an explicit `head()` first, otherwise it runs the matching GET pipeline
+once and returns its status and headers without a body. Disable this for one
+route with `@route(path, { headFallback: false })`. OPTIONS on an undeclared
+path returns `404`; known-path method misses also return `404` by default. Set
+`new Rossa({ methodNotAllowed: true })` to return an empty `405` and `Allow`.
+Register one un-decorated `Methods` controller with `app.registerFallback()` to
+serve GET/HEAD document misses within the app's `basePath`.
 
 Useful response methods include `text`, `html`, `json`, `success`, `error`,
 `redirect`, `redirectLocal`, `null`, `file`, and `fileServer`. Route parameters

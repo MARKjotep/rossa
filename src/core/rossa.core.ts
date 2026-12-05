@@ -10,7 +10,10 @@ import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";
 import { logger, loggerFN } from "@/guard/logger.guard";
 import { isBufferedResponse, ManagedLifecycle } from "./lifecycle";
-import { prepareOperationInput, withOperationInput } from "@/contracts/operation.contract";
+import {
+  prepareOperationInput,
+  withOperationInput,
+} from "@/contracts/operation.contract";
 import {
   createSocketConfig,
   WSSMAN,
@@ -18,9 +21,25 @@ import {
   type WssResourceLimits,
   type wssMessage,
 } from "@/wss/config.wss";
-import { createObservabilityRuntime, emitHttpOutcome, observeDatabase, resolveCorrelationId, trustedTraceContext, type MetricSnapshot, type ObservabilityOptions, type ObservabilityRuntime } from "@/observability";
-import { PluginManager, PluginStartupError, type RossaPlugin } from "@/plugins/plugin.main";
-import { createDiagnosticsSnapshot, type DiagnosticsSnapshot } from "@/observability/diagnostics";
+import {
+  createObservabilityRuntime,
+  emitHttpOutcome,
+  observeDatabase,
+  resolveCorrelationId,
+  trustedTraceContext,
+  type MetricSnapshot,
+  type ObservabilityOptions,
+  type ObservabilityRuntime,
+} from "@/observability";
+import {
+  PluginManager,
+  PluginStartupError,
+  type RossaPlugin,
+} from "@/plugins/plugin.main";
+import {
+  createDiagnosticsSnapshot,
+  type DiagnosticsSnapshot,
+} from "@/observability/diagnostics";
 import type { WssSharedStateOptions } from "../wss/wss-manager";
 //-- Types
 
@@ -65,6 +84,8 @@ export interface RossaOptions {
   basePath?: string;
   clientPath?: string;
   dirPath?: string;
+  /** Return 405 with Allow for known ordinary HTTP paths on method misses. */
+  methodNotAllowed?: boolean;
 
   /** Additional static-file extensions to recognize, with or without a leading dot. */
   fileExtensions?: string[];
@@ -107,11 +128,25 @@ function recordHttpResponse(
 ): Response {
   if (!runtime || correlationId === undefined) return response;
   const status = response.status;
-  const outcome = forced ?? (status === 404 ? "unmatched_route"
-    : status >= 500 ? "error"
-      : status === 401 || status === 403 || status === 429 || status === 503 ? "short_circuit"
-        : status >= 400 ? "malformed_input" : "success");
-  emitHttpOutcome(runtime, correlationId, routeId, status, Math.max(0, performance.now() - started), outcome);
+  const outcome =
+    forced ??
+    (status === 404
+      ? "unmatched_route"
+      : status >= 500
+        ? "error"
+        : status === 401 || status === 403 || status === 429 || status === 503
+          ? "short_circuit"
+          : status >= 400
+            ? "malformed_input"
+            : "success");
+  emitHttpOutcome(
+    runtime,
+    correlationId,
+    routeId,
+    status,
+    Math.max(0, performance.now() - started),
+    outcome,
+  );
   return response;
 }
 
@@ -145,7 +180,10 @@ function createGuardStage(
 export class Rossa extends RouterManager {
   /** Explicit readiness and bounded shutdown controls for the current server. */
   readonly lifecycle = new ManagedLifecycle();
-  protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
+  protected options: Omit<
+    Required<RossaOptions>,
+    "fileExtensions" | "observability" | "methodNotAllowed"
+  >;
   declare fileServer: StaticFileServer;
   private fileDetector?: {
     server: StaticFileServer;
@@ -153,15 +191,17 @@ export class Rossa extends RouterManager {
     bound: StaticFileServer["isFile"];
   };
   private clientRoot: string;
+  private readonly methodNotAllowed: boolean;
   private readonly observabilityRuntime: ObservabilityRuntime | undefined;
   private readonly plugins = new PluginManager();
   private pluginStartAttempted = false;
   constructor(options: RossaOptions = {}) {
     super(options.basePath || "");
+    this.methodNotAllowed = options.methodNotAllowed === true;
 
     this.options = {
       basePath: options.basePath || "",
-      clientPath: options.clientPath || "./public",
+      clientPath: options.clientPath || "./client",
       dirPath: options.dirPath || "./src", // The location where the server is anchored
       logError: Boolean(options.logError),
       Encoding: options.Encoding || "none",
@@ -170,7 +210,9 @@ export class Rossa extends RouterManager {
     // Static file server here.
 
     this.clientRoot = this.getClientRoot;
-    this.observabilityRuntime = createObservabilityRuntime(options.observability);
+    this.observabilityRuntime = createObservabilityRuntime(
+      options.observability,
+    );
 
     this.fileServer = new StaticFileServer(
       this.clientRoot,
@@ -178,7 +220,8 @@ export class Rossa extends RouterManager {
     );
   }
 
-  protected override getMcpObservabilityRuntime(): ObservabilityRuntime | undefined {
+  protected override getMcpObservabilityRuntime():
+    ObservabilityRuntime | undefined {
     return this.observabilityRuntime;
   }
 
@@ -192,15 +235,30 @@ export class Rossa extends RouterManager {
   }
 
   /** Returns bounded metrics when `observability.metrics` was enabled at construction. */
-  getMetrics(): Readonly<{ app: MetricSnapshot; wss: ReturnType<typeof WSSMAN.metricsSnapshot> }> | undefined {
+  getMetrics():
+    | Readonly<{
+        app: MetricSnapshot;
+        wss: ReturnType<typeof WSSMAN.metricsSnapshot>;
+      }>
+    | undefined {
     const metrics = this.observabilityRuntime?.metrics;
-    return metrics ? Object.freeze({ app: metrics.snapshot(), wss: WSSMAN.metricsSnapshot() }) : undefined;
+    return metrics
+      ? Object.freeze({
+          app: metrics.snapshot(),
+          wss: WSSMAN.metricsSnapshot(),
+        })
+      : undefined;
   }
 
   /** Times one explicitly owned DB operation when metrics are enabled. */
-  observeDatabase<T>(operation: "read" | "write" | "transaction", run: () => T | PromiseLike<T>): Promise<T> {
+  observeDatabase<T>(
+    operation: "read" | "write" | "transaction",
+    run: () => T | PromiseLike<T>,
+  ): Promise<T> {
     const metrics = this.observabilityRuntime?.metrics;
-    return metrics ? observeDatabase(metrics, operation, run) : Promise.resolve().then(run);
+    return metrics
+      ? observeDatabase(metrics, operation, run)
+      : Promise.resolve().then(run);
   }
 
   /**
@@ -233,7 +291,10 @@ export class Rossa extends RouterManager {
    * @returns The bound Bun server.
    * @throws {PluginStartupError} If plugin initialization or server startup fails.
    */
-  async start(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}): Promise<Bun.Server<any>> {
+  async start(
+    server: serverOptions["server"] = {},
+    wss: serverOptions["wss"] = {},
+  ): Promise<Bun.Server<any>> {
     if (this.plugins.size === 0) {
       return this.serve(server, wss);
     }
@@ -250,7 +311,9 @@ export class Rossa extends RouterManager {
         registerMCP: (...controllers) => this.registerMCP(...controllers),
       });
       if (this.lifecycle.state !== "starting") {
-        throw new Error("Rossa lifecycle was shut down during plugin startup; refusing to bind");
+        throw new Error(
+          "Rossa lifecycle was shut down during plugin startup; refusing to bind",
+        );
       }
       this.lifecycle.setShutdownCleanup(() => this.plugins.cleanup());
       return this.serveInternal(server, wss);
@@ -260,9 +323,13 @@ export class Rossa extends RouterManager {
       try {
         await this.plugins.cleanup();
       } catch (error) {
-        cleanupErrors.push(...(error instanceof Error && error.name === "PluginCleanupError" && "errors" in error
-          ? (error as Error & { errors: unknown[] }).errors
-          : [error]));
+        cleanupErrors.push(
+          ...(error instanceof Error &&
+          error.name === "PluginCleanupError" &&
+          "errors" in error
+            ? (error as Error & { errors: unknown[] }).errors
+            : [error]),
+        );
       }
       throw new PluginStartupError(cause, cleanupErrors);
     }
@@ -293,7 +360,10 @@ export class Rossa extends RouterManager {
 
   private async pipeline(
     ctx: ctx,
-    onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+    onWssUpgrade?: (
+      success: boolean | undefined,
+      data?: Record<string, unknown>,
+    ) => void,
   ) {
     try {
       // With no global guards the recursive continuation is pure overhead:
@@ -301,27 +371,42 @@ export class Rossa extends RouterManager {
       // handler synchronously.
       if (this.globalGuards.length === 0) {
         const result = this.processRouter(ctx, onWssUpgrade);
-        return result instanceof Response ? result : asResponse(await result);
+        const response = result instanceof Response ? result : asResponse(await result);
+        return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
       }
 
       // If the global chain finishes successfully, hand the request off to
       // the Router. The guard array is read live: registration mutates it in
       // place, so guards added before a request still run in the same order.
-      const nextGlobal = createGuardStage(
-        ctx,
-        this.globalGuards,
-        () => this.processRouter(ctx, onWssUpgrade),
+      const nextGlobal = createGuardStage(ctx, this.globalGuards, () =>
+        this.processRouter(ctx, onWssUpgrade),
       );
 
-      return asResponse(await nextGlobal());
+      const response = asResponse(await nextGlobal());
+      return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     } catch (error: any) {
-      return this.errorHandler(ctx.res, error);
+      const response = this.errorHandler(ctx.res, error);
+      return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     }
+  }
+
+  private withoutHeadBody(response: Response): Response {
+    if (response.body) {
+      try { void response.body.cancel().catch(() => {}); } catch {}
+    }
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
   }
 
   private processRouter(
     ctx: ctx,
-    onWssUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+    onWssUpgrade?: (
+      success: boolean | undefined,
+      data?: Record<string, unknown>,
+    ) => void,
   ): Response | Promise<Response> {
     //
 
@@ -339,26 +424,81 @@ export class Rossa extends RouterManager {
 
     const _method = ctx.req.isEventStream ? "EVENT" : method;
 
-    const {
+    let dispatchMethod = _method;
+    let selected = this.match(_method, currentPathname);
+    let synthesizedHead = false;
+    let fallbackSelected = false;
+    if (_method === "HEAD" && !selected.handler) {
+      const getRoute = this.match("GET", currentPathname);
+      if (getRoute.handler && getRoute.headFallback) {
+        selected = getRoute;
+        dispatchMethod = "GET";
+        synthesizedHead = true;
+      }
+    }
+
+    let handler: ((context: ctx) => Response | Promise<Response>) | undefined =
+      selected.handler as ((context: ctx) => Response | Promise<Response>) | undefined;
+    let {
       guards = [],
-      handler,
       params,
       methodKeys = [],
       controller,
       operation,
-    } = this.match(_method, currentPathname);
+    } = selected;
 
-    if (!handler) return ctx.res.null(404);
+    if (!handler) {
+      const fallback =
+        _method === "GET" || _method === "HEAD"
+          ? this.getFallback(currentPathname)
+          : undefined;
+      const pathPolicy =
+        _method !== "EVENT" && (this.methodNotAllowed || fallback !== undefined)
+          ? this.inspectHttpPath(currentPathname)
+          : undefined;
+      if (!pathPolicy && fallback) {
+        let fallbackMethod = _method;
+        let fallbackSynthesizedHead = false;
+        let fallbackEntry = fallback.methods[_method];
+        if (_method === "HEAD" && !fallbackEntry && fallback.methods.GET) {
+          fallbackMethod = "GET";
+          fallbackEntry = fallback.methods.GET;
+          fallbackSynthesizedHead = true;
+        }
+        if (fallbackEntry) {
+          guards = fallbackEntry.guards;
+          handler = fallbackEntry.handler as (context: ctx) => Response | Promise<Response>;
+          params = {};
+          methodKeys = fallback.methodKeys;
+          controller = fallback.controller;
+          dispatchMethod = fallbackMethod;
+          synthesizedHead = fallbackSynthesizedHead;
+          fallbackSelected = true;
+        }
+      }
+      if (!handler) {
+        if (this.methodNotAllowed && pathPolicy && _method !== "EVENT") {
+          return ctx.res.header({ Allow: pathPolicy.methods.join(", ") }).null(405);
+        }
+        return ctx.res.null(404);
+      }
+    }
 
     if (this.observabilityRuntime) {
-      ctx.observabilityRouteId = this.httpRoutes.find((entry) =>
-        entry.controller === controller && entry.methodKeys.includes(_method) && entry.regex.test(currentPathname))?.path
-        ?? "<matched>";
+      ctx.observabilityRouteId = fallbackSelected ? "<fallback>" :
+        this.httpRoutes.find(
+          (entry) =>
+            entry.controller === controller &&
+            entry.methodKeys.includes(dispatchMethod) &&
+            entry.regex.test(currentPathname),
+        )?.path ?? "<matched>";
     }
 
     ctx.params = params;
     ctx.method = _method;
-    ctx.methods = methodKeys;
+    ctx.methods = [...methodKeys];
+    if (dispatchMethod === "GET" && synthesizedHead && !ctx.methods.includes("HEAD")) ctx.methods.push("HEAD");
+    ctx.synthesizedHead = synthesizedHead;
 
     // Ordinary unguarded routes have no continuation to build: call the
     // handler directly. Its `Response` is returned as-is, promises are
@@ -368,14 +508,16 @@ export class Rossa extends RouterManager {
     if (
       guards.length === 0 &&
       !operation &&
-      _method !== "EVENT" &&
+      dispatchMethod !== "EVENT" &&
       controller?.prototype instanceof Methods
     ) {
       return handler(ctx);
     }
 
     const capturedParams = Object.freeze({ ...params });
-    const operationBinding = operation ? this.getOperationBinding(operation.operationId) : undefined;
+    const operationBinding = operation
+      ? this.getOperationBinding(operation.operationId)
+      : undefined;
     let preparation: ReturnType<typeof prepareOperationInput> | undefined;
 
     const terminal: GuardTerminal = operationBinding
@@ -388,7 +530,12 @@ export class Rossa extends RouterManager {
           );
           const input = await preparation;
           if (input instanceof Response) return input;
-          return await withOperationInput(ctx, operationBinding.spec, input, () => handler(ctx));
+          return await withOperationInput(
+            ctx,
+            operationBinding.spec,
+            input,
+            () => handler(ctx),
+          );
         }
       : () => handler(ctx);
 
@@ -400,7 +547,10 @@ export class Rossa extends RouterManager {
   private async processWSS(
     ctx: ctx,
     _path: string,
-    onUpgrade?: (success: boolean | undefined, data?: Record<string, unknown>) => void,
+    onUpgrade?: (
+      success: boolean | undefined,
+      data?: Record<string, unknown>,
+    ) => void,
   ) {
     const { instance, guards = [], params = {} } = this.matchWSS(_path) || {};
 
@@ -420,7 +570,8 @@ export class Rossa extends RouterManager {
         // connected but unsubscribed socket.
         const declaredTopics = _CLASS.capacityTopics(ctx);
         const fullTopic = WSSMAN.findFullTopic(declaredTopics);
-        const topicStateCapacity = WSSMAN.findTopicStateCapacity(declaredTopics);
+        const topicStateCapacity =
+          WSSMAN.findTopicStateCapacity(declaredTopics);
         if (fullTopic) {
           return ctx.res.error(
             503,
@@ -439,7 +590,9 @@ export class Rossa extends RouterManager {
           contextData: ctx.data,
         };
         onUpgrade?.(undefined, data);
-        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, { data });
+        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, {
+          data,
+        });
         onUpgrade?.(Boolean(upgradeSuccess), data);
 
         if (upgradeSuccess) return ctx.res.null(200);
@@ -458,10 +611,13 @@ export class Rossa extends RouterManager {
 
   // --- Tester ---------------------------------------------------------------
 
-  private boundFileDetector(server: StaticFileServer): StaticFileServer["isFile"] {
+  private boundFileDetector(
+    server: StaticFileServer,
+  ): StaticFileServer["isFile"] {
     const method = server.isFile;
     const cached = this.fileDetector;
-    if (cached?.server === server && cached.method === method) return cached.bound;
+    if (cached?.server === server && cached.method === method)
+      return cached.bound;
 
     const bound = method.bind(server);
     this.fileDetector = { server, method, bound };
@@ -500,13 +656,21 @@ export class Rossa extends RouterManager {
    */
   serve(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
     if (this.plugins.size > 0) {
-      throw new Error("This Rossa app has plugins; use await app.start(...) instead of app.serve(...)");
+      throw new Error(
+        "This Rossa app has plugins; use await app.start(...) instead of app.serve(...)",
+      );
     }
     return this.serveInternal(server, wss);
   }
 
-  private serveInternal(server: serverOptions["server"] = {}, wss: serverOptions["wss"] = {}) {
-    if (this.lifecycle.state === "ready" || this.lifecycle.state === "draining") {
+  private serveInternal(
+    server: serverOptions["server"] = {},
+    wss: serverOptions["wss"] = {},
+  ) {
+    if (
+      this.lifecycle.state === "ready" ||
+      this.lifecycle.state === "draining"
+    ) {
       throw new Error("A Rossa managed server is already running");
     }
     const { fn, port, maxConcurrentRequests, ..._server } = server;
@@ -520,9 +684,12 @@ export class Rossa extends RouterManager {
     } = wss;
     if (
       maxConcurrentRequests !== undefined &&
-      (!Number.isSafeInteger(maxConcurrentRequests) || maxConcurrentRequests <= 0)
+      (!Number.isSafeInteger(maxConcurrentRequests) ||
+        maxConcurrentRequests <= 0)
     ) {
-      throw new RangeError("maxConcurrentRequests must be a positive safe integer");
+      throw new RangeError(
+        "maxConcurrentRequests must be a positive safe integer",
+      );
     }
     if (
       maxConnections !== undefined &&
@@ -553,189 +720,242 @@ export class Rossa extends RouterManager {
       const socketHandler = createSocketConfig(messageRateLimit);
       const trackedSockets = new WeakMap<object, () => void>();
       SV = Bun.serve({
-      ...(_server as any),
-      port: _port,
-      // Extract the server instance natively to allow global IP tracking
-      fetch: async (request: Request, server: Bun.Server<any>) => {
-        const observability = this.observabilityRuntime;
-        const started = observability ? performance.now() : 0;
-        const correlationId = observability ? resolveCorrelationId(request, observability) : undefined;
-        if (!this.lifecycle.acceptsWork()) {
-          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
-        }
+        ...(_server as any),
+        port: _port,
+        // Extract the server instance natively to allow global IP tracking
+        fetch: async (request: Request, server: Bun.Server<any>) => {
+          const observability = this.observabilityRuntime;
+          const started = observability ? performance.now() : 0;
+          const correlationId = observability
+            ? resolveCorrelationId(request, observability)
+            : undefined;
+          if (!this.lifecycle.acceptsWork()) {
+            return recordHttpResponse(
+              observability,
+              correlationId,
+              started,
+              new Response("Service Unavailable", { status: 503 }),
+              "<admission>",
+              "admission_rejected",
+            );
+          }
 
-        if (
-          maxConcurrentRequests !== undefined &&
-          activeRequests >= maxConcurrentRequests
-        ) {
-          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
-        }
+          if (
+            maxConcurrentRequests !== undefined &&
+            activeRequests >= maxConcurrentRequests
+          ) {
+            return recordHttpResponse(
+              observability,
+              correlationId,
+              started,
+              new Response("Service Unavailable", { status: 503 }),
+              "<admission>",
+              "admission_rejected",
+            );
+          }
 
-        const fileServer = this.fileServer;
-        const _ctx = new ctx(
-          new Res(
-            { encoding: this.options.Encoding },
-            new Req(
-              request,
+          const fileServer = this.fileServer;
+          const _ctx = new ctx(
+            new Res(
+              { encoding: this.options.Encoding },
+              new Req(request, server, this.boundFileDetector(fileServer)),
+              fileServer,
               server,
-              this.boundFileDetector(fileServer),
             ),
-            fileServer,
-            server,
-          ),
-        );
+          );
 
-        _ctx.clientDirectory = this.clientRoot;
-        if (observability && correlationId !== undefined) {
-          _ctx.correlationId = correlationId;
-          _ctx.traceContext = trustedTraceContext(request, observability);
-        }
+          _ctx.clientDirectory = this.clientRoot;
+          if (observability && correlationId !== undefined) {
+            _ctx.correlationId = correlationId;
+            _ctx.traceContext = trustedTraceContext(request, observability);
+          }
 
-        if (maxConcurrentRequests !== undefined) activeRequests += 1;
-        let requestAdmissionReleased = false;
-        const releaseRequestAdmission = () => {
-          if (requestAdmissionReleased) return;
-          requestAdmissionReleased = true;
-          if (maxConcurrentRequests !== undefined) activeRequests -= 1;
-        };
+          if (maxConcurrentRequests !== undefined) activeRequests += 1;
+          let requestAdmissionReleased = false;
+          const releaseRequestAdmission = () => {
+            if (requestAdmissionReleased) return;
+            requestAdmissionReleased = true;
+            if (maxConcurrentRequests !== undefined) activeRequests -= 1;
+          };
 
-        const isWebSocketRequest = _ctx.req.isWSS;
-        if (
-          isWebSocketRequest &&
-          maxConnections !== undefined &&
-          activeConnections >= maxConnections
-        ) {
-          releaseRequestAdmission();
-          return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
-        }
-        let connectionPromoted = false;
-        let connectionAdmissionReleased = false;
-        const releaseConnectionAdmission = () => {
-          if (connectionAdmissionReleased) return;
-          connectionAdmissionReleased = true;
-          if (isWebSocketRequest && maxConnections !== undefined) activeConnections -= 1;
-        };
-        if (isWebSocketRequest && maxConnections !== undefined) activeConnections += 1;
+          const isWebSocketRequest = _ctx.req.isWSS;
+          if (
+            isWebSocketRequest &&
+            maxConnections !== undefined &&
+            activeConnections >= maxConnections
+          ) {
+            releaseRequestAdmission();
+            return recordHttpResponse(
+              observability,
+              correlationId,
+              started,
+              new Response("Service Unavailable", { status: 503 }),
+              "<admission>",
+              "admission_rejected",
+            );
+          }
+          let connectionPromoted = false;
+          let connectionAdmissionReleased = false;
+          const releaseConnectionAdmission = () => {
+            if (connectionAdmissionReleased) return;
+            connectionAdmissionReleased = true;
+            if (isWebSocketRequest && maxConnections !== undefined)
+              activeConnections -= 1;
+          };
+          if (isWebSocketRequest && maxConnections !== undefined)
+            activeConnections += 1;
 
-        const lease = this.lifecycle.trackWork();
-        const releaseRequest = () => {
-          lease.release();
-          releaseRequestAdmission();
-        };
-        try {
-          const response = await this.pipeline(_ctx, isWebSocketRequest
-            ? (success, data) => {
-                if (success === undefined) {
-                  if (maxConnections !== undefined && data) {
-                    data.__rossaAdmissionRelease = releaseConnectionAdmission;
+          const lease = this.lifecycle.trackWork();
+          const releaseRequest = () => {
+            lease.release();
+            releaseRequestAdmission();
+          };
+          try {
+            const response = await this.pipeline(
+              _ctx,
+              isWebSocketRequest
+                ? (success, data) => {
+                    if (success === undefined) {
+                      if (maxConnections !== undefined && data) {
+                        data.__rossaAdmissionRelease =
+                          releaseConnectionAdmission;
+                      }
+                    } else if (success) {
+                      connectionPromoted = true;
+                    } else {
+                      releaseConnectionAdmission();
+                    }
                   }
-                } else if (success) {
-                  connectionPromoted = true;
-                } else {
-                  releaseConnectionAdmission();
-                }
-              }
-            : undefined);
-          if (isWebSocketRequest && !connectionPromoted) releaseConnectionAdmission();
-          if (!response.body || isBufferedResponse(response)) {
-            releaseRequest();
-            const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
-            return recordHttpResponse(observability, correlationId, started, response, routeId, response.status >= 500 ? "error" : undefined);
-          }
-
-          const reader = response.body.getReader();
-          let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-          let settled = false;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            unregisterForceClose();
-            releaseRequest();
-          };
-          const unregisterForceClose = lease.onForceClose(async () => {
-            try {
-              await reader.cancel("Service shutdown deadline exceeded");
-            } finally {
-              try {
-                controller?.error(new Error("Service shutdown deadline exceeded"));
-              } catch {}
-              finish();
+                : undefined,
+            );
+            if (isWebSocketRequest && !connectionPromoted)
+              releaseConnectionAdmission();
+            if (!response.body || isBufferedResponse(response)) {
+              releaseRequest();
+              const routeId =
+                _ctx.observabilityRouteId ??
+                (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+              return recordHttpResponse(
+                observability,
+                correlationId,
+                started,
+                response,
+                routeId,
+                response.status >= 500 ? "error" : undefined,
+              );
             }
-          });
-          const body = new ReadableStream<Uint8Array>({
-            start(value) {
-              controller = value;
-            },
-            async pull(value) {
+
+            const reader = response.body.getReader();
+            let controller:
+              ReadableStreamDefaultController<Uint8Array> | undefined;
+            let settled = false;
+            const finish = () => {
+              if (settled) return;
+              settled = true;
+              unregisterForceClose();
+              releaseRequest();
+            };
+            const unregisterForceClose = lease.onForceClose(async () => {
               try {
-                const item = await reader.read();
-                if (item.done) {
-                  value.close();
-                  finish();
-                } else {
-                  value.enqueue(item.value);
-                }
-              } catch (error) {
-                value.error(error);
-                finish();
-              }
-            },
-            async cancel(reason) {
-              try {
-                await reader.cancel(reason);
+                await reader.cancel("Service shutdown deadline exceeded");
               } finally {
+                try {
+                  controller?.error(
+                    new Error("Service shutdown deadline exceeded"),
+                  );
+                } catch {}
                 finish();
               }
-            },
-          });
-          const selected = new Response(body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: response.headers,
-          });
-          const routeId = _ctx.observabilityRouteId ?? (response.status === 404 ? "<unmatched>" : "<short_circuit>");
-          return recordHttpResponse(observability, correlationId, started, selected, routeId, response.status >= 500 ? "error" : undefined);
-        } catch {
-          if (isWebSocketRequest && !connectionPromoted) {
-            releaseConnectionAdmission();
-          }
-          releaseRequest();
-          // The pipeline already sent the original failure through
-          // errorHandler(). If that hook also throws, keep this final fallback
-          // bodyless so the hook's exception message cannot leak to clients.
-          return recordHttpResponse(observability, correlationId, started, _ctx.res.null(500), "<error>", "error");
-        }
-      },
-      websocket: {
-        ...websocketOptions,
-        ...socketHandler,
-        open: async (socket: any) => {
-          const releaseLifecycle = this.lifecycle.trackSocket(socket);
-          const releaseAdmission = socket.data?.__rossaAdmissionRelease as
-            | (() => void)
-            | undefined;
-          const release = () => {
-            releaseLifecycle();
-            releaseAdmission?.();
-          };
-          trackedSockets.set(socket, release);
-          try {
-            await socketHandler.open(socket);
-          } catch (error) {
-            trackedSockets.delete(socket);
-            release();
-            throw error;
+            });
+            const body = new ReadableStream<Uint8Array>({
+              start(value) {
+                controller = value;
+              },
+              async pull(value) {
+                try {
+                  const item = await reader.read();
+                  if (item.done) {
+                    value.close();
+                    finish();
+                  } else {
+                    value.enqueue(item.value);
+                  }
+                } catch (error) {
+                  value.error(error);
+                  finish();
+                }
+              },
+              async cancel(reason) {
+                try {
+                  await reader.cancel(reason);
+                } finally {
+                  finish();
+                }
+              },
+            });
+            const selected = new Response(body, {
+              status: response.status,
+              statusText: response.statusText,
+              headers: response.headers,
+            });
+            const routeId =
+              _ctx.observabilityRouteId ??
+              (response.status === 404 ? "<unmatched>" : "<short_circuit>");
+            return recordHttpResponse(
+              observability,
+              correlationId,
+              started,
+              selected,
+              routeId,
+              response.status >= 500 ? "error" : undefined,
+            );
+          } catch {
+            if (isWebSocketRequest && !connectionPromoted) {
+              releaseConnectionAdmission();
+            }
+            releaseRequest();
+            // The pipeline already sent the original failure through
+            // errorHandler(). If that hook also throws, keep this final fallback
+            // bodyless so the hook's exception message cannot leak to clients.
+            return recordHttpResponse(
+              observability,
+              correlationId,
+              started,
+              _ctx.res.null(500),
+              "<error>",
+              "error",
+            );
           }
         },
-        close: async (socket: any, code: number, reason: string) => {
-          try {
-            await socketHandler.close(socket, code, reason);
-          } finally {
-            trackedSockets.get(socket)?.();
-            trackedSockets.delete(socket);
-          }
+        websocket: {
+          ...websocketOptions,
+          ...socketHandler,
+          open: async (socket: any) => {
+            const releaseLifecycle = this.lifecycle.trackSocket(socket);
+            const releaseAdmission = socket.data?.__rossaAdmissionRelease as
+              (() => void) | undefined;
+            const release = () => {
+              releaseLifecycle();
+              releaseAdmission?.();
+            };
+            trackedSockets.set(socket, release);
+            try {
+              await socketHandler.open(socket);
+            } catch (error) {
+              trackedSockets.delete(socket);
+              release();
+              throw error;
+            }
+          },
+          close: async (socket: any, code: number, reason: string) => {
+            try {
+              await socketHandler.close(socket, code, reason);
+            } finally {
+              trackedSockets.get(socket)?.();
+              trackedSockets.delete(socket);
+            }
+          },
         },
-      },
       });
       WSSMAN.configureResourceLimits(resourceLimits);
 
@@ -743,8 +963,8 @@ export class Rossa extends RouterManager {
       const boundPort = SV.port ?? _port;
 
       if (ffn) {
-      // Report the bound endpoint, not the configured one: with `port: 0`
-      // Bun assigns the real port only after `Bun.serve` returns.
+        // Report the bound endpoint, not the configured one: with `port: 0`
+        // Bun assigns the real port only after `Bun.serve` returns.
         ffn(boundPort, SV);
       } else {
         const protocol = _server.tls ? "https" : "http";

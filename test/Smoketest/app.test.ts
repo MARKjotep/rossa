@@ -83,7 +83,7 @@ describe("Rossa HTTP smoke tests", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       method: "GET",
-      methods: ["GET", "OPTIONS"],
+      methods: ["GET", "HEAD", "OPTIONS"],
       id: "user-7",
       search: "blue",
     });
@@ -92,6 +92,15 @@ describe("Rossa HTTP smoke tests", () => {
       new Request("http://localhost/context/user-7?search=blue"),
     );
     expect(withoutBasePath.status).toBe(404);
+
+    const head = await app.test(
+      new Request("http://localhost/api/context/user-7?search=blue", {
+        method: "HEAD",
+      }),
+    );
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(await head.text()).toBe("");
   });
 
   it("stops at a rejecting global guard without invoking the route", async () => {

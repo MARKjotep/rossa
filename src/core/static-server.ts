@@ -2,6 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "path";
 import { realpath, stat } from "node:fs/promises";
 import type { Req } from "../http/req";
 import type { Res } from "../http/res";
+import { markBufferedResponse } from "./lifecycle";
 
 interface CachedFile {
   buffer: Uint8Array;
@@ -330,21 +331,33 @@ export class StaticFileServer {
 
     // 3. EXECUTION DISPATCH MATRIX
     if (cached) {
-      const { headers, notModified } = this.validators(req, cached.etag);
+      const { headers, notModified } = this.validators(
+        req,
+        cached.etag,
+        cached.mtimeMs,
+      );
 
       if (notModified) {
         return this.notModified(res, headers);
       }
 
-      // Pass meta so the universal handler knows how to treat the buffer
-      return res.file(
+      // Let Res.file own range parsing, validator precedence and encoding so
+      // cached bytes follow the same representation rules as other files.
+      const response = await res.file(
         cached.buffer,
         {
           type: cached.contentType,
           size: cached.buffer.length,
+          ranges: true,
+          etag: cached.etag,
+          lastModified: cached.mtimeMs,
         },
         headers,
       );
+      // The framework owns this immutable cached byte buffer. Mark every
+      // emitted buffered representation (including an identity range slice)
+      // so Bun can preserve its explicit Content-Length.
+      return markBufferedResponse(response);
     }
 
     // Fallback for large asset structures: stat metadata gives a weak validator

@@ -81,6 +81,26 @@ const denyAll = createGuard<void>(async (ctx) =>
 )();
 
 describe("scoped static file mounts", () => {
+  it("defaults to ./client and honors an explicit relative ./public root", async () => {
+    const clientRoot = join(base, "client");
+    await mkdir(clientRoot, { recursive: true });
+    await writeFile(join(clientRoot, "secret.txt"), "client asset");
+
+    const dirPath = join(base, "src");
+    const defaultApp = new Rossa({ dirPath });
+    const publicApp = new Rossa({ dirPath, clientPath: "./public" });
+    defaultApp.use(staticFiles());
+    publicApp.use(staticFiles());
+
+    const url = "http://localhost/secret.txt";
+    const fromClient = await defaultApp.test(new Request(url));
+    const fromPublic = await publicApp.test(new Request(url));
+    expect(fromClient.status).toBe(200);
+    expect(await fromClient.text()).toBe("client asset");
+    expect(fromPublic.status).toBe(200);
+    expect(await fromPublic.text()).toBe("public secret");
+  });
+
   it("keeps the default global mount behavior", async () => {
     const app = new Rossa({
       Encoding: "none",

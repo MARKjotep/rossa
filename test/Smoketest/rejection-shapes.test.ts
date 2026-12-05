@@ -134,7 +134,7 @@ describe("documented rejection shapes", () => {
       new Request("http://localhost/docs-shapes", { method: "OPTIONS" }),
     );
     expect(options.status).toBe(204);
-    expect(options.headers.get("allow")).toBe("GET, OPTIONS");
+    expect(options.headers.get("allow")).toBe("GET, HEAD, OPTIONS");
     expect(await options.text()).toBe("");
 
     const undeclared = await app.test(
@@ -143,14 +143,15 @@ describe("documented rejection shapes", () => {
     expect(undeclared.status).toBe(404);
   });
 
-  it("returns 404 for HEAD when no head handler is implemented", async () => {
+  it("synthesizes a bodyless HEAD response from GET when no head handler is implemented", async () => {
     const app = new Rossa({ Encoding: "none" });
     app.register(DocsShapeController);
 
     const head = await app.test(
       new Request("http://localhost/docs-shapes", { method: "HEAD" }),
     );
-    expect(head.status).toBe(404);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
   });
 
   it("returns a plain-text 500 from the errorHandler guard", async () => {
