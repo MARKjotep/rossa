@@ -56,13 +56,15 @@ describe("guard layers runnable example", () => {
       new Request("http://localhost/admin/panel", {
         headers: { authorization: `Bearer ${admin.accessToken}` },
       }),
+      undefined,
+      { peerIP: { address: "127.0.0.1", port: 1234, family: "IPv4" } },
     );
     expect(authorized.status).toBe(200);
     expect(await authorized.json()).toMatchObject({
       ok: true,
       panel: "admin",
       actor: { userId: 1, email: "admin@example.com", role: "admin" },
-      ip: null,
+      ip: "127.0.0.1",
       layers: ["jwtAuth", "requireRole(admin)", "ipFilter", "auditLog"],
     });
   });

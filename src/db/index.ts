@@ -2,6 +2,7 @@ export { Column, t, type ColumnType } from "./column";
 export {
   DatabaseError,
   ForeignKeyError,
+  SqliteAdmissionTimeoutError,
   UniqueConstraintError,
 } from "./errors";
 export { DbInspector } from "./inspector";

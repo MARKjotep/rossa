@@ -63,18 +63,22 @@ does not abort the underlying promise, which may finish later.
 `app.serve({ idleTimeout })` passes `idleTimeout` to `Bun.serve()`. Bun uses it
 for transport inactivity; it does not set an overall request or handler
 deadline. A caller-provided `Request.signal` is separate: abort is observable
-at `ctx.req.request.signal` but Rossa does not translate it into a timeout
-response or cancel arbitrary work. A thrown or rejected handler error follows
-the pipeline error path (empty 500 by default), while a timeout guard only
-returns 408 when its timer wins. Use application-specific cancellation for
-operations that must stop.
+at `ctx.req.request.signal`. A timeout guard returns 408 only when its timer
+wins and does not abort this signal or cancel arbitrary work. Pass the signal
+to operations that support cooperative cancellation.
 
 ## Cancellation boundaries
 
 The incoming `Request.signal` is available at `ctx.req.request.signal`. Rossa
 does not create or abort this signal itself. A caller that supplies a request
 with an `AbortSignal` can observe that signal's abort, but the framework does
-not turn it into cancellation of handler promises.
+not interrupt handler promises. An already-aborted request is not dispatched
+and receives an empty 499 with `Cache-Control: no-store`. If cancellation
+escapes a handler as the signal reason or an `AbortError` while that request
+signal is aborted, Rossa selects the same response. Other exceptions retain
+the normal error handling, including an `AbortError` on an active request.
+A disconnected peer cannot receive the response, and a committed stream
+cannot have its status rewritten.
 
 Cancelling a response body's reader invokes the underlying stream's `cancel`
 callback when that stream defines one. On a live listener, Rossa also forwards
@@ -106,12 +110,15 @@ checks are synchronous callbacks used by `isReady()`; they are not request
 hooks. Rossa installs no process signal handlers, so the application or host
 must call `shutdown()`.
 
-`shutdown({ timeoutMs })` stops accepting new connections, waits for accepted
+`shutdown({ timeoutMs, reason })` stops accepting new connections, sends tracked
+WebSockets close code `1001`, waits for their `onClose` hooks and cleanup, and waits for accepted
 work and server stop to finish within one deadline, and shares its promise
 across concurrent calls. If the deadline expires, Rossa requests cancellation
 of tracked response streams, terminates tracked WebSockets, and asks Bun to
 force-stop the server. The application is responsible for other resource
-cleanup. The existing loopback evidence in
+cleanup. The optional WebSocket reason must fit in 123 UTF-8 bytes; an
+oversized reason rejects shutdown before draining begins. `timeoutMs: 0`
+requests immediate force teardown. The existing loopback evidence in
 `test/Methods/managed-lifecycle.test.ts` covers readiness, startup rollback,
 HTTP draining, buffered responses, stream cancellation at the deadline,
 SSE shutdown, and WebSocket shutdown/restart. These listener tests provide the

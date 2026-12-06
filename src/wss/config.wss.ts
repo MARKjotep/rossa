@@ -77,6 +77,8 @@ export interface WssPresenceOptions {
   join?: boolean;
   /** Emit a `leave` frame when a socket unsubscribes/cleans up. Defaults to `true`. */
   leave?: boolean;
+  /** Allow subscribed sockets to request a membership snapshot. Defaults to false. */
+  snapshot?: boolean;
 }
 
 export interface WssConfig {
@@ -202,7 +204,10 @@ export function createSocketConfig(messageRateLimit?: WssMessageRateLimit) {
 
       const { instance } = ws.data;
 
-      await instance.message(autoParse(message));
+      const parsed = autoParse(message);
+      if (parsed.json?.type === "rossa:members:request" && parsed.topic &&
+          await instance.manager.handleMembershipSnapshot(parsed.topic, parsed.json.tenantId)) return;
+      await instance.message(parsed);
     },
 
     drain: async (ws: any) => {

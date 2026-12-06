@@ -1140,7 +1140,7 @@ export class res {
    * encoding the stream does not use makes browsers and Bun `fetch` fail to
    * decode the frames.
    */
-  private _eventHeaders(): Headers {
+  private _eventHeaders(accelBuffering = true): Headers {
     const headers = this._buildHeaders();
     headers.delete("Content-Encoding");
     if (!headers.has("Content-Type")) {
@@ -1151,6 +1151,9 @@ export class res {
     }
     if (!headers.has("Connection")) {
       headers.set("Connection", "keep-alive");
+    }
+    if (accelBuffering && !headers.has("X-Accel-Buffering")) {
+      headers.set("X-Accel-Buffering", "no");
     }
     return headers;
   }
@@ -1193,6 +1196,7 @@ export class res {
        * disconnects, the generator's `return()` method is called when present.
        *
        * @param generator - Factory that returns the async iterable of messages.
+       * @param options - Set `accelBuffering` to false to omit the default proxy hint.
        * @returns An SSE response, or a `500` response when no Bun server is set.
        *
        * @example
@@ -1208,6 +1212,7 @@ export class res {
        */
       asyncStream: (
         generator: () => AsyncGenerator<any, void, unknown>,
+        options: { accelBuffering?: boolean } = {},
       ): Response => {
         if (!this.server) return this.null(500);
         disableTimeout();
@@ -1235,7 +1240,7 @@ export class res {
         });
 
         return new Response(stream, {
-          headers: this._eventHeaders(),
+          headers: this._eventHeaders(options.accelBuffering),
         });
       },
 
@@ -1251,7 +1256,7 @@ export class res {
        *
        * @param push - Produces the next event payload, optionally using the
        * previous `fn` result.
-       * @param options - Interval in milliseconds and disconnect callback.
+       * @param options - Interval, disconnect callback, and proxy hint opt-out.
        * @returns An SSE response, or a `500` response when no Bun server is set.
        *
        * @example
@@ -1267,7 +1272,8 @@ export class res {
         {
           interval = 2000,
           onCancel,
-        }: { interval?: number; onCancel?: () => void } = {},
+          accelBuffering,
+        }: { interval?: number; onCancel?: () => void; accelBuffering?: boolean } = {},
       ): Response => {
         if (!this.server) return this.null(500);
         disableTimeout();
@@ -1284,7 +1290,7 @@ export class res {
         });
 
         return new Response(stream, {
-          headers: this._eventHeaders(),
+          headers: this._eventHeaders(accelBuffering),
         });
       },
 
@@ -1297,6 +1303,7 @@ export class res {
        *
        * @param producer - Writes to the response stream using its controller.
        * @param onCancel - Optional cleanup callback for client cancellation.
+       * @param options - Set `accelBuffering` to false to omit the default proxy hint.
        * @returns An SSE response, or a `500` response when no Bun server is set.
        */
       readableStream: (
@@ -1304,6 +1311,7 @@ export class res {
           controller: ReadableStreamDefaultController<any>,
         ) => void | Promise<void>,
         onCancel?: () => void,
+        options: { accelBuffering?: boolean } = {},
       ): Response => {
         if (!this.server) return this.null(500);
         disableTimeout();
@@ -1318,7 +1326,7 @@ export class res {
         });
 
         return new Response(stream, {
-          headers: this._eventHeaders(),
+          headers: this._eventHeaders(options.accelBuffering),
         });
       },
     };

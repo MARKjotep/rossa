@@ -301,6 +301,17 @@ describe.skipIf(!redisUrl)("shared WSS over Redis", () => {
     }
     expect(readyInstances.sort()).toEqual([readyA.instanceId, readyB.instanceId].sort());
 
+    const snapshot = new Promise<any>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("shared snapshot timed out")), 3_000);
+      a.onmessage = event => { clearTimeout(timer); a.onmessage = null; resolve(JSON.parse(String(event.data))); };
+    });
+    a.send(JSON.stringify({ type: "rossa:members:request", topic: room, tenantId: tenant }));
+    const snapshotFrame = await snapshot;
+    expect(snapshotFrame.type).toBe("rossa:members:snapshot");
+    expect(snapshotFrame.topic).toBe(room);
+    expect(snapshotFrame.tenantId).toBe(tenant);
+    expect(snapshotFrame.members.map((member: { instanceId: string }) => member.instanceId).sort()).toEqual([readyA.instanceId, readyB.instanceId].sort());
+
     const delivered = new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("cross-process frame timed out")), 5_000);
       b.onmessage = event => { clearTimeout(timer); resolve(String(event.data)); };

@@ -350,6 +350,7 @@ class ctx {
   correlationId;
   traceContext;
   observabilityRouteId;
+  synthesizedHead = false;
   method = "GET";
   methods = [];
   clientDirectory = "";
@@ -363,6 +364,221 @@ class ctx {
 // src/core/static-server.ts
 import { isAbsolute, relative, resolve, sep } from "path";
 import { realpath, stat } from "fs/promises";
+
+// src/core/lifecycle.ts
+var bufferedResponses = new WeakSet;
+function markBufferedResponse(response) {
+  bufferedResponses.add(response);
+  return response;
+}
+function isBufferedResponse(response) {
+  return bufferedResponses.has(response);
+}
+
+class ManagedLifecycle {
+  _state = "starting";
+  server;
+  checks = new Set;
+  active = 0;
+  generation = 0;
+  idleWaiters = new Set;
+  forceClosers = new Set;
+  sockets = new Set;
+  drainReason;
+  immediateDrain = false;
+  shutdownPromise;
+  shutdownCleanup;
+  startupStop = Promise.resolve();
+  get state() {
+    return this._state;
+  }
+  isReady() {
+    if (this._state !== "ready")
+      return false;
+    for (const check of this.checks) {
+      try {
+        if (!check())
+          return false;
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+  registerReadinessCheck(check) {
+    this.checks.add(check);
+    return () => this.checks.delete(check);
+  }
+  start(server) {
+    if (this._state === "ready" || this._state === "draining") {
+      throw new Error("A Rossa managed server is already running");
+    }
+    this.server = server;
+    this.generation += 1;
+    this._state = "ready";
+    this.active = 0;
+    this.forceClosers.clear();
+    this.sockets.clear();
+    this.idleWaiters.clear();
+    this.shutdownPromise = undefined;
+  }
+  failStartup(server) {
+    try {
+      const stop = (server ?? this.server)?.stop(true);
+      if (stop)
+        this.startupStop = Promise.resolve(stop).then(() => {}, () => {});
+    } finally {
+      this.generation += 1;
+      this.active = 0;
+      this.forceClosers.clear();
+      this._state = "stopped";
+      this.server = undefined;
+      this.notifyIdle();
+    }
+  }
+  async waitForStartupStop() {
+    await this.startupStop;
+  }
+  setShutdownCleanup(cleanup) {
+    this.shutdownCleanup = cleanup;
+  }
+  acceptsWork() {
+    return this._state === "ready";
+  }
+  trackWork() {
+    const generation = this.generation;
+    this.active += 1;
+    let released = false;
+    const leaseClosers = new Set;
+    const release = () => {
+      if (released)
+        return;
+      released = true;
+      if (generation !== this.generation)
+        return;
+      this.active = Math.max(0, this.active - 1);
+      for (const close of leaseClosers)
+        this.forceClosers.delete(close);
+      leaseClosers.clear();
+      this.notifyIdle();
+    };
+    return {
+      release,
+      onForceClose: (close) => {
+        if (released)
+          return () => {};
+        leaseClosers.add(close);
+        this.forceClosers.add(close);
+        return () => {
+          leaseClosers.delete(close);
+          this.forceClosers.delete(close);
+        };
+      }
+    };
+  }
+  trackSocket(socket, lease = this.trackWork()) {
+    this.sockets.add(socket);
+    lease.onForceClose(() => {
+      if (socket.terminate)
+        socket.terminate();
+      else
+        socket.close?.(1012, "Server shutting down");
+    });
+    if (this._state === "stopped" || this._state === "draining" && this.immediateDrain) {
+      try {
+        socket.terminate?.();
+      } catch {}
+    } else if (this._state === "draining") {
+      try {
+        socket.close?.(1001, this.drainReason);
+      } catch {}
+    }
+    return () => {
+      this.sockets.delete(socket);
+      lease.release();
+    };
+  }
+  shutdown({ timeoutMs = 1e4, reason } = {}) {
+    if (this.shutdownPromise)
+      return this.shutdownPromise;
+    if (this._state === "stopped")
+      return Promise.resolve();
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+      return Promise.reject(new RangeError("timeoutMs must be a non-negative finite number"));
+    }
+    if (reason !== undefined && new TextEncoder().encode(reason).byteLength > 123) {
+      return Promise.reject(new RangeError("WebSocket close reason must be at most 123 UTF-8 bytes"));
+    }
+    this._state = "draining";
+    this.drainReason = reason;
+    this.immediateDrain = timeoutMs === 0;
+    const server = this.server;
+    let serverStopped;
+    try {
+      serverStopped = Promise.resolve(server?.stop()).then(() => true, () => false);
+    } catch {
+      serverStopped = Promise.resolve(false);
+    }
+    if (timeoutMs > 0) {
+      for (const socket of this.sockets) {
+        try {
+          socket.close?.(1001, reason);
+        } catch {}
+      }
+    }
+    this.shutdownPromise = (async () => {
+      let timer;
+      let idleWaiter;
+      try {
+        const idle = this.active === 0 ? Promise.resolve() : new Promise((resolve) => {
+          const done = () => {
+            this.idleWaiters.delete(done);
+            resolve();
+          };
+          idleWaiter = done;
+          this.idleWaiters.add(done);
+        });
+        const drained = Promise.all([idle, serverStopped]).then(([, stopped]) => stopped);
+        const deadline = new Promise((resolve) => {
+          timer = setTimeout(() => resolve(false), timeoutMs);
+        });
+        if (!await Promise.race([drained, deadline])) {
+          for (const close of [...this.forceClosers]) {
+            try {
+              Promise.resolve(close()).catch(() => {});
+            } catch {}
+          }
+          try {
+            const stop = server?.stop(true);
+            if (stop)
+              Promise.resolve(stop).catch(() => {});
+          } catch {}
+        }
+      } finally {
+        if (timer)
+          clearTimeout(timer);
+        if (idleWaiter)
+          this.idleWaiters.delete(idleWaiter);
+        this._state = "stopped";
+        this.server = undefined;
+        this.forceClosers.clear();
+        this.sockets.clear();
+        this.notifyIdle();
+      }
+      await this.shutdownCleanup?.();
+    })();
+    return this.shutdownPromise;
+  }
+  notifyIdle() {
+    if (this.active !== 0)
+      return;
+    for (const resolve of this.idleWaiters)
+      resolve();
+    this.idleWaiters.clear();
+  }
+}
+
+// src/core/static-server.ts
 var fileCache = new Map;
 var MAX_CACHE_ENTRIES = 1000;
 function ensureCacheCapacity(now) {
@@ -565,14 +781,18 @@ class StaticFileServer {
       }
     }
     if (cached) {
-      const { headers, notModified } = this.validators(req, cached.etag);
+      const { headers, notModified } = this.validators(req, cached.etag, cached.mtimeMs);
       if (notModified) {
         return this.notModified(res, headers);
       }
-      return res.file(cached.buffer, {
+      const response = await res.file(cached.buffer, {
         type: cached.contentType,
-        size: cached.buffer.length
+        size: cached.buffer.length,
+        ranges: true,
+        etag: cached.etag,
+        lastModified: cached.mtimeMs
       }, headers);
+      return markBufferedResponse(response);
     }
     const largeFilePointer = Bun.file(targetDiskLocation);
     if (await largeFilePointer.exists()) {
@@ -791,7 +1011,7 @@ class eStream {
   }
 }
 
-// ../../../Users/Marky/Desktop/$/rossa/node_modules/@xyrah/u/dist/index.js
+// node_modules/@xyrah/u/dist/index.js
 var P = new Map;
 var _ = (e) => typeof e === "string";
 var x = (e) => Array.isArray(e);
@@ -957,190 +1177,6 @@ class f {
 }
 var ue = new Set(["__proto__", "prototype", "constructor"]);
 
-// src/core/lifecycle.ts
-var bufferedResponses = new WeakSet;
-function markBufferedResponse(response) {
-  bufferedResponses.add(response);
-  return response;
-}
-function isBufferedResponse(response) {
-  return bufferedResponses.has(response);
-}
-
-class ManagedLifecycle {
-  _state = "starting";
-  server;
-  checks = new Set;
-  active = 0;
-  generation = 0;
-  idleWaiters = new Set;
-  forceClosers = new Set;
-  shutdownPromise;
-  shutdownCleanup;
-  startupStop = Promise.resolve();
-  get state() {
-    return this._state;
-  }
-  isReady() {
-    if (this._state !== "ready")
-      return false;
-    for (const check of this.checks) {
-      try {
-        if (!check())
-          return false;
-      } catch {
-        return false;
-      }
-    }
-    return true;
-  }
-  registerReadinessCheck(check) {
-    this.checks.add(check);
-    return () => this.checks.delete(check);
-  }
-  start(server) {
-    if (this._state === "ready" || this._state === "draining") {
-      throw new Error("A Rossa managed server is already running");
-    }
-    this.server = server;
-    this.generation += 1;
-    this._state = "ready";
-    this.active = 0;
-    this.forceClosers.clear();
-    this.idleWaiters.clear();
-    this.shutdownPromise = undefined;
-  }
-  failStartup(server) {
-    try {
-      const stop = (server ?? this.server)?.stop(true);
-      if (stop)
-        this.startupStop = Promise.resolve(stop).then(() => {}, () => {});
-    } finally {
-      this.generation += 1;
-      this.active = 0;
-      this.forceClosers.clear();
-      this._state = "stopped";
-      this.server = undefined;
-      this.notifyIdle();
-    }
-  }
-  async waitForStartupStop() {
-    await this.startupStop;
-  }
-  setShutdownCleanup(cleanup) {
-    this.shutdownCleanup = cleanup;
-  }
-  acceptsWork() {
-    return this._state === "ready";
-  }
-  trackWork() {
-    const generation = this.generation;
-    this.active += 1;
-    let released = false;
-    const leaseClosers = new Set;
-    const release = () => {
-      if (released)
-        return;
-      released = true;
-      if (generation !== this.generation)
-        return;
-      this.active = Math.max(0, this.active - 1);
-      for (const close of leaseClosers)
-        this.forceClosers.delete(close);
-      leaseClosers.clear();
-      this.notifyIdle();
-    };
-    return {
-      release,
-      onForceClose: (close) => {
-        if (released)
-          return () => {};
-        leaseClosers.add(close);
-        this.forceClosers.add(close);
-        return () => {
-          leaseClosers.delete(close);
-          this.forceClosers.delete(close);
-        };
-      }
-    };
-  }
-  trackSocket(socket) {
-    const lease = this.trackWork();
-    lease.onForceClose(() => {
-      if (socket.terminate)
-        socket.terminate();
-      else
-        socket.close?.(1012, "Server shutting down");
-    });
-    return lease.release;
-  }
-  shutdown({ timeoutMs = 1e4 } = {}) {
-    if (this.shutdownPromise)
-      return this.shutdownPromise;
-    if (this._state === "stopped")
-      return Promise.resolve();
-    if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
-      return Promise.reject(new RangeError("timeoutMs must be a non-negative finite number"));
-    }
-    this._state = "draining";
-    const server = this.server;
-    let serverStopped;
-    try {
-      serverStopped = Promise.resolve(server?.stop()).then(() => true, () => false);
-    } catch {
-      serverStopped = Promise.resolve(false);
-    }
-    this.shutdownPromise = (async () => {
-      let timer;
-      let idleWaiter;
-      try {
-        const idle = this.active === 0 ? Promise.resolve() : new Promise((resolve) => {
-          const done = () => {
-            this.idleWaiters.delete(done);
-            resolve();
-          };
-          idleWaiter = done;
-          this.idleWaiters.add(done);
-        });
-        const drained = Promise.all([idle, serverStopped]).then(([, stopped]) => stopped);
-        const deadline = new Promise((resolve) => {
-          timer = setTimeout(() => resolve(false), timeoutMs);
-        });
-        if (!await Promise.race([drained, deadline])) {
-          for (const close of [...this.forceClosers]) {
-            try {
-              Promise.resolve(close()).catch(() => {});
-            } catch {}
-          }
-          try {
-            const stop = server?.stop(true);
-            if (stop)
-              Promise.resolve(stop).catch(() => {});
-          } catch {}
-        }
-      } finally {
-        if (timer)
-          clearTimeout(timer);
-        if (idleWaiter)
-          this.idleWaiters.delete(idleWaiter);
-        this._state = "stopped";
-        this.server = undefined;
-        this.forceClosers.clear();
-        this.notifyIdle();
-      }
-      await this.shutdownCleanup?.();
-    })();
-    return this.shutdownPromise;
-  }
-  notifyIdle() {
-    if (this.active !== 0)
-      return;
-    for (const resolve of this.idleWaiters)
-      resolve();
-    this.idleWaiters.clear();
-  }
-}
-
 // src/http/res/res.http.ts
 var HEADER_NAME_PATTERN2 = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 var INVALID_HEADER_VALUE2 = /[^\t\x20-\x7e\x80-\xff]/g;
@@ -1185,6 +1221,20 @@ var findHeaderEntry = (headers, name) => {
       match = [key, headers[key]];
   }
   return match;
+};
+var mergeVaryHeader = (headers, value) => {
+  const existing = headers.get("Vary");
+  if (existing === null) {
+    headers.set("Vary", value);
+    return;
+  }
+  if (existing.trim() === "*")
+    return;
+  const members = existing.split(",").map((member) => member.trim()).filter(Boolean);
+  if (!members.some((member) => member.toLowerCase() === value.toLowerCase())) {
+    members.push(value);
+    headers.set("Vary", members.join(", "));
+  }
 };
 var identityAllowed = (acceptEncoding) => {
   if (!acceptEncoding)
@@ -1575,16 +1625,25 @@ class res {
     }
     const currentEtag = baseHeaders.get("ETag") ?? undefined;
     const lastModified = meta?.lastModified;
+    const negotiatedEncoding = this._configuredEncoding ?? this._encoding;
     const ifNoneMatch = this.req.headers.get("if-none-match");
     if (ifNoneMatch !== null && currentEtag !== undefined && ifNoneMatchMatches(ifNoneMatch, currentEtag)) {
-      return new Response(null, { status: 304, headers: baseHeaders });
+      const notModifiedHeaders = new Headers(baseHeaders);
+      if (negotiatedEncoding && negotiatedEncoding !== "none") {
+        mergeVaryHeader(notModifiedHeaders, "Accept-Encoding");
+      }
+      return new Response(null, { status: 304, headers: notModifiedHeaders });
     }
     const ifModifiedSince = this.req.headers.get("if-modified-since");
     const haveIfNoneMatchDecision = ifNoneMatch !== null && currentEtag !== undefined;
     if (!haveIfNoneMatchDecision && ifModifiedSince !== null && lastModified !== undefined) {
       const since = Date.parse(ifModifiedSince);
       if (Number.isFinite(since) && Math.floor(lastModified / 1000) <= Math.floor(since / 1000)) {
-        return new Response(null, { status: 304, headers: baseHeaders });
+        const notModifiedHeaders = new Headers(baseHeaders);
+        if (negotiatedEncoding && negotiatedEncoding !== "none") {
+          mergeVaryHeader(notModifiedHeaders, "Accept-Encoding");
+        }
+        return new Response(null, { status: 304, headers: notModifiedHeaders });
       }
     }
     const rangeHeader = supportsRanges ? this.req.headers.get("range") : null;
@@ -1627,21 +1686,15 @@ class res {
     } else {
       finalHeaders.set("Content-Length", fileSize.toString());
     }
-    const negotiatedEncoding = this._configuredEncoding ?? this._encoding;
     if (negotiatedEncoding && negotiatedEncoding !== "none") {
-      const vary = finalHeaders.get("Vary");
-      if (vary === null) {
-        finalHeaders.set("Vary", "Accept-Encoding");
-      } else if (vary.trim() !== "*" && !vary.split(",").some((item) => item.trim().toLowerCase() === "accept-encoding")) {
-        finalHeaders.set("Vary", `${vary}, Accept-Encoding`);
-      }
+      mergeVaryHeader(finalHeaders, "Accept-Encoding");
     }
     return new Response(body, {
       status: this._code,
       headers: finalHeaders
     });
   }
-  _eventHeaders() {
+  _eventHeaders(accelBuffering = true) {
     const headers = this._buildHeaders();
     headers.delete("Content-Encoding");
     if (!headers.has("Content-Type")) {
@@ -1653,6 +1706,9 @@ class res {
     if (!headers.has("Connection")) {
       headers.set("Connection", "keep-alive");
     }
+    if (accelBuffering && !headers.has("X-Accel-Buffering")) {
+      headers.set("X-Accel-Buffering", "no");
+    }
     return headers;
   }
   get event() {
@@ -1660,7 +1716,7 @@ class res {
       this.server?.timeout(this.req.request, 0);
     };
     return {
-      asyncStream: (generator) => {
+      asyncStream: (generator, options = {}) => {
         if (!this.server)
           return this.null(500);
         disableTimeout();
@@ -1684,12 +1740,13 @@ class res {
           }
         });
         return new Response(stream, {
-          headers: this._eventHeaders()
+          headers: this._eventHeaders(options.accelBuffering)
         });
       },
       eStream: (push, {
         interval = 2000,
-        onCancel
+        onCancel,
+        accelBuffering
       } = {}) => {
         if (!this.server)
           return this.null(500);
@@ -1705,10 +1762,10 @@ class res {
           }
         });
         return new Response(stream, {
-          headers: this._eventHeaders()
+          headers: this._eventHeaders(accelBuffering)
         });
       },
-      readableStream: (producer, onCancel) => {
+      readableStream: (producer, onCancel, options = {}) => {
         if (!this.server)
           return this.null(500);
         disableTimeout();
@@ -1721,7 +1778,7 @@ class res {
           }
         });
         return new Response(stream, {
-          headers: this._eventHeaders()
+          headers: this._eventHeaders(options.accelBuffering)
         });
       }
     };
@@ -1805,6 +1862,23 @@ function toRoutePath(pathname) {
   return pathname;
 }
 
+// src/http/req/client-ip.ts
+import { isIP } from "net";
+function resolveClientIP(peer, forwarded, policy) {
+  if (!peer || !policy || !forwarded || !isIP(peer.address))
+    return peer;
+  const chain = forwarded.split(",").map((part) => part.trim());
+  if (chain.some((address) => !isIP(address)))
+    return peer;
+  let address = peer.address;
+  for (let i = chain.length - 1, hops = 0;i >= 0 && hops < policy.maxHops; i--, hops++) {
+    if (!policy.trust(address))
+      break;
+    address = chain[i];
+  }
+  return address === peer.address ? peer : { ...peer, address, family: isIP(address) === 4 ? "IPv4" : "IPv6" };
+}
+
 // src/http/req/req.http.ts
 function resolveRawBodyLimit(options) {
   if (options?.maxSize === undefined)
@@ -1840,10 +1914,12 @@ class req {
   _json;
   _txt;
   _autoBody;
-  constructor(request, server, fileDetector = isFile) {
+  constructor(request, server, fileDetector = isFile, peer, trustProxy) {
     this.request = request;
     this.server = server;
     this.fileDetector = fileDetector;
+    this.peerIP = peer === undefined ? server?.requestIP(request) ?? null : peer;
+    this.clientIP = resolveClientIP(this.peerIP, request.headers.get("x-forwarded-for"), trustProxy);
     this.routePath = toRoutePath(this.url.pathname);
   }
   async text(options) {
@@ -2020,8 +2096,10 @@ class req {
   header(key) {
     return this.request.headers.get(key);
   }
+  peerIP;
+  clientIP;
   get ip() {
-    return this.server?.requestIP(this.request) ?? null;
+    return this.clientIP;
   }
   get path() {
     return this.url.pathname;
@@ -2086,9 +2164,10 @@ class Methods {
 }
 // src/router/@/@.router.ts
 var ROUTE_KEY = "rossa:route";
-function route(basePath = "/") {
+function route(basePath = "/", options = {}) {
   return f.decorateClass(ROUTE_KEY, () => ({
-    basePath
+    basePath,
+    ...options.headFallback === undefined ? {} : { headFallback: options.headFallback }
   }));
 }
 function wss(basePath = "/") {
@@ -3012,6 +3091,7 @@ class RouterManager {
   };
   httpIndexDirty = true;
   httpIndexRouteCount = 0;
+  fallbackRoute;
   constructor(globalBasePath = "") {
     this.globalBasePath = globalBasePath.startsWith("/") ? globalBasePath : `/${globalBasePath}`;
     if (this.globalBasePath === "/") {
@@ -3157,7 +3237,8 @@ class RouterManager {
           regex,
           paramNames,
           controller: _cs,
-          operations: Object.freeze(operations)
+          operations: Object.freeze(operations),
+          headFallback: _rmeta.headFallback !== false
         };
       }
       for (const [ky, cnt] of Object.entries(routes)) {
@@ -3216,6 +3297,62 @@ class RouterManager {
   }
   getOperationBinding(operationId) {
     return this.operationBindings.get(operationId);
+  }
+  inspectHttpPath(url) {
+    const cleanUrl = this.stripQuery(url);
+    const matching = this.httpRoutes.filter((candidate) => candidate.regex.test(cleanUrl));
+    if (!matching.length)
+      return;
+    const methods = new Set;
+    for (const route of matching) {
+      for (const method of route.methodKeys) {
+        if (method !== "EVENT")
+          methods.add(method);
+      }
+    }
+    const getWinner = matching.find((route) => Boolean(route.methods.GET));
+    if (getWinner) {
+      methods.add("GET");
+      if (getWinner.headFallback)
+        methods.add("HEAD");
+    }
+    return { methods: METHODS.filter((method) => methods.has(method) && method !== "EVENT"), headFallback: Boolean(getWinner?.headFallback) };
+  }
+  registerFallback(ControllerClass) {
+    if (this.fallbackRoute)
+      throw new Error("[Router Error] A fallback controller is already registered.");
+    if (!(ControllerClass.prototype instanceof Methods))
+      throw new TypeError("[Router Error] Fallback controller must extend Methods.");
+    const instance = new ControllerClass;
+    const getHandler = instance.get;
+    const headHandler = instance.head;
+    if (typeof getHandler !== "function")
+      throw new Error("[Router Error] Fallback controller must define get().");
+    for (const [method, handler] of [["GET", getHandler], ["HEAD", headHandler]]) {
+      if (typeof handler !== "function")
+        continue;
+      if (f.get.method(OPERATION_KEY, handler).length) {
+        throw new Error(`[Contract Error] @operation is not supported on fallback ${method.toLowerCase()} handlers.`);
+      }
+    }
+    const classGuards = f.get.class(GUARD_KEY, ControllerClass);
+    const methods = {};
+    const methodKeys = [];
+    for (const method of ["GET", "HEAD"]) {
+      const handler = method === "GET" ? getHandler : headHandler;
+      if (typeof handler !== "function")
+        continue;
+      methods[method] = { guards: mergeGuards(classGuards, handler), handler: handler.bind(instance) };
+      methodKeys.push(method);
+    }
+    this.fallbackRoute = { controller: ControllerClass, methods, methodKeys };
+  }
+  getFallback(url) {
+    if (!this.fallbackRoute)
+      return;
+    const path = this.stripQuery(url);
+    const basePath = this.globalBasePath.replace(/\/+$/, "");
+    return !basePath || path === basePath || path.startsWith(`${basePath}/`) ? this.fallbackRoute : undefined;
   }
   registerMCP(...ControllerClasses) {
     const mcpPlans = [];
@@ -3383,12 +3520,16 @@ class RouterManager {
       return { params: {} };
     const params = buildParams(route.paramNames, match);
     try {
+      const effectiveMethods = new Set(route.methodKeys);
+      if (route.methods.GET && route.headFallback)
+        effectiveMethods.add("HEAD");
       return {
         ...rm,
         ...route.operations?.[method] ? { operation: route.operations[method] } : {},
-        methodKeys: route.methodKeys,
+        methodKeys: METHODS.filter((candidate) => effectiveMethods.has(candidate)),
         controller: route.controller,
-        params
+        params,
+        ...route.headFallback === undefined ? {} : { headFallback: route.headFallback }
       };
     } catch (error) {
       console.error(`Route Execution Error [${route.controller.name}]:`, error);
@@ -4454,6 +4595,9 @@ class subManager {
   members(topic) {
     return WSSMAN.members(topic);
   }
+  handleMembershipSnapshot(topic, tenantId) {
+    return WSSMAN.handleMembershipSnapshot(this.id, topic, tenantId);
+  }
   setSharedTopicConfig(tenantId, topic, config = {}) {
     WSSMAN.setSharedTopicConfig(tenantId, topic, config);
   }
@@ -4632,14 +4776,34 @@ class WssManager {
   sharedTopicIsConfigured(tenantId, topic) {
     return this.topicConfigs.has(sharedTopicKey(tenantId, topic));
   }
+  async handleMembershipSnapshot(id, topic, tenantId) {
+    if (tenantId !== undefined && (typeof tenantId !== "string" || !tenantId || tenantId.length > 512))
+      return false;
+    const physical = typeof tenantId === "string" ? sharedTopicKey(tenantId, topic) : topic;
+    const presence = this.getConfigForTopic(physical).presence;
+    if (!presence || presence === true || presence.snapshot !== true)
+      return false;
+    const authorized = () => typeof tenantId === "string" ? [...this.sharedSockets.get(id)?.values() ?? []].some((entry) => entry.tenantId === tenantId && entry.topic === topic && this.isSubscribed(id, entry.physical)) : this.isSubscribed(id, topic) && !this.sharedTopicMetadata.has(topic);
+    if (!authorized())
+      return true;
+    const members = typeof tenantId === "string" ? await this.sharedRoster(tenantId, topic) : this.members(topic);
+    if (!authorized())
+      return true;
+    const frame = { type: "rossa:members:snapshot", topic, ...typeof tenantId === "string" ? { tenantId } : {}, members };
+    this.connections.get(id)?.send(JSON.stringify(frame));
+    return true;
+  }
+  async sharedRoster(tenantId, topic) {
+    const roster = await this.membersShared(tenantId, topic);
+    return roster.map((lease) => {
+      const local = lease.instanceId === this.shared?.instanceId ? this.memberDetails(lease.id) : undefined;
+      return local ? { ...local, instanceId: lease.instanceId } : { id: lease.id, nickname: "", instanceId: lease.instanceId };
+    });
+  }
   async emitSharedPresence(tenantId, topic, physical, type, member) {
     if (!this.shared || !this.presenceFor(physical)[type])
       return;
-    const roster = await this.membersShared(tenantId, topic);
-    const members = roster.map((lease) => {
-      const local = lease.instanceId === this.shared.instanceId ? this.memberDetails(lease.id) : undefined;
-      return local ? { ...local, instanceId: lease.instanceId } : { id: lease.id, nickname: "", instanceId: lease.instanceId };
-    });
+    const members = await this.sharedRoster(tenantId, topic);
     const frame = { type, topic, member, members };
     const encoded = JSON.stringify(frame);
     if (this.isPayloadTooLarge(physical, new TextEncoder().encode(encoded).byteLength))
@@ -5260,7 +5424,10 @@ function createSocketConfig(messageRateLimit) {
         return;
       }
       const { instance } = ws.data;
-      await instance.message(autoParse(message));
+      const parsed = autoParse(message);
+      if (parsed.json?.type === "rossa:members:request" && parsed.topic && await instance.manager.handleMembershipSnapshot(parsed.topic, parsed.json.tenantId))
+        return;
+      await instance.message(parsed);
     },
     drain: async (ws) => {
       const { instance } = ws.data;
@@ -5489,11 +5656,14 @@ function asResponse(value) {
     status: 500
   });
 }
+function cancelledResponse() {
+  return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+}
 function recordHttpResponse(runtime, correlationId, started, response, routeId, forced) {
   if (!runtime || correlationId === undefined)
     return response;
   const status = response.status;
-  const outcome = forced ?? (status === 404 ? "unmatched_route" : status >= 500 ? "error" : status === 401 || status === 403 || status === 429 || status === 503 ? "short_circuit" : status >= 400 ? "malformed_input" : "success");
+  const outcome = forced ?? (status === 499 ? "cancelled" : status === 404 ? "unmatched_route" : status >= 500 ? "error" : status === 401 || status === 403 || status === 429 || status === 503 ? "short_circuit" : status >= 400 ? "malformed_input" : "success");
   emitHttpOutcome(runtime, correlationId, routeId, status, Math.max(0, performance.now() - started), outcome);
   return response;
 }
@@ -5512,17 +5682,24 @@ class Rossa extends RouterManager {
   options;
   fileDetector;
   clientRoot;
+  methodNotAllowed;
+  trustProxy;
   observabilityRuntime;
   plugins = new PluginManager;
   pluginStartAttempted = false;
   constructor(options = {}) {
     super(options.basePath || "");
+    this.methodNotAllowed = options.methodNotAllowed === true;
+    if (options.trustProxy && (typeof options.trustProxy.trust !== "function" || !Number.isSafeInteger(options.trustProxy.maxHops) || options.trustProxy.maxHops < 1)) {
+      throw new RangeError("trustProxy requires a trust predicate and a positive safe integer maxHops");
+    }
+    this.trustProxy = options.trustProxy && { ...options.trustProxy };
     this.options = {
       basePath: options.basePath || "",
-      clientPath: options.clientPath || "./public",
+      clientPath: options.clientPath || "./client",
       dirPath: options.dirPath || "./src",
       logError: Boolean(options.logError),
-      Encoding: options.Encoding || "none"
+      Encoding: options.Encoding || "br"
     };
     this.clientRoot = this.getClientRoot;
     this.observabilityRuntime = createObservabilityRuntime(options.observability);
@@ -5536,7 +5713,10 @@ class Rossa extends RouterManager {
   }
   getMetrics() {
     const metrics = this.observabilityRuntime?.metrics;
-    return metrics ? Object.freeze({ app: metrics.snapshot(), wss: WSSMAN.metricsSnapshot() }) : undefined;
+    return metrics ? Object.freeze({
+      app: metrics.snapshot(),
+      wss: WSSMAN.metricsSnapshot()
+    }) : undefined;
   }
   observeDatabase(operation, run) {
     const metrics = this.observabilityRuntime?.metrics;
@@ -5593,15 +5773,36 @@ class Rossa extends RouterManager {
   }
   async pipeline(ctx, onWssUpgrade) {
     try {
+      if (ctx.req.request.signal.aborted)
+        return cancelledResponse();
       if (this.globalGuards.length === 0) {
         const result = this.processRouter(ctx, onWssUpgrade);
-        return result instanceof Response ? result : asResponse(await result);
+        const response = result instanceof Response ? result : asResponse(await result);
+        return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
       }
       const nextGlobal = createGuardStage(ctx, this.globalGuards, () => this.processRouter(ctx, onWssUpgrade));
-      return asResponse(await nextGlobal());
+      const response = asResponse(await nextGlobal());
+      return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     } catch (error) {
-      return this.errorHandler(ctx.res, error);
+      const signal = ctx.req.request.signal;
+      if (signal.aborted && (error === signal.reason || error?.name === "AbortError")) {
+        return cancelledResponse();
+      }
+      const response = this.errorHandler(ctx.res, error);
+      return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     }
+  }
+  withoutHeadBody(response) {
+    if (response.body) {
+      try {
+        response.body.cancel().catch(() => {});
+      } catch {}
+    }
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers
+    });
   }
   processRouter(ctx, onWssUpgrade) {
     const method = ctx.req.method;
@@ -5610,23 +5811,66 @@ class Rossa extends RouterManager {
       return this.processWSS(ctx, currentPathname, onWssUpgrade);
     }
     const _method = ctx.req.isEventStream ? "EVENT" : method;
-    const {
+    let dispatchMethod = _method;
+    let selected = this.match(_method, currentPathname);
+    let synthesizedHead = false;
+    let fallbackSelected = false;
+    if (_method === "HEAD" && !selected.handler) {
+      const getRoute = this.match("GET", currentPathname);
+      if (getRoute.handler && getRoute.headFallback) {
+        selected = getRoute;
+        dispatchMethod = "GET";
+        synthesizedHead = true;
+      }
+    }
+    let handler = selected.handler;
+    let {
       guards = [],
-      handler,
       params,
       methodKeys = [],
       controller,
       operation
-    } = this.match(_method, currentPathname);
-    if (!handler)
-      return ctx.res.null(404);
+    } = selected;
+    if (!handler) {
+      const fallback = _method === "GET" || _method === "HEAD" ? this.getFallback(currentPathname) : undefined;
+      const pathPolicy = _method !== "EVENT" && (this.methodNotAllowed || fallback !== undefined) ? this.inspectHttpPath(currentPathname) : undefined;
+      if (!pathPolicy && fallback) {
+        let fallbackMethod = _method;
+        let fallbackSynthesizedHead = false;
+        let fallbackEntry = fallback.methods[_method];
+        if (_method === "HEAD" && !fallbackEntry && fallback.methods.GET) {
+          fallbackMethod = "GET";
+          fallbackEntry = fallback.methods.GET;
+          fallbackSynthesizedHead = true;
+        }
+        if (fallbackEntry) {
+          guards = fallbackEntry.guards;
+          handler = fallbackEntry.handler;
+          params = {};
+          methodKeys = fallback.methodKeys;
+          controller = fallback.controller;
+          dispatchMethod = fallbackMethod;
+          synthesizedHead = fallbackSynthesizedHead;
+          fallbackSelected = true;
+        }
+      }
+      if (!handler) {
+        if (this.methodNotAllowed && pathPolicy && _method !== "EVENT") {
+          return ctx.res.header({ Allow: pathPolicy.methods.join(", ") }).null(405);
+        }
+        return ctx.res.null(404);
+      }
+    }
     if (this.observabilityRuntime) {
-      ctx.observabilityRouteId = this.httpRoutes.find((entry) => entry.controller === controller && entry.methodKeys.includes(_method) && entry.regex.test(currentPathname))?.path ?? "<matched>";
+      ctx.observabilityRouteId = fallbackSelected ? "<fallback>" : this.httpRoutes.find((entry) => entry.controller === controller && entry.methodKeys.includes(dispatchMethod) && entry.regex.test(currentPathname))?.path ?? "<matched>";
     }
     ctx.params = params;
     ctx.method = _method;
-    ctx.methods = methodKeys;
-    if (guards.length === 0 && !operation && _method !== "EVENT" && controller?.prototype instanceof Methods) {
+    ctx.methods = [...methodKeys];
+    if (dispatchMethod === "GET" && synthesizedHead && !ctx.methods.includes("HEAD"))
+      ctx.methods.push("HEAD");
+    ctx.synthesizedHead = synthesizedHead;
+    if (guards.length === 0 && !operation && dispatchMethod !== "EVENT" && controller?.prototype instanceof Methods) {
       return handler(ctx);
     }
     const capturedParams = Object.freeze({ ...params });
@@ -5660,12 +5904,17 @@ class Rossa extends RouterManager {
         if (topicStateCapacity) {
           return ctx.res.error(503, `WebSocket topic state capacity reached: ${topicStateCapacity}`);
         }
+        if (ctx.req.server && !this.lifecycle.acceptsWork()) {
+          return ctx.res.error(503, "Service Unavailable");
+        }
         const data = {
           instance: _CLASS,
           contextData: ctx.data
         };
         onUpgrade?.(undefined, data);
-        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, { data });
+        const upgradeSuccess = ctx.req.server?.upgrade(ctx.req.request, {
+          data
+        });
         onUpgrade?.(Boolean(upgradeSuccess), data);
         if (upgradeSuccess)
           return ctx.res.null(200);
@@ -5685,9 +5934,9 @@ class Rossa extends RouterManager {
     this.fileDetector = { server, method, bound };
     return bound;
   }
-  async test(req2, encoding) {
+  async test(req2, encoding, testOptions) {
     const fileServer = this.fileServer;
-    const NC = new ctx(new res({ encoding: encoding ?? this.options.Encoding }, new req(req2, undefined, this.boundFileDetector(fileServer)), fileServer));
+    const NC = new ctx(new res({ encoding: encoding ?? this.options.Encoding }, new req(req2, undefined, this.boundFileDetector(fileServer), testOptions?.peerIP ?? null, this.trustProxy), fileServer));
     NC.clientDirectory = this.clientRoot;
     return await this.pipeline(NC);
   }
@@ -5748,7 +5997,7 @@ class Rossa extends RouterManager {
             return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
           }
           const fileServer = this.fileServer;
-          const _ctx = new ctx(new res({ encoding: this.options.Encoding }, new req(request, server, this.boundFileDetector(fileServer)), fileServer, server));
+          const _ctx = new ctx(new res({ encoding: this.options.Encoding }, new req(request, server, this.boundFileDetector(fileServer), undefined, this.trustProxy), fileServer, server));
           _ctx.clientDirectory = this.clientRoot;
           if (observability && correlationId !== undefined) {
             _ctx.correlationId = correlationId;
@@ -5769,6 +6018,7 @@ class Rossa extends RouterManager {
             releaseRequestAdmission();
             return recordHttpResponse(observability, correlationId, started, new Response("Service Unavailable", { status: 503 }), "<admission>", "admission_rejected");
           }
+          let socketLease;
           let connectionPromoted = false;
           let connectionAdmissionReleased = false;
           const releaseConnectionAdmission = () => {
@@ -5788,12 +6038,16 @@ class Rossa extends RouterManager {
           try {
             const response = await this.pipeline(_ctx, isWebSocketRequest ? (success, data) => {
               if (success === undefined) {
+                socketLease = this.lifecycle.trackWork();
+                if (data)
+                  data.__rossaLifecycleLease = socketLease;
                 if (maxConnections !== undefined && data) {
                   data.__rossaAdmissionRelease = releaseConnectionAdmission;
                 }
               } else if (success) {
                 connectionPromoted = true;
               } else {
+                socketLease?.release();
                 releaseConnectionAdmission();
               }
             } : undefined);
@@ -5859,6 +6113,7 @@ class Rossa extends RouterManager {
             return recordHttpResponse(observability, correlationId, started, selected, routeId, response.status >= 500 ? "error" : undefined);
           } catch {
             if (isWebSocketRequest && !connectionPromoted) {
+              socketLease?.release();
               releaseConnectionAdmission();
             }
             releaseRequest();
@@ -5869,7 +6124,7 @@ class Rossa extends RouterManager {
           ...websocketOptions,
           ...socketHandler,
           open: async (socket) => {
-            const releaseLifecycle = this.lifecycle.trackSocket(socket);
+            const releaseLifecycle = this.lifecycle.trackSocket(socket, socket.data?.__rossaLifecycleLease);
             const releaseAdmission = socket.data?.__rossaAdmissionRelease;
             const release = () => {
               releaseLifecycle();
@@ -6800,6 +7055,13 @@ class DatabaseError extends Error {
   }
 }
 
+class SqliteAdmissionTimeoutError extends DatabaseError {
+  constructor() {
+    super("The database write admission timed out.");
+    this.name = "SqliteAdmissionTimeoutError";
+  }
+}
+
 class UniqueConstraintError extends DatabaseError {
   constructor(message) {
     super(message);
@@ -7466,6 +7728,124 @@ class DbInspector {
 }
 // src/db/repository.ts
 var {sql: sql4 } = globalThis.Bun;
+
+// src/db/dialects/sqlite-transaction.ts
+import { AsyncLocalStorage as AsyncLocalStorage3 } from "async_hooks";
+import { realpathSync } from "fs";
+import { resolve as resolve2 } from "path";
+function checkSqliteAdmission(budget) {
+  if (budget.signal?.aborted)
+    throw new DOMException("The operation was aborted.", "AbortError");
+  if (performance.now() >= budget.deadline)
+    throw new SqliteAdmissionTimeoutError;
+}
+async function waitForSqliteAdmission(promise, budget) {
+  checkSqliteAdmission(budget);
+  await new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      clearTimeout(timer);
+      budget.signal?.removeEventListener("abort", aborted);
+    };
+    const aborted = () => {
+      cleanup();
+      reject(new DOMException("The operation was aborted.", "AbortError"));
+    };
+    const scheduleTimeout = () => {
+      const remaining = budget.deadline - performance.now();
+      if (remaining <= 0) {
+        cleanup();
+        reject(new SqliteAdmissionTimeoutError);
+        return;
+      }
+      timer = setTimeout(scheduleTimeout, Math.min(remaining, 2147483647));
+    };
+    scheduleTimeout();
+    budget.signal?.addEventListener("abort", aborted, { once: true });
+    promise.then(() => {
+      cleanup();
+      resolve();
+    }, (error) => {
+      cleanup();
+      reject(error);
+    });
+    if (budget.signal?.aborted)
+      aborted();
+  });
+  checkSqliteAdmission(budget);
+}
+var queues = new Map;
+var scopedIdentities = new WeakMap;
+var activeIdentities = new AsyncLocalStorage3;
+var connectionIdentities = new WeakMap;
+var nextConnectionIdentity = 1;
+function connectionIdentity(db) {
+  let identity = connectionIdentities.get(db);
+  if (identity === undefined) {
+    identity = nextConnectionIdentity++;
+    connectionIdentities.set(db, identity);
+  }
+  return `sqlite-memory:${identity}`;
+}
+async function sqliteDatabaseIdentity(db) {
+  const scoped = scopedIdentities.get(db);
+  if (scoped)
+    return scoped;
+  const databases = await db`PRAGMA database_list`;
+  const primary = databases.find((database) => database.name === "main");
+  if (!primary?.file)
+    return connectionIdentity(db);
+  let filename;
+  try {
+    filename = realpathSync(primary.file);
+  } catch {
+    filename = resolve2(primary.file);
+  }
+  return `sqlite-file:${filename}`;
+}
+async function withSqliteImmediateLock(db, callback, budget) {
+  if (budget)
+    checkSqliteAdmission(budget);
+  const identity = await sqliteDatabaseIdentity(db);
+  if (budget)
+    checkSqliteAdmission(budget);
+  const inherited = activeIdentities.getStore();
+  if (inherited?.has(identity)) {
+    throw new Error("Cannot start a nested immediate transaction for the same SQLite database.");
+  }
+  let entry = queues.get(identity);
+  if (!entry) {
+    entry = { tail: Promise.resolve(), users: 0 };
+    queues.set(identity, entry);
+  }
+  entry.users += 1;
+  const previous = entry.tail;
+  let release;
+  const turn = new Promise((resolveTurn) => {
+    release = resolveTurn;
+  });
+  entry.tail = previous.then(() => turn);
+  try {
+    if (budget)
+      await waitForSqliteAdmission(previous, budget);
+    else
+      await previous;
+    const active = new Set(inherited ?? []);
+    active.add(identity);
+    return await activeIdentities.run(active, async () => callback(identity));
+  } finally {
+    release();
+    entry.users -= 1;
+    if (entry.users === 0 && queues.get(identity) === entry) {
+      queues.delete(identity);
+    }
+  }
+}
+function registerSqliteTransactionContext(db, identity) {
+  scopedIdentities.set(db, identity);
+}
+
+// src/db/repository.ts
 var ORDER_DIRECTIONS = {
   asc: "ASC",
   desc: "DESC"
@@ -7776,9 +8156,64 @@ class DbRepository {
       this.handleDbError(error);
     }
   }
-  async transaction(callback) {
+  async transaction(callback, options) {
     try {
-      return await this.db.begin(async (tx) => callback(this.withContext(tx), tx));
+      if (options !== undefined) {
+        if (options === null || typeof options !== "object") {
+          throw new TypeError("Transaction options must be an object.");
+        }
+        if (options.sqliteMode !== undefined && options.sqliteMode !== "deferred" && options.sqliteMode !== "immediate") {
+          throw new TypeError('Unsupported SQLite transaction mode. Use "deferred" or "immediate".');
+        }
+        if (options.sqliteMode !== undefined && this.dialect.name !== "sqlite") {
+          throw new TypeError("SQLite transaction modes are supported only by the SQLite dialect.");
+        }
+        if (options.sqliteBusyRetry !== undefined) {
+          const retry = options.sqliteBusyRetry;
+          if (!retry || typeof retry !== "object" || !Number.isSafeInteger(retry.timeoutMs) || retry.timeoutMs <= 0 || retry.signal !== undefined && !(retry.signal instanceof AbortSignal)) {
+            throw new TypeError("SQLite busy retry requires a positive safe integer timeoutMs and an optional AbortSignal.");
+          }
+          if (options.sqliteMode !== "immediate" || this.dialect.name !== "sqlite") {
+            throw new TypeError('SQLite busy retry requires the SQLite dialect and sqliteMode "immediate".');
+          }
+        }
+      }
+      const run = (tx) => callback(this.withContext(tx), tx);
+      if (options?.sqliteMode === "immediate") {
+        const retry = options.sqliteBusyRetry;
+        const budget = retry ? { deadline: performance.now() + retry.timeoutMs, signal: retry.signal } : undefined;
+        return await withSqliteImmediateLock(this.db, (identity) => (async () => {
+          let delay = 1;
+          while (true) {
+            if (budget) {
+              checkSqliteAdmission(budget);
+              const [setting] = await this.db`PRAGMA busy_timeout`;
+              if (!setting || Number(setting.timeout) !== 0) {
+                throw new TypeError("SQLite busy retry requires an effective busy_timeout of zero.");
+              }
+              checkSqliteAdmission(budget);
+            }
+            let entered = false;
+            try {
+              return await this.db.begin("IMMEDIATE", async (tx) => {
+                entered = true;
+                registerSqliteTransactionContext(tx, identity);
+                return run(tx);
+              });
+            } catch (error) {
+              if (!budget || entered || !(error instanceof Error) || !(("code" in error) && error.code === "SQLITE_BUSY") || !(("errno" in error) && error.errno === 5))
+                throw error;
+              checkSqliteAdmission(budget);
+              await waitForSqliteAdmission(new Promise((resolve) => setTimeout(resolve, delay)), budget);
+              delay = Math.min(delay * 2, 50);
+            }
+          }
+        })(), budget);
+      }
+      if (options?.sqliteMode === "deferred") {
+        return await this.db.begin("DEFERRED", run);
+      }
+      return await this.db.begin(run);
     } catch (error) {
       this.handleDbError(error);
     }
@@ -7897,7 +8332,7 @@ function mapDbRepository(raw, decode) {
   const topLevel = createView(raw, decode, {}, false, () => true);
   const result = {
     ...topLevel,
-    async transaction(callback) {
+    async transaction(callback, options) {
       let active = true;
       const state = {};
       try {
@@ -7907,7 +8342,7 @@ function mapDbRepository(raw, decode) {
           if (state.writeDecodeError)
             throw state.writeDecodeError;
           return value;
-        });
+        }, options);
       } finally {
         active = false;
       }
@@ -8042,7 +8477,7 @@ async function createRedisClient(url, options) {
 // src/db/dialects/sqlite-config.ts
 var {SQL, sql: sql5 } = globalThis.Bun;
 import { mkdir } from "fs/promises";
-import { dirname as dirname2, resolve as resolve2 } from "path";
+import { dirname as dirname2, resolve as resolve3 } from "path";
 import { pathToFileURL } from "url";
 var JOURNAL_MODES = [
   "WAL",
@@ -8136,7 +8571,7 @@ async function createSqliteDatabase(filename, options = {}) {
       throw error;
     }
   }
-  const absolute = resolve2(filename);
+  const absolute = resolve3(filename);
   await mkdir(dirname2(absolute), { recursive: true });
   const db = new SQL({ filename: pathToFileURL(absolute) });
   try {
@@ -8242,6 +8677,7 @@ var authorize = createGuard(async (ctx, next, canAccess, errorConfig) => {
 });
 // src/guard/cache.guard.ts
 var cacheStore = new Map;
+var cacheEntryCount = 0;
 var MAX_CACHE_ENTRIES2 = 1000;
 var BYPASS_CACHE_DIRECTIVES = new Set(["no-cache", "no-store"]);
 var NO_STORE_RESPONSE_DIRECTIVES = new Set(["private", "no-store", "no-cache"]);
@@ -8256,9 +8692,121 @@ function shouldBypass(ctx) {
   }
   return hasDirective(requestHeaders.get("cache-control"), BYPASS_CACHE_DIRECTIVES) || requestHeaders.get("pragma")?.toLowerCase().includes("no-cache") === true;
 }
+function varySelectsOnlyEncoding(vary) {
+  if (vary === null)
+    return true;
+  for (const member of vary.split(",")) {
+    const name = member.trim().toLowerCase();
+    if (name && name !== "accept-encoding")
+      return false;
+  }
+  return true;
+}
+function representationCoding(headers) {
+  const value = headers.get("content-encoding");
+  if (value === null)
+    return "";
+  const coding = value.split(",").map((member) => member.trim().toLowerCase()).filter(Boolean).join(",");
+  return coding === "identity" ? "" : coding;
+}
+function codingQuality(acceptEncoding, coding) {
+  if (!acceptEncoding)
+    return coding === "" ? 1 : 0;
+  const explicit = new Map;
+  let wildcard;
+  for (const part of acceptEncoding.split(",")) {
+    const [name, ...parameters] = part.trim().toLowerCase().split(";");
+    if (!name)
+      continue;
+    let q = 1;
+    for (const parameter of parameters) {
+      const match = parameter.trim().match(/^q\s*=\s*(0(?:\.\d+)?|1(?:\.0+)?)$/);
+      if (match)
+        q = Number(match[1]);
+    }
+    if (name === "*")
+      wildcard = q;
+    else
+      explicit.set(name, q);
+  }
+  if (coding === "") {
+    const identity = explicit.get("identity");
+    if (identity !== undefined)
+      return identity;
+    return wildcard ?? 1;
+  }
+  let quality = 1;
+  for (const member of coding.split(",")) {
+    quality = Math.min(quality, explicit.get(member) ?? wildcard ?? 0);
+  }
+  return quality;
+}
+function selectVariant(variants, acceptEncoding) {
+  let selected;
+  let selectedQuality = 0;
+  let selectedIsIdentity = false;
+  for (const [coding, entry] of variants) {
+    const quality = codingQuality(acceptEncoding, coding);
+    if (quality <= 0)
+      continue;
+    const identity = coding === "";
+    if (quality > selectedQuality || quality === selectedQuality && selectedIsIdentity && !identity) {
+      selected = entry;
+      selectedQuality = quality;
+      selectedIsIdentity = identity;
+    }
+  }
+  return selected;
+}
+function sweepExpired(now) {
+  for (const [url, variants] of cacheStore) {
+    for (const [coding, entry] of variants) {
+      if (entry.expires <= now) {
+        variants.delete(coding);
+        cacheEntryCount -= 1;
+      }
+    }
+    if (variants.size === 0)
+      cacheStore.delete(url);
+  }
+}
+function evictOldestEntry() {
+  const oldestUrl = cacheStore.keys().next().value;
+  if (oldestUrl === undefined)
+    return;
+  const variants = cacheStore.get(oldestUrl);
+  if (!variants)
+    return;
+  const oldestCoding = variants.keys().next().value;
+  if (oldestCoding === undefined) {
+    cacheStore.delete(oldestUrl);
+    return;
+  }
+  variants.delete(oldestCoding);
+  cacheEntryCount -= 1;
+  if (variants.size === 0)
+    cacheStore.delete(oldestUrl);
+}
+function storeEntry(url, coding, entry) {
+  let variants = cacheStore.get(url);
+  if (variants?.has(coding)) {
+    variants.set(coding, entry);
+    return;
+  }
+  if (cacheEntryCount >= MAX_CACHE_ENTRIES2) {
+    evictOldestEntry();
+    variants = cacheStore.get(url);
+  }
+  if (!variants) {
+    variants = new Map;
+    cacheStore.set(url, variants);
+  }
+  variants.set(coding, entry);
+  cacheEntryCount += 1;
+}
 function responseIsCacheable(response) {
   const cacheControl = response.headers.get("cache-control") ?? "";
-  return response.status === 200 && !response.headers.has("set-cookie") && !response.headers.has("content-range") && !response.headers.has("vary") && !hasDirective(cacheControl, NO_STORE_RESPONSE_DIRECTIVES) && !ZERO_FRESHNESS_DIRECTIVES.test(cacheControl);
+  return response.status === 200 && !response.headers.has("set-cookie") && !response.headers.has("content-range") && varySelectsOnlyEncoding(response.headers.get("vary")) && !hasDirective(cacheControl, NO_STORE_RESPONSE_DIRECTIVES) && !ZERO_FRESHNESS_DIRECTIVES.test(cacheControl);
 }
 async function readCacheBody(response, maxEntryBytes) {
   if (maxEntryBytes === undefined) {
@@ -8305,12 +8853,10 @@ var smartCache = createGuard(async (ctx, next, options) => {
   if (!Number.isFinite(ttlMs) || ttlMs <= 0)
     return await next();
   const now = Date.now();
-  for (const [key, entry] of cacheStore) {
-    if (entry.expires <= now)
-      cacheStore.delete(key);
-  }
+  sweepExpired(now);
   const cacheKey = ctx.req.url.href;
-  const cached = cacheStore.get(cacheKey);
+  const variants = cacheStore.get(cacheKey);
+  const cached = variants ? selectVariant(variants, ctx.req.headers.get("accept-encoding")) : undefined;
   if (cached) {
     return new Response(cached.body.slice(), {
       status: cached.status,
@@ -8325,12 +8871,7 @@ var smartCache = createGuard(async (ctx, next, options) => {
   const body = await readCacheBody(clonedResponse, maxEntryBytes);
   if (!body)
     return response;
-  if (cacheStore.size >= MAX_CACHE_ENTRIES2) {
-    const oldestKey = cacheStore.keys().next().value;
-    if (oldestKey !== undefined)
-      cacheStore.delete(oldestKey);
-  }
-  cacheStore.set(cacheKey, {
+  storeEntry(cacheKey, representationCoding(clonedResponse.headers), {
     expires: now + ttlMs,
     body,
     headers: new Headers(clonedResponse.headers),
@@ -8510,40 +9051,87 @@ function issue(requestCtx, options = {}) {
   }
   return { token, cookie };
 }
+async function matchingToken(requestCtx, options, cookieName, maxSize) {
+  const headerName = options?.headerName || "x-csrf-token";
+  const expected = requestCtx.req.cookies.get(cookieName) || "";
+  const header = requestCtx.req.headers.get(headerName);
+  if (options?.mode !== "double-submit") {
+    return expected && header === expected ? expected : undefined;
+  }
+  let body;
+  try {
+    body = await readBodyToken(requestCtx.req, options.bodyField || "csrf_token", maxSize);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return sendError({ code: 413, message: error.message });
+    }
+    throw error;
+  }
+  return expected && body === expected && (header === null || header === expected) ? expected : undefined;
+}
+async function tokenDigest(token) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function session(options) {
+  if (!Number.isSafeInteger(options.ttlMs) || options.ttlMs <= 0 || options.ttlMs > 86400000) {
+    throw new RangeError("ttlMs must be a positive integer no greater than 86400000");
+  }
+  const cookieName = options.cookieName || "csrf_token";
+  const guard = createGuard(async (requestCtx, next, _unused, errorConfig) => {
+    const maxSize = errorConfig.maxSize;
+    if (maxSize !== undefined && (!Number.isSafeInteger(maxSize) || maxSize <= 0)) {
+      throw new RangeError("maxSize must be a positive safe integer");
+    }
+    if (!["POST", "PUT", "DELETE", "PATCH"].includes(requestCtx.req.method))
+      return await next();
+    const token = await matchingToken(requestCtx, options, cookieName, maxSize);
+    if (token instanceof Response)
+      return token;
+    if (!token)
+      return sendError(errorConfig);
+    try {
+      const scope = await options.scope(requestCtx);
+      if (!scope || typeof scope !== "string")
+        return sendError(errorConfig);
+      const record = await options.store.get(scope);
+      if (!record || !Number.isFinite(record.expiresAt) || record.expiresAt <= Date.now() || record.digest !== await tokenDigest(token))
+        return sendError(errorConfig);
+    } catch {
+      return sendError(errorConfig);
+    }
+    return await next();
+  }, { id: "csrf-session-guard", code: 403, message: "CSRF Token Validation Failed" });
+  return {
+    guard,
+    async issue(requestCtx) {
+      const scope = await options.scope(requestCtx);
+      if (!scope || typeof scope !== "string")
+        throw new Error("Authenticated CSRF session scope required");
+      const token = crypto.randomUUID() + crypto.randomUUID();
+      const record = { digest: await tokenDigest(token), expiresAt: Date.now() + options.ttlMs };
+      await options.store.rotate(scope, record);
+      return issue(requestCtx, { ...options.cookieOptions, cookieName, value: token });
+    }
+  };
+}
 var csrfGuard = createGuard(async (ctx, next, options, errorConfig) => {
   const maxSize = errorConfig.maxSize;
   if (maxSize !== undefined && (!Number.isSafeInteger(maxSize) || maxSize <= 0)) {
     throw new RangeError("maxSize must be a positive safe integer");
   }
   if (["POST", "PUT", "DELETE", "PATCH"].includes(ctx.req.method)) {
-    const headerName = options?.headerName || "x-csrf-token";
-    const expectedToken = ctx.req.cookies.get("csrf_token") || "";
-    if (options?.mode === "double-submit") {
-      const bodyField = options.bodyField || "csrf_token";
-      let bodyToken;
-      try {
-        bodyToken = await readBodyToken(ctx.req, bodyField, maxSize);
-      } catch (error) {
-        if (error instanceof RequestBodyTooLargeError) {
-          return sendError({ code: 413, message: error.message });
-        }
-        throw error;
-      }
-      const providedHeader = ctx.req.headers.get(headerName);
-      if (!expectedToken || !bodyToken || bodyToken !== expectedToken || providedHeader !== null && providedHeader !== expectedToken) {
-        return sendError(errorConfig);
-      }
-    } else {
-      const providedToken = ctx.req.headers.get(headerName);
-      if (!providedToken || !expectedToken || providedToken !== expectedToken) {
-        return sendError(errorConfig);
-      }
-    }
+    const result = await matchingToken(ctx, options, "csrf_token", maxSize);
+    if (result instanceof Response)
+      return result;
+    if (!result)
+      return sendError(errorConfig);
   }
   return await next();
 }, { id: "csrf-guard", code: 403, message: "CSRF Token Validation Failed" });
 var csrf = Object.assign(csrfGuard, {
   issue,
+  session,
   token(requestCtx) {
     return issue(requestCtx).token;
   }
@@ -8618,13 +9206,7 @@ var header = createGuard(async (ctx, next, rules, errorConfig) => {
   message: "Required headers are missing or invalid."
 });
 // src/guard/shared/get-ip.ts
-var getIP = (ctx) => {
-  const server = ctx.req.server;
-  if (server) {
-    return server.requestIP(ctx.req.request)?.address ?? "";
-  }
-  return ctx.req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
-};
+var getIP = (ctx) => ctx.req.ip?.address ?? "";
 
 // src/guard/shared/ip-matcher.ts
 function parseIPv4(ip) {
@@ -9828,7 +10410,7 @@ function sameSessionData(left, right) {
     return false;
   }
 }
-function session(mount, overrideConfig = {}) {
+function session2(mount, overrideConfig = {}) {
   const normalized = isMount(mount) ? { auth: mount.auth, readonly: mount.readonly ?? false } : { auth: mount, readonly: false };
   return sessionGuard(normalized, overrideConfig);
 }
@@ -9897,6 +10479,15 @@ var staticFiles = createGuard(async (ctx, next, options) => {
     return next();
   const lookup = prefix && mount?.server ? pathname.slice(prefix.length) || "/" : undefined;
   const response = mount?.server ? await mount.server.serve(ctx.req, ctx.res, lookup) : await ctx.res.fileServer();
+  if (response.status === 404) {
+    const headers = new Headers(response.headers);
+    headers.set("Cache-Control", "no-store");
+    return new Response(null, {
+      status: response.status,
+      statusText: response.statusText,
+      headers
+    });
+  }
   if (ctx.req.method !== "HEAD")
     return response;
   return new Response(null, {
@@ -11034,6 +11625,7 @@ export {
   ServerSide,
   SessionAuthInterface,
   SharedWssBackendError,
+  SqliteAdmissionTimeoutError,
   StringSchema,
   TopicStateCapacityError,
   UnionSchema,
@@ -11096,7 +11688,7 @@ export {
   sanitize,
   security,
   sendError,
-  session,
+  session2 as session,
   smartCache,
   sqliteDialect,
   sqliteIntegrityCheck,

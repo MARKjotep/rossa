@@ -76,6 +76,12 @@ class BoundaryRoute extends Methods {
   }
 }
 
+class StaticFallback extends Methods {
+  get(): Response {
+    return new Response("fallback", { headers: { "X-Fallback": "yes" } });
+  }
+}
+
 const denyAll = createGuard<void>(async (ctx) =>
   ctx.res.error(401, "denied"),
 )();
@@ -120,6 +126,32 @@ describe("scoped static file mounts", () => {
     expect(head.status).toBe(200);
     expect(head.headers.get("content-type")).toContain("pdf");
     expect(await head.text()).toBe("");
+  });
+
+  it("prevents caching missing recognized assets without changing other responses", async () => {
+    for (const scoped of [false, true]) {
+      const app = new Rossa({ Encoding: "none", clientPath: publicRoot });
+      app.use(scoped ? staticFiles({ prefix: "/assets", root: join(publicRoot, "assets") }) : staticFiles());
+      app.registerFallback(StaticFallback);
+      const origin = await start(app);
+
+      for (const method of ["GET", "HEAD"]) {
+        const missing = await fetch(`${origin}/assets/missing.js`, { method });
+        expect(missing.status).toBe(404);
+        expect(missing.headers.get("cache-control")).toBe("no-store");
+        expect(await missing.text()).toBe("");
+      }
+
+      const asset = await fetch(`${origin}/assets/app.js`);
+      expect(asset.status).toBe(200);
+      expect(asset.headers.get("cache-control")).toContain("public");
+      expect(await asset.text()).toBe("console.log('asset')");
+
+      const unknown = await fetch(`${origin}/assets/missing.unknown`);
+      expect(unknown.headers.get("x-fallback")).toBe("yes");
+      expect(unknown.headers.get("cache-control")).toBeNull();
+      expect(await unknown.text()).toBe("fallback");
+    }
   });
 
   it("scopes interception to a prefix and lets file-like routes through", async () => {

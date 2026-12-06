@@ -3,7 +3,7 @@
 Rossa exposes SSE helpers through `res.event`. SSE is one-way: the server sends
 events over an open HTTP response. The response uses `Content-Type:
 text/event-stream`, defaults to `Cache-Control: no-cache` and
-`Connection: keep-alive`, omits `Content-Encoding`, and disables Bun's request
+`Connection: keep-alive` and `X-Accel-Buffering: no`, omits `Content-Encoding`, and disables Bun's request
 timeout for that request. These defaults are in `Res._eventHeaders()` and the
 `res.event` helpers in `src/http/res/res.http.ts`; `test/Methods/sse-encoding.test.ts`
 checks the media type and uncompressed response bytes.
@@ -32,6 +32,13 @@ matter, write the frame with `readableStream` or choose nonzero values. The
 existing framing and encoding checks are in `test/Methods/events.test.ts` and
 `test/Methods/sse-encoding.test.ts`; `test/Methods/sse-contract.test.ts` pins
 metadata ordering and the retry clamp.
+
+The automatic `X-Accel-Buffering` hint can be omitted per response with
+`{ accelBuffering: false }`: pass it as the second argument to `asyncStream`,
+in the `eStream` options, or as the third argument to `readableStream` (after
+`onCancel`, which may be `undefined`). An explicitly set header is preserved
+even when this option is false. The hint only works when the proxy recognizes
+and honors it; effective buffering depends on the proxy configuration.
 
 ## Reconnection, replay, and heartbeats
 

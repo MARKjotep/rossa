@@ -146,6 +146,8 @@ export type {
   SharedTopicMember,
   SharedWssOperation,
   TopicMember,
+  TopicMembershipSnapshotRequest,
+  TopicMembershipSnapshotFrame,
   TopicPresenceEvent,
   TopicPresenceFrame,
   TopicPublishResult,
@@ -165,3 +167,6 @@ export { DEFAULT_TOPIC_HISTORY_LIMIT } from "./wss/config.wss";
 
 export { Field } from "./services/field.service";
 export { Scope } from "./services/scope.service";
+
+export type { TrustProxyPolicy } from "./http/req/client-ip";
+export type { RossaTestOptions } from "./core/rossa.core";

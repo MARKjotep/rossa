@@ -9,6 +9,8 @@ import { DbInspector } from "./inspector";
 import { DbSchema } from "./schema";
 import {
   registerSqliteTransactionContext,
+  checkSqliteAdmission,
+  waitForSqliteAdmission,
   withSqliteImmediateLock,
 } from "./dialects/sqlite-transaction";
 
@@ -30,6 +32,8 @@ export interface FindManyOptions<T> {
 export interface DbTransactionOptions {
   /** Acquire SQLite's write reservation before running the callback. */
   sqliteMode?: "deferred" | "immediate";
+  /** Opt in to asynchronous SQLite write admission; requires busy_timeout = 0. */
+  sqliteBusyRetry?: { timeoutMs: number; signal?: AbortSignal };
 }
 
 const ORDER_DIRECTIONS: Record<string, "ASC" | "DESC"> = {
@@ -508,15 +512,54 @@ export class DbRepository<T extends Record<string, any>> {
         if (options.sqliteMode !== undefined && this.dialect.name !== "sqlite") {
           throw new TypeError("SQLite transaction modes are supported only by the SQLite dialect.");
         }
+        if (options.sqliteBusyRetry !== undefined) {
+          const retry = options.sqliteBusyRetry;
+          if (!retry || typeof retry !== "object" || !Number.isSafeInteger(retry.timeoutMs) || retry.timeoutMs <= 0 ||
+              (retry.signal !== undefined && !(retry.signal instanceof AbortSignal))) {
+            throw new TypeError("SQLite busy retry requires a positive safe integer timeoutMs and an optional AbortSignal.");
+          }
+          if (options.sqliteMode !== "immediate" || this.dialect.name !== "sqlite") {
+            throw new TypeError('SQLite busy retry requires the SQLite dialect and sqliteMode "immediate".');
+          }
+        }
       }
 
       const run = (tx: SQL) => callback(this.withContext(tx), tx);
       if (options?.sqliteMode === "immediate") {
+        const retry = options.sqliteBusyRetry;
+        const budget = retry ? { deadline: performance.now() + retry.timeoutMs, signal: retry.signal } : undefined;
         return await withSqliteImmediateLock(this.db, (identity) =>
-          this.db.begin("IMMEDIATE", async (tx) => {
-            registerSqliteTransactionContext(tx, identity);
-            return run(tx);
-          }),
+          (async () => {
+            let delay = 1;
+            while (true) {
+              if (budget) {
+                checkSqliteAdmission(budget);
+                // Bun SQL's SQLite adapter has no connection pool: this query
+                // and begin() use the same physical connection. Callers must
+                // keep connection PRAGMAs stable during admission.
+                const [setting] = await this.db<{ timeout: number }[]>`PRAGMA busy_timeout`;
+                if (!setting || Number(setting.timeout) !== 0) {
+                  throw new TypeError("SQLite busy retry requires an effective busy_timeout of zero.");
+                }
+                checkSqliteAdmission(budget);
+              }
+              let entered = false;
+              try {
+                return await this.db.begin("IMMEDIATE", async (tx) => {
+                  entered = true;
+                  registerSqliteTransactionContext(tx, identity);
+                  return run(tx);
+                });
+              } catch (error) {
+                if (!budget || entered || !(error instanceof Error) ||
+                    !('code' in error && error.code === "SQLITE_BUSY") ||
+                    !('errno' in error && error.errno === 5)) throw error;
+                checkSqliteAdmission(budget);
+                await waitForSqliteAdmission(new Promise<void>((resolve) => setTimeout(resolve, delay)), budget);
+                delay = Math.min(delay * 2, 50);
+              }
+            }
+          })(), budget,
         );
       }
       if (options?.sqliteMode === "deferred") {

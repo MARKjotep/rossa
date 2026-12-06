@@ -18,7 +18,7 @@ export interface HttpRequestOutcomeEvent {
   readonly routeId: string;
   readonly statusCode: number;
   readonly durationMs: number;
-  readonly outcome: "success" | "short_circuit" | "unmatched_route" | "malformed_input" | "admission_rejected" | "error";
+  readonly outcome: "success" | "short_circuit" | "unmatched_route" | "malformed_input" | "admission_rejected" | "error" | "cancelled";
 }
 
 export type ObservabilityEvent = McpToolOutcomeEvent | HttpRequestOutcomeEvent;

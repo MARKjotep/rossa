@@ -269,6 +269,21 @@ Rossa checks on a broadcast per topic against the UTF-8 byte length before
 calling `publish()`; its default is 65,536 bytes and it does not limit direct
 `this.send()` calls.
 
+For example, set an inbound listener cap independently of topic publishing:
+
+```ts
+app.serve({ port: 3000 }, { maxPayloadLength: 64 * 1024 });
+// Separately, in a controller with a topic manager:
+this.manager.setTopicConfig("chat", { maxPayloadSize: 8 * 1024 });
+```
+
+`maxPayloadLength` counts bytes for both text and binary messages, including
+the UTF-8 encoding of text. A message at the limit is accepted; one above it
+closes the connection with code `1009` before the controller receives it. The
+close reason is runtime-defined. Omitting the option leaves Bun's listener
+default in place. A topic publish returning `oversize` instead rejects that
+publish and leaves the connection open.
+
 For outbound data, Bun's `backpressureLimit` defaults to 16 MiB per connection.
 It limits bytes buffered by Bun for that connection; it is not an aggregate
 process memory limit, and it does not bound work an application has queued
@@ -442,3 +457,19 @@ awaited operation also rejects with that sanitized error; raw backend text,
 URLs and credentials are omitted. The server lifecycle awaits shared removal
 through `manager.cleanupShared()`. Existing synchronous `cleanup()` and
 `unregister()` keep their local cleanup behavior.
+
+### On-demand membership snapshots
+
+Set `presence: { snapshot: true }` on a topic to allow subscribed clients to
+send `{ "type": "rossa:members:request", "topic": "room" }`. The requester
+alone receives `{ "type": "rossa:members:snapshot", "topic": "room", "members": [...] }`.
+For a shared topic, include `tenantId` in the request; it is echoed in the
+response. The requesting socket must currently belong to that tenant and topic.
+Shared member identities use the same mapping as shared presence frames. No
+snapshot is sent automatically on join. The switch defaults to false, including
+when `presence` is `true`; disabled requests continue to the application handler.
+Set `join: false` and `leave: false` if only snapshots are wanted. A snapshot
+is a direct send, so the topic publish payload limit does not apply. Its size
+grows with the roster and member identity data; applications should bound room
+membership and identity sizes and account for WebSocket backpressure when
+enabling snapshots. A send is an attempt, not a delivery acknowledgment.

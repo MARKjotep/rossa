@@ -6,9 +6,40 @@ Notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-The next package target is 0.2.3. The published `rossa@0.2.2` package is the
-compatibility baseline. See the [v0.2 release checklist](doc/release-checklist.md)
-for the original 0.2.0 qualification and migration evidence.
+## [0.2.3]
+
+See the [0.2.3 release notes](doc/release-notes-0.2.3.md) for application
+compatibility and adoption details.
+
+### Added
+
+- Added opt-in SQLite immediate transaction admission with asynchronous busy
+  backoff, a bounded wait and a typed timeout. Configure the writer with
+  `busyTimeoutMs: 0` to use it.
+- Added opt-in session-bound CSRF rotation backed by application-provided
+  atomic token state, trusted-proxy client identity, and requester-only
+  WebSocket membership snapshots.
+- Added an SSE buffering hint with a per-response opt-out and documented Bun's
+  inbound WebSocket payload limit and shared rate-limit store configuration.
+
+### Changed
+
+- Restored `br` as the preferred default response encoding. Set
+  `Encoding: "none"` to disable compression.
+- Graceful shutdown initiates a `1001` WebSocket close before the deadline.
+  Request cancellation is recorded separately from server errors.
+- Documented `timeout(ms)` as a response deadline. Use the incoming request
+  signal separately for cooperative cancellation on client disconnect.
+- Recognized missing static assets return an empty 404 with `Cache-Control: no-store`.
+
+### Fixed
+
+- Fixed `smartCache` treating every `Vary` field as uncacheable, which disabled
+  caching for every response from an encoding-capable app. Responses whose
+  `Vary` selects only `Accept-Encoding` are now cached per emitted
+  `Content-Encoding` (identity included) and served only to requests that accept
+  that coding; a cached identity body is never labelled with a
+  `Content-Encoding`. Other `Vary` members remain uncacheable.
 
 ## [0.2.2]
 

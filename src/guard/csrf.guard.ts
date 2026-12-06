@@ -146,6 +146,100 @@ function issue(
   return { token, cookie };
 }
 
+/** Returns the matched token, a 413 response, or undefined on mismatch. */
+async function matchingToken(
+  requestCtx: ctx,
+  options: CsrfOptions | undefined,
+  cookieName: string,
+  maxSize?: number,
+): Promise<string | Response | undefined> {
+  const headerName = options?.headerName || "x-csrf-token";
+  const expected = requestCtx.req.cookies.get(cookieName) || "";
+  const header = requestCtx.req.headers.get(headerName);
+  if (options?.mode !== "double-submit") {
+    return expected && header === expected ? expected : undefined;
+  }
+  let body: string | undefined;
+  try {
+    body = await readBodyToken(requestCtx.req, options.bodyField || "csrf_token", maxSize);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return sendError({ code: 413, message: error.message });
+    }
+    throw error;
+  }
+  return expected && body === expected && (header === null || header === expected)
+    ? expected : undefined;
+}
+
+/** A durable store must atomically replace the current record per scope. */
+export interface CsrfTokenStore {
+  rotate(scope: string, record: CsrfTokenRecord): Promise<void>;
+  get(scope: string): Promise<CsrfTokenRecord | null | undefined>;
+}
+
+export interface CsrfTokenRecord {
+  /** Lowercase hex SHA-256 digest of the issued token. */
+  digest: string;
+  /** Absolute expiry in Unix milliseconds. */
+  expiresAt: number;
+}
+
+export interface CsrfSessionOptions extends CsrfOptions {
+  store: CsrfTokenStore;
+  /** Resolve only from an authenticated, trusted server-side session. */
+  scope: (requestCtx: ctx) => string | null | undefined | Promise<string | null | undefined>;
+  /** Lifetime in milliseconds, at most 24 hours. */
+  ttlMs: number;
+  cookieName?: string;
+  cookieOptions?: CookieOptions;
+}
+
+async function tokenDigest(token: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Create a matching guard and issuer backed by shared, atomic session state. */
+function session(options: CsrfSessionOptions) {
+  if (!Number.isSafeInteger(options.ttlMs) || options.ttlMs <= 0 || options.ttlMs > 86_400_000) {
+    throw new RangeError("ttlMs must be a positive integer no greater than 86400000");
+  }
+  const cookieName = options.cookieName || "csrf_token";
+  const guard = createGuard<void>(async (requestCtx, next, _unused, errorConfig) => {
+    const maxSize = errorConfig.maxSize;
+    if (maxSize !== undefined && (!Number.isSafeInteger(maxSize) || maxSize <= 0)) {
+      throw new RangeError("maxSize must be a positive safe integer");
+    }
+    if (!["POST", "PUT", "DELETE", "PATCH"].includes(requestCtx.req.method)) return await next();
+    const token = await matchingToken(requestCtx, options, cookieName, maxSize);
+    if (token instanceof Response) return token;
+    if (!token) return sendError(errorConfig);
+    try {
+      const scope = await options.scope(requestCtx);
+      if (!scope || typeof scope !== "string") return sendError(errorConfig);
+      const record = await options.store.get(scope);
+      if (!record || !Number.isFinite(record.expiresAt) || record.expiresAt <= Date.now() ||
+          record.digest !== await tokenDigest(token)) return sendError(errorConfig);
+    } catch {
+      return sendError(errorConfig);
+    }
+    return await next();
+  }, { id: "csrf-session-guard", code: 403, message: "CSRF Token Validation Failed" });
+  return {
+    guard,
+    async issue(requestCtx: ctx): Promise<CsrfIssuedToken> {
+      const scope = await options.scope(requestCtx);
+      if (!scope || typeof scope !== "string") throw new Error("Authenticated CSRF session scope required");
+      const token = crypto.randomUUID() + crypto.randomUUID();
+      const record = { digest: await tokenDigest(token), expiresAt: Date.now() + options.ttlMs };
+      // Do not write a cookie unless durable replacement succeeds.
+      await options.store.rotate(scope, record);
+      return issue(requestCtx, { ...options.cookieOptions, cookieName, value: token });
+    },
+  };
+}
+
 const csrfGuard = createGuard<CsrfOptions>(
   async (ctx, next, options, errorConfig) => {
     const maxSize = errorConfig.maxSize;
@@ -155,40 +249,10 @@ const csrfGuard = createGuard<CsrfOptions>(
     ) {
       throw new RangeError("maxSize must be a positive safe integer");
     }
-    // Only validate state-changing methods
-
     if (["POST", "PUT", "DELETE", "PATCH"].includes(ctx.req.method)) {
-      const headerName = options?.headerName || "x-csrf-token";
-      const expectedToken = ctx.req.cookies.get("csrf_token") || "";
-
-      if (options?.mode === "double-submit") {
-        const bodyField = options.bodyField || "csrf_token";
-        let bodyToken: string | undefined;
-        try {
-          bodyToken = await readBodyToken(ctx.req, bodyField, maxSize);
-        } catch (error) {
-          if (error instanceof RequestBodyTooLargeError) {
-            return sendError({ code: 413, message: error.message });
-          }
-          throw error;
-        }
-        const providedHeader = ctx.req.headers.get(headerName);
-
-        if (
-          !expectedToken ||
-          !bodyToken ||
-          bodyToken !== expectedToken ||
-          (providedHeader !== null && providedHeader !== expectedToken)
-        ) {
-          return sendError(errorConfig);
-        }
-      } else {
-        const providedToken = ctx.req.headers.get(headerName);
-
-        if (!providedToken || !expectedToken || providedToken !== expectedToken) {
-          return sendError(errorConfig);
-        }
-      }
+      const result = await matchingToken(ctx, options, "csrf_token", maxSize);
+      if (result instanceof Response) return result;
+      if (!result) return sendError(errorConfig);
     }
     return await next();
   },
@@ -225,6 +289,7 @@ export const csrf = Object.assign(csrfGuard, {
    * @returns The token and its serialized `Set-Cookie` value.
    */
   issue,
+  session,
 
   /**
    * Mints a CSRF token (see {@link csrf.issue}) and returns just its value.

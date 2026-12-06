@@ -5,7 +5,8 @@ import type { ContentEncodingType } from "@/http/res/res.compressor";
 import { Methods, route, RouterManager } from "@/router";
 import type { methodsKeys } from "@/router/methods.router";
 import { log } from "@xyrah/u";
-import type { WebSocketHandler } from "bun";
+import type { SocketAddress, WebSocketHandler } from "bun";
+import type { TrustProxyPolicy } from "@/http/req/client-ip";
 import { StaticFileServer } from "./static-server";
 import { dirname, isAbsolute, join } from "path";
 import { logger, loggerFN } from "@/guard/logger.guard";
@@ -80,7 +81,14 @@ export type RossaWebSocketOptions = Partial<WebSocketHandler<any>> & {
   sharedState?: WssSharedStateOptions;
 };
 
+export interface RossaTestOptions {
+  /** Explicit transport peer for in-process tests. */
+  peerIP?: SocketAddress | null;
+}
+
 export interface RossaOptions {
+  /** Opt in to forwarded client addresses only through trusted proxies. */
+  trustProxy?: TrustProxyPolicy;
   basePath?: string;
   clientPath?: string;
   dirPath?: string;
@@ -118,6 +126,10 @@ function asResponse(value: unknown): Response {
   });
 }
 
+function cancelledResponse(): Response {
+  return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+}
+
 function recordHttpResponse(
   runtime: ObservabilityRuntime | undefined,
   correlationId: string | undefined,
@@ -130,7 +142,9 @@ function recordHttpResponse(
   const status = response.status;
   const outcome =
     forced ??
-    (status === 404
+    (status === 499
+      ? "cancelled"
+      : status === 404
       ? "unmatched_route"
       : status >= 500
         ? "error"
@@ -182,7 +196,7 @@ export class Rossa extends RouterManager {
   readonly lifecycle = new ManagedLifecycle();
   protected options: Omit<
     Required<RossaOptions>,
-    "fileExtensions" | "observability" | "methodNotAllowed"
+    "fileExtensions" | "observability" | "methodNotAllowed" | "trustProxy"
   >;
   declare fileServer: StaticFileServer;
   private fileDetector?: {
@@ -192,19 +206,24 @@ export class Rossa extends RouterManager {
   };
   private clientRoot: string;
   private readonly methodNotAllowed: boolean;
+  private readonly trustProxy: TrustProxyPolicy | undefined;
   private readonly observabilityRuntime: ObservabilityRuntime | undefined;
   private readonly plugins = new PluginManager();
   private pluginStartAttempted = false;
   constructor(options: RossaOptions = {}) {
     super(options.basePath || "");
     this.methodNotAllowed = options.methodNotAllowed === true;
+    if (options.trustProxy && (typeof options.trustProxy.trust !== "function" || !Number.isSafeInteger(options.trustProxy.maxHops) || options.trustProxy.maxHops < 1)) {
+      throw new RangeError("trustProxy requires a trust predicate and a positive safe integer maxHops");
+    }
+    this.trustProxy = options.trustProxy && { ...options.trustProxy };
 
     this.options = {
       basePath: options.basePath || "",
       clientPath: options.clientPath || "./client",
       dirPath: options.dirPath || "./src", // The location where the server is anchored
       logError: Boolean(options.logError),
-      Encoding: options.Encoding || "none",
+      Encoding: options.Encoding || "br",
     };
 
     // Static file server here.
@@ -366,6 +385,7 @@ export class Rossa extends RouterManager {
     ) => void,
   ) {
     try {
+      if (ctx.req.request.signal.aborted) return cancelledResponse();
       // With no global guards the recursive continuation is pure overhead:
       // dispatch straight into the router, which may in turn call a terminal
       // handler synchronously.
@@ -385,6 +405,10 @@ export class Rossa extends RouterManager {
       const response = asResponse(await nextGlobal());
       return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     } catch (error: any) {
+      const signal = ctx.req.request.signal;
+      if (signal.aborted && (error === signal.reason || error?.name === "AbortError")) {
+        return cancelledResponse();
+      }
       const response = this.errorHandler(ctx.res, error);
       return ctx.synthesizedHead ? this.withoutHeadBody(response) : response;
     }
@@ -585,6 +609,10 @@ export class Rossa extends RouterManager {
           );
         }
 
+        if (ctx.req.server && !this.lifecycle.acceptsWork()) {
+          return ctx.res.error(503, "Service Unavailable");
+        }
+
         const data: Record<string, unknown> = {
           instance: _CLASS,
           contextData: ctx.data,
@@ -624,14 +652,14 @@ export class Rossa extends RouterManager {
     return bound;
   }
 
-  async test(req: Request, encoding?: ContentEncodingType) {
+  async test(req: Request, encoding?: ContentEncodingType, testOptions?: RossaTestOptions) {
     // this.compileRoutesList();
 
     const fileServer = this.fileServer;
     const NC = new ctx(
       new Res(
         { encoding: encoding ?? this.options.Encoding },
-        new Req(req, undefined, this.boundFileDetector(fileServer)),
+        new Req(req, undefined, this.boundFileDetector(fileServer), testOptions?.peerIP ?? null, this.trustProxy),
         fileServer,
       ),
     );
@@ -758,7 +786,7 @@ export class Rossa extends RouterManager {
           const _ctx = new ctx(
             new Res(
               { encoding: this.options.Encoding },
-              new Req(request, server, this.boundFileDetector(fileServer)),
+              new Req(request, server, this.boundFileDetector(fileServer), undefined, this.trustProxy),
               fileServer,
               server,
             ),
@@ -794,6 +822,7 @@ export class Rossa extends RouterManager {
               "admission_rejected",
             );
           }
+          let socketLease: ReturnType<typeof this.lifecycle.trackWork> | undefined;
           let connectionPromoted = false;
           let connectionAdmissionReleased = false;
           const releaseConnectionAdmission = () => {
@@ -816,6 +845,8 @@ export class Rossa extends RouterManager {
               isWebSocketRequest
                 ? (success, data) => {
                     if (success === undefined) {
+                      socketLease = this.lifecycle.trackWork();
+                      if (data) data.__rossaLifecycleLease = socketLease;
                       if (maxConnections !== undefined && data) {
                         data.__rossaAdmissionRelease =
                           releaseConnectionAdmission;
@@ -823,6 +854,7 @@ export class Rossa extends RouterManager {
                     } else if (success) {
                       connectionPromoted = true;
                     } else {
+                      socketLease?.release();
                       releaseConnectionAdmission();
                     }
                   }
@@ -911,6 +943,7 @@ export class Rossa extends RouterManager {
             );
           } catch {
             if (isWebSocketRequest && !connectionPromoted) {
+              socketLease?.release();
               releaseConnectionAdmission();
             }
             releaseRequest();
@@ -931,7 +964,7 @@ export class Rossa extends RouterManager {
           ...websocketOptions,
           ...socketHandler,
           open: async (socket: any) => {
-            const releaseLifecycle = this.lifecycle.trackSocket(socket);
+            const releaseLifecycle = this.lifecycle.trackSocket(socket, socket.data?.__rossaLifecycleLease);
             const releaseAdmission = socket.data?.__rossaAdmissionRelease as
               (() => void) | undefined;
             const release = () => {

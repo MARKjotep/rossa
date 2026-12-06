@@ -6,6 +6,7 @@ import {
 } from "@/guard/shared/body-cap.util";
 import { toRoutePath } from "@/router/route-path";
 import type { Server, SocketAddress } from "bun";
+import { resolveClientIP, type TrustProxyPolicy } from "./client-ip";
 
 //
 
@@ -77,7 +78,11 @@ export class req {
     public readonly request: Request,
     public readonly server?: Server<unknown>,
     private readonly fileDetector: (path: string) => boolean = isFile,
+    peer?: SocketAddress | null,
+    trustProxy?: TrustProxyPolicy,
   ) {
+    this.peerIP = peer === undefined ? server?.requestIP(request) ?? null : peer;
+    this.clientIP = resolveClientIP(this.peerIP, request.headers.get("x-forwarded-for"), trustProxy);
     this.routePath = toRoutePath(this.url.pathname);
   }
 
@@ -350,8 +355,13 @@ export class req {
     return this.request.headers.get(key);
   }
 
+  /** Observed transport peer, or the explicitly simulated test peer. */
+  readonly peerIP: SocketAddress | null;
+  private readonly clientIP: SocketAddress | null;
+
+  /** Effective address; port remains the observed transport peer port. */
   get ip(): SocketAddress | null {
-    return this.server?.requestIP(this.request) ?? null;
+    return this.clientIP;
   }
 
   get path(): string {

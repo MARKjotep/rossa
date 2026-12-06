@@ -2,6 +2,39 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import type { SQL } from "bun";
+import { SqliteAdmissionTimeoutError } from "../errors";
+
+export interface SqliteAdmissionBudget {
+  deadline: number;
+  signal?: AbortSignal | undefined;
+}
+
+export function checkSqliteAdmission(budget: SqliteAdmissionBudget): void {
+  if (budget.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+  if (performance.now() >= budget.deadline) throw new SqliteAdmissionTimeoutError();
+}
+
+/** Wait without leaving timers or abort listeners behind after cancellation. */
+export async function waitForSqliteAdmission(
+  promise: Promise<void>, budget: SqliteAdmissionBudget,
+): Promise<void> {
+  checkSqliteAdmission(budget);
+  await new Promise<void>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const cleanup = () => { clearTimeout(timer); budget.signal?.removeEventListener("abort", aborted); };
+    const aborted = () => { cleanup(); reject(new DOMException("The operation was aborted.", "AbortError")); };
+    const scheduleTimeout = () => {
+      const remaining = budget.deadline - performance.now();
+      if (remaining <= 0) { cleanup(); reject(new SqliteAdmissionTimeoutError()); return; }
+      timer = setTimeout(scheduleTimeout, Math.min(remaining, 2147483647));
+    };
+    scheduleTimeout();
+    budget.signal?.addEventListener("abort", aborted, { once: true });
+    promise.then(() => { cleanup(); resolve(); }, (error) => { cleanup(); reject(error); });
+    if (budget.signal?.aborted) aborted();
+  });
+  checkSqliteAdmission(budget);
+}
 
 type DatabaseIdentity = string;
 type QueueEntry = { tail: Promise<void>; users: number };
@@ -43,8 +76,11 @@ export async function sqliteDatabaseIdentity(db: SQL): Promise<DatabaseIdentity>
 export async function withSqliteImmediateLock<R>(
   db: SQL,
   callback: (identity: DatabaseIdentity) => Promise<R>,
+  budget?: SqliteAdmissionBudget,
 ): Promise<R> {
+  if (budget) checkSqliteAdmission(budget);
   const identity = await sqliteDatabaseIdentity(db);
+  if (budget) checkSqliteAdmission(budget);
   const inherited = activeIdentities.getStore();
   if (inherited?.has(identity)) {
     throw new Error("Cannot start a nested immediate transaction for the same SQLite database.");
@@ -63,8 +99,9 @@ export async function withSqliteImmediateLock<R>(
   });
   entry.tail = previous.then(() => turn);
 
-  await previous;
   try {
+    if (budget) await waitForSqliteAdmission(previous, budget);
+    else await previous;
     const active = new Set(inherited ?? []);
     active.add(identity);
     return await activeIdentities.run(active, async () => callback(identity));

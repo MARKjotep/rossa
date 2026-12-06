@@ -623,7 +623,7 @@ boundaries. See [security boundaries](security-boundaries.md).
 | `logger(label?)` | Request logging | Logs method, path, timestamp, and an optional label before downstream work. |
 | `loggerFN(formatter)` | Custom logging | Calls the formatter after downstream work with `{ ctx, res, timestamp, method, url }`, then logs a truthy return value. |
 | `timeout(milliseconds)` | Downstream wait timeout | Stops waiting after the limit and returns 408 by default. The optional error config can set its response code/message. It does not abort work already running downstream. |
-| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET cache | Caches cacheable `200` GET responses by full URL, including the query string. Requests with `Authorization`, `Cookie`, or `Range` headers bypass it, as do `no-cache`/`no-store` requests. Responses with `Set-Cookie`, `Content-Range`, `Vary`, private/no-store/no-cache directives, or zero max-age are not stored. The store is per-process, capped at 1,000 entries, and sweeps expired entries. Optional `maxEntryBytes` skips storing a larger encoded body while still returning the response; omit it for the existing unbounded per-entry behavior. Use only for public responses. |
+| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET cache | Caches cacheable `200` GET responses by full URL, including the query string. Requests with `Authorization`, `Cookie`, or `Range` headers bypass it, as do `no-cache`/`no-store` requests. Responses with `Set-Cookie`, `Content-Range`, a `Vary` member other than `Accept-Encoding`, private/no-store/no-cache directives, or zero max-age are not stored. Encoding-capable apps add `Vary: Accept-Encoding` to identity and compressed responses alike, so the cache stores one representation per emitted `Content-Encoding` (identity included) and serves only a coding the request accepts; a cached identity body never gains a `Content-Encoding`. The store is per-process, capped at 1,000 stored representations, and sweeps expired entries. Optional `maxEntryBytes` skips storing a larger encoded body while still returning the response; omit it for the existing unbounded per-entry behavior. Use only for public responses. |
 | `staticFiles(options?)` | Static files | Sends GET and HEAD requests for recognized file paths to a static file server. Without options it is a global mount; use `prefix` and `root` to scope a mount. |
 | `errorHandler(options?)` | Error boundary | Catches thrown errors from downstream guards and handlers; returns a plain-text `500` `Internal Server Error` unless `message` or `onError` is supplied. Place it before the work it should catch. |
 
@@ -663,6 +663,28 @@ paths; see the [timeout scopes](request-lifecycle.md#timeout-scopes).
 | `prefix` | `string` | Intercepts only paths under this prefix. The decoded pathname is compared at a path-segment boundary, so `/assets` matches `/assets` and `/assets/app.js` but not `/assetsfoo.png`. Non-matching paths call `next()`, so later guards and routes still run. Omit it to intercept every file-like path. |
 | `root` | `string` | Serves this mount from its own directory instead of the app-wide `clientPath`. Relative paths resolve against `process.cwd()`; absolute paths are used as-is. With a `prefix`, the prefix is stripped before the lookup, so `/files/logo.png` maps to `<root>/logo.png`. Without a prefix the full request path is used. |
 | `extensions` | `string[]` | Additional extensions recognized by this mount, with or without a leading dot. They add to the built-in list, and the app-wide `fileExtensions` setting still applies. |
+
+The default extensions are `.js`, `.css`, `.html`, `.htm`, `.mjs`, `.cjs`,
+`.jsx`, `.tsx`, `.xml`, `.xhtml`, `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`,
+`.avif`, `.bmp`, `.tiff`, `.svg`, `.txt`, `.ico`, `.woff`, `.woff2`, and
+`.json`. Add extensions for the whole app with `fileExtensions`, or for one
+mount with `extensions`:
+
+```ts
+const app = new Rossa({ fileExtensions: [".pdf", "wasm"] });
+app.use(staticFiles({ prefix: "/media", root: "./media", extensions: ["mp4", ".webm"] }));
+```
+
+Extensions are normalized with or without a leading dot and matched without
+case sensitivity. Both options add to the defaults. The app-wide list controls
+`req.isFile`; mount additions also allow that guard to recognize its own paths,
+without changing `req.isFile` elsewhere. For example, configure `mp4` before
+expecting the mount to discover `/media/video.mp4`.
+
+When the guard handles a recognized missing asset, it returns an empty 404 with `Cache-Control: no-store` and does not store the
+missing file in Rossa's static cache. An unrecognized path
+passes through to routes and any registered document fallback, which may return
+a document response rather than the asset.
 
 Only `GET` and `HEAD` requests are intercepted, and HEAD responses keep the
 file headers with an empty body. `prefix` and `root` compose freely, and scoped

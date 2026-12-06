@@ -22,8 +22,11 @@ Rossa reads the cache clone incrementally and cancels that branch after the
 first chunk that exceeds the cap. A single source chunk may itself exceed the
 limit and be held transiently while it is detected; the option bounds retained
 cache entries, not memory used by the original response.
-The cache remains process-local, evicts above 1,000 entries, and expires entries
-according to the guard TTL. The body limit is per entry; with one consistent
+The cache remains process-local, evicts above 1,000 stored representations
+(URL plus emitted `Content-Encoding`), and expires entries according to the
+guard TTL. `Vary: Accept-Encoding`, which an encoding-capable app adds even to
+identity responses, does not block caching; each emitted coding is stored as a
+separate representation. The body limit is per entry; with one consistent
 configuration, stored body bytes are bounded by 1,000 times that value. Omit
 `maxEntryBytes` to keep the existing unlimited per-response size behavior.
 Because middleware instances share a cache, entries inserted earlier with a

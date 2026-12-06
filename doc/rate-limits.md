@@ -35,16 +35,44 @@ app.use(rateLimit({ max: 100, windowMs: 60_000, store: sharedRateLimitStore }));
 redis.close();
 ```
 
-The store receives the same peer, method, and pathname key and returns the
-allowance, remaining count, and reset time used for the response. A configured
-store failure rejects the request before downstream handlers run; the guard
-does not silently switch to local counters.
+A custom backend can implement the same contract. Select a shared backend and
+namespace explicitly; all instances that should share a limit must use the
+same backend, namespace, limit, and window. Separate namespaces isolate limits.
+The backend operation must atomically increment the key, establish expiration
+on the first request, and return its decision and absolute reset time in Unix
+milliseconds. For example, given an application-owned backend with that atomic
+operation:
 
-When running under Bun, identity comes from the socket peer address. A
-forwarding header does not override that address. In socketless contexts such
-as `Rossa.test()`, the first `X-Forwarded-For` value is used, falling back to
-`127.0.0.1`; only use that mode with trusted test inputs because callers can
-set the header themselves. The peer selection is handled by Rossa's `getIP` utility.
+```ts
+import { rateLimit, type AtomicRateLimitStore } from "rossa";
+
+const namespace = "api-v1";
+const store: AtomicRateLimitStore = {
+  async consume(key, limit, windowMs) {
+    // Implement as one atomic transaction or script in your shared backend.
+    return backend.consumeFixedWindow(`${namespace}:${key}`, limit, windowMs);
+    // Returns { allowed: boolean, remaining: number, resetAtMs: number }.
+  },
+};
+app.use(rateLimit({ max: 100, windowMs: 60_000, store }));
+```
+
+The key contains the effective client identity, method, and pathname (not the
+query). A configured store error propagates before downstream handlers run;
+there is no fallback to the local map. Handle backend availability as part of
+operating the service. The in-process two-listener test uses a shared map fixture
+for contract checks only; separate processes require a real shared backend.
+The Redis release gate runs adapter and guard checks against a disposable Redis
+service with independent clients; its separate process tests cover other shared
+state capabilities. It does not demonstrate rate-limited HTTP listeners in
+separate processes.
+
+The effective identity is `req.ip.address`: by default the socket peer. An
+explicit `trustProxy` policy can resolve a validated forwarded chain, starting
+at a trusted peer and stopping at the first untrusted hop or the configured hop
+limit. Trust only proxies controlled by your deployment. Malformed chains are
+ignored. When no peer is available, identity is empty; socketless tests should
+supply an explicit peer. See [proxy identity](proxy-and-security-headers.md#request-peer-identity) for details.
 
 By default, responses include `X-RateLimit-Limit`,
 `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. Denials return 429 with a

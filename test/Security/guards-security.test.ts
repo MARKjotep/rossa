@@ -13,7 +13,13 @@ import {
 import { rateLimit } from "../../src/guard/rate.guard";
 import { timeout } from "../../src/guard/timeout.guard";
 import { validateUrl } from "../../src/guard/url.guard";
-import { makeContext, runGuard } from "../helpers";
+import { makeContext, runGuard as runGuardWithContext } from "../helpers";
+
+// These guard tests model the address as a direct transport peer.
+const runGuard: typeof runGuardWithContext = (guard, request, context) =>
+  runGuardWithContext(guard, request, context ?? makeContext(request, {
+    server: { requestIP: () => ({ address: request.headers.get("x-forwarded-for") ?? "127.0.0.1", port: 1234, family: "IPv4" }) },
+  }));
 
 afterEach(() => RateStore.clear());
 

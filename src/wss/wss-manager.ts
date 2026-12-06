@@ -92,6 +92,21 @@ export interface TopicPresenceFrame {
   members: TopicMember[];
 }
 
+/** Request a roster for a topic the socket has joined. Shared topics require tenantId. */
+export interface TopicMembershipSnapshotRequest {
+  type: "rossa:members:request";
+  topic: string;
+  tenantId?: string;
+}
+
+/** A requester-only roster in the same identity format as presence frames. */
+export interface TopicMembershipSnapshotFrame {
+  type: "rossa:members:snapshot";
+  topic: string;
+  tenantId?: string;
+  members: TopicMember[];
+}
+
 /** Thrown by `subscribe()` when a topic already has `maxClients` members. */
 export class TopicCapacityError extends Error {
   constructor(public readonly topic: string) {
@@ -154,6 +169,7 @@ export class subManager {
   members(topic: string): TopicMember[] {
     return WSSMAN.members(topic);
   }
+  handleMembershipSnapshot(topic: string, tenantId: unknown): Promise<boolean> { return WSSMAN.handleMembershipSnapshot(this.id, topic, tenantId); }
   setSharedTopicConfig(tenantId: string, topic: string, config: WssConfig = {}): void { WSSMAN.setSharedTopicConfig(tenantId, topic, config); }
   subscribeShared(tenantId: string, topic: string): Promise<void> { return WSSMAN.subscribeShared(this.id, tenantId, topic); }
   unsubscribeShared(tenantId: string, topic: string): Promise<void> { return WSSMAN.unsubscribeShared(this.id, tenantId, topic); }
@@ -308,15 +324,35 @@ export class WssManager {
   }
   private sharedTopicIsConfigured(tenantId: string, topic: string): boolean { return this.topicConfigs.has(sharedTopicKey(tenantId, topic)); }
 
+  async handleMembershipSnapshot(id: string, topic: string, tenantId: unknown): Promise<boolean> {
+    if (tenantId !== undefined && (typeof tenantId !== "string" || !tenantId || tenantId.length > 512)) return false;
+    const physical = typeof tenantId === "string" ? sharedTopicKey(tenantId, topic) : topic;
+    const presence = this.getConfigForTopic(physical).presence;
+    if (!presence || presence === true || presence.snapshot !== true) return false;
+    const authorized = () => typeof tenantId === "string"
+      ? [...(this.sharedSockets.get(id)?.values() ?? [])].some(entry => entry.tenantId === tenantId && entry.topic === topic && this.isSubscribed(id, entry.physical))
+      : this.isSubscribed(id, topic) && !this.sharedTopicMetadata.has(topic);
+    if (!authorized()) return true;
+    const members = typeof tenantId === "string"
+      ? await this.sharedRoster(tenantId, topic)
+      : this.members(topic);
+    if (!authorized()) return true;
+    const frame: TopicMembershipSnapshotFrame = { type: "rossa:members:snapshot", topic, ...(typeof tenantId === "string" ? { tenantId } : {}), members };
+    this.connections.get(id)?.send(JSON.stringify(frame));
+    return true;
+  }
+
+  private async sharedRoster(tenantId: string, topic: string): Promise<TopicMember[]> {
+    const roster = await this.membersShared(tenantId, topic);
+    return roster.map(lease => {
+      const local = lease.instanceId === this.shared?.instanceId ? this.memberDetails(lease.id) : undefined;
+      return local ? { ...local, instanceId: lease.instanceId } : { id: lease.id, nickname: "", instanceId: lease.instanceId };
+    });
+  }
+
   private async emitSharedPresence(tenantId: string, topic: string, physical: string, type: TopicPresenceEvent, member: TopicMember): Promise<void> {
     if (!this.shared || !this.presenceFor(physical)[type]) return;
-    const roster = await this.membersShared(tenantId, topic);
-    const members: TopicMember[] = roster.map(lease => {
-      const local = lease.instanceId === this.shared!.instanceId ? this.memberDetails(lease.id) : undefined;
-      return local
-        ? { ...local, instanceId: lease.instanceId }
-        : { id: lease.id, nickname: "", instanceId: lease.instanceId };
-    });
+    const members = await this.sharedRoster(tenantId, topic);
     const frame: TopicPresenceFrame = { type, topic, member, members };
     const encoded = JSON.stringify(frame);
     if (this.isPayloadTooLarge(physical, new TextEncoder().encode(encoded).byteLength)) throw this.sharedError("presence");

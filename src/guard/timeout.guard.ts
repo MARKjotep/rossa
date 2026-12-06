@@ -2,7 +2,9 @@ import { createGuard } from "./@/base.guard";
 import { sendError } from "@/http/res";
 
 /**
- * Stops waiting for downstream work after the configured number of milliseconds.
+ * Selects a timeout response after the configured number of milliseconds.
+ * Downstream work continues; use ctx.req.request.signal for cooperative
+ * cancellation where the operation supports it.
  *
  * @param ms - Maximum time to wait for downstream guards and handlers.
  * @returns A guard factory that accepts a timeout and optional error config.

@@ -238,3 +238,46 @@ does not execute the old 0.1.7 runtime, simulate deployment writer fencing, or
 qualify an application backup/restore system. A deployment must fence writers
 as described above and rehearse its own database recovery. Exact final-artifact
 qualification remains a release checklist gate.
+
+## Revocable session-bound CSRF tokens
+
+The legacy `csrf()` guard and synchronous `csrf.issue()` use stateless
+double-submit comparison. Issuing a new cookie does not revoke a previously
+issued matching pair. Applications needing revocation can create a paired guard
+and asynchronous issuer with `csrf.session()`:
+
+```ts
+const sessionCsrf = csrf.session({
+  store: csrfStore, // application-provided durable shared store
+  scope: (ctx) => authenticatedSessionId(ctx),
+  ttlMs: 30 * 60 * 1000,
+  // mode: "double-submit", bodyField: "csrf_token",
+  // cookieName: "csrf_token", headerName: "x-csrf-token",
+});
+// Protect unsafe routes with sessionCsrf.guard().
+// In an authenticated token endpoint:
+const { token } = await sessionCsrf.issue(ctx);
+```
+
+`scope` must derive a stable, nonempty identifier exclusively from the trusted,
+authenticated server-side session, never from an unverified client value. The
+application's `CsrfTokenStore` must implement `rotate(scope, record)` as an
+atomic, durable replacement of the one current record for that scope and
+`get(scope)` as a consistent read of that record across all instances. A
+record contains a SHA-256 `digest` and `expiresAt` in Unix milliseconds; no
+raw token needs to be stored. Expired records may be deleted. Configure
+`ttlMs` as a positive integer no greater than 86,400,000 (24 hours).
+Concurrent rotations leave only the last durable record valid; a response that
+arrives later can therefore carry an already superseded token, so the client
+may need to request another. Session revocation should also remove its CSRF
+record, and scopes must not be reused across authenticated sessions.
+
+The guard checks the same cookie and header or body rules as the paired issuer's
+configuration and returns the normal CSRF 403 response when scope or current
+state is missing, expired, mismatched, or a scope/store lookup fails. Body mode
+retains the configured body-size limit and 413 response. Issuance rejects its
+promise if scope resolution or storage fails and writes no token cookie in
+that case; the application should handle that failure with an appropriate
+error response. Both issuer and guard must use the same configuration and
+shared store. The store must provide the consistency and atomicity described
+above; an in-process map does not provide cross-instance revocation.

@@ -19,7 +19,7 @@ const instanceId = crypto.randomUUID();
 @wss("/shared-wss")
 class SharedWssController extends Websocket {
   override async open() {
-    this.manager.setSharedTopicConfig(tenant, logicalRoom, {});
+    this.manager.setSharedTopicConfig(tenant, logicalRoom, { presence: { join: false, leave: false, snapshot: true } });
     await this.manager.subscribeShared(tenant, logicalRoom);
   }
 

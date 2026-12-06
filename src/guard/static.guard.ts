@@ -141,6 +141,16 @@ export const staticFiles = createGuard<StaticFilesOptions>(
       ? await mount.server.serve(ctx.req, ctx.res, lookup)
       : await ctx.res.fileServer();
 
+    if (response.status === 404) {
+      const headers = new Headers(response.headers);
+      headers.set("Cache-Control", "no-store");
+      return new Response(null, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+
     if (ctx.req.method !== "HEAD") return response;
 
     return new Response(null, {

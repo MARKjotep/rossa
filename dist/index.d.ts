@@ -3,6 +3,13 @@ import { CallToolResult, InputRequiredResult, McpServer, McpRequestContext } fro
 export { McpRequestContext, McpServer } from '@modelcontextprotocol/server';
 import * as _xyrah_u from '@xyrah/u';
 
+/** Trust must be limited to proxies controlled by the deployment. */
+interface TrustProxyPolicy {
+    trust: (address: string) => boolean;
+    /** Maximum number of forwarded addresses to traverse. */
+    maxHops: number;
+}
+
 /** Options accepted by {@link req.autoBody}. */
 interface AutoBodyOptions {
     /**
@@ -41,7 +48,7 @@ declare class req {
     private _json?;
     private _txt?;
     private _autoBody?;
-    constructor(request: Request, server?: Server<unknown> | undefined, fileDetector?: (path: string) => boolean);
+    constructor(request: Request, server?: Server<unknown> | undefined, fileDetector?: (path: string) => boolean, peer?: SocketAddress | null, trustProxy?: TrustProxyPolicy);
     /**
      * Caches the raw text. Pass `{ maxSize }` to cap the bytes read; omitting it
      * preserves the legacy unbounded read. A cached string is checked by UTF-8
@@ -94,6 +101,10 @@ declare class req {
      * Helper to grab a specific header safely.
      */
     header(key: string): string | null;
+    /** Observed transport peer, or the explicitly simulated test peer. */
+    readonly peerIP: SocketAddress | null;
+    private readonly clientIP;
+    /** Effective address; port remains the observed transport peer port. */
     get ip(): SocketAddress | null;
     get path(): string;
     get isForm(): boolean;
@@ -392,6 +403,8 @@ declare class ctx<Args extends Record<string, string> = Record<string, string>, 
     }> | undefined;
     /** @internal Matched, registered route template used by outcome events. */
     observabilityRouteId?: string;
+    /** @internal Indicates a GET response selected for an inbound HEAD request. */
+    synthesizedHead: boolean;
     method: string;
     methods: string[];
     clientDirectory: string;
@@ -882,6 +895,7 @@ declare class res {
          * disconnects, the generator's `return()` method is called when present.
          *
          * @param generator - Factory that returns the async iterable of messages.
+         * @param options - Set `accelBuffering` to false to omit the default proxy hint.
          * @returns An SSE response, or a `500` response when no Bun server is set.
          *
          * @example
@@ -895,7 +909,9 @@ declare class res {
          * });
          * ```
          */
-        asyncStream: (generator: () => AsyncGenerator<any, void, unknown>) => Response;
+        asyncStream: (generator: () => AsyncGenerator<any, void, unknown>, options?: {
+            accelBuffering?: boolean;
+        }) => Response;
         /**
          * Creates an interval-driven SSE stream.
          *
@@ -908,7 +924,7 @@ declare class res {
          *
          * @param push - Produces the next event payload, optionally using the
          * previous `fn` result.
-         * @param options - Interval in milliseconds and disconnect callback.
+         * @param options - Interval, disconnect callback, and proxy hint opt-out.
          * @returns An SSE response, or a `500` response when no Bun server is set.
          *
          * @example
@@ -919,9 +935,10 @@ declare class res {
          * );
          * ```
          */
-        eStream: (push: StreamPushFn, { interval, onCancel, }?: {
+        eStream: (push: StreamPushFn, { interval, onCancel, accelBuffering, }?: {
             interval?: number;
             onCancel?: () => void;
+            accelBuffering?: boolean;
         }) => Response;
         /**
          * Creates an SSE response with direct control over its stream controller.
@@ -932,9 +949,12 @@ declare class res {
          *
          * @param producer - Writes to the response stream using its controller.
          * @param onCancel - Optional cleanup callback for client cancellation.
+         * @param options - Set `accelBuffering` to false to omit the default proxy hint.
          * @returns An SSE response, or a `500` response when no Bun server is set.
          */
-        readableStream: (producer: (controller: ReadableStreamDefaultController<any>) => void | Promise<void>, onCancel?: () => void) => Response;
+        readableStream: (producer: (controller: ReadableStreamDefaultController<any>) => void | Promise<void>, onCancel?: () => void, options?: {
+            accelBuffering?: boolean;
+        }) => Response;
     };
 }
 
@@ -1198,6 +1218,19 @@ interface TopicPresenceFrame {
     member: TopicMember;
     members: TopicMember[];
 }
+/** Request a roster for a topic the socket has joined. Shared topics require tenantId. */
+interface TopicMembershipSnapshotRequest {
+    type: "rossa:members:request";
+    topic: string;
+    tenantId?: string;
+}
+/** A requester-only roster in the same identity format as presence frames. */
+interface TopicMembershipSnapshotFrame {
+    type: "rossa:members:snapshot";
+    topic: string;
+    tenantId?: string;
+    members: TopicMember[];
+}
 /** Thrown before adding state for a new topic when the manager topic cap is full. */
 declare class TopicStateCapacityError extends Error {
     readonly topic: string;
@@ -1218,6 +1251,7 @@ declare class subManager {
     setTopicConfig(topic: string, config?: WssConfig): void;
     /** Typed member list for a topic; see {@link WssManager.members}. */
     members(topic: string): TopicMember[];
+    handleMembershipSnapshot(topic: string, tenantId: unknown): Promise<boolean>;
     setSharedTopicConfig(tenantId: string, topic: string, config?: WssConfig): void;
     subscribeShared(tenantId: string, topic: string): Promise<void>;
     unsubscribeShared(tenantId: string, topic: string): Promise<void>;
@@ -1272,6 +1306,8 @@ declare class WssManager {
     private withLeaseOperation;
     private receiveSharedEnvelope;
     private sharedTopicIsConfigured;
+    handleMembershipSnapshot(id: string, topic: string, tenantId: unknown): Promise<boolean>;
+    private sharedRoster;
     private emitSharedPresence;
     subscribeShared(id: string, tenantId: string, topic: string): Promise<void>;
     private subscribeSharedOnce;
@@ -1427,6 +1463,8 @@ interface WssPresenceOptions {
     join?: boolean;
     /** Emit a `leave` frame when a socket unsubscribes/cleans up. Defaults to `true`. */
     leave?: boolean;
+    /** Allow subscribed sockets to request a membership snapshot. Defaults to false. */
+    snapshot?: boolean;
 }
 interface WssConfig {
     /**
@@ -1581,7 +1619,9 @@ declare class Websocket<TData extends Record<string, any> = Record<string, any>,
  * @param basePath - /url/:hello
  * @returns
  */
-declare function route(basePath?: string): <TTarget extends abstract new (...args: any[]) => Methods>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
+declare function route(basePath?: string, options?: {
+    headFallback?: boolean;
+}): <TTarget extends abstract new (...args: any[]) => Methods>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
 /**
  * Router entry
  * @param basePath - /url/:hello
@@ -1909,7 +1949,7 @@ interface HttpRequestOutcomeEvent {
     readonly routeId: string;
     readonly statusCode: number;
     readonly durationMs: number;
-    readonly outcome: "success" | "short_circuit" | "unmatched_route" | "malformed_input" | "admission_rejected" | "error";
+    readonly outcome: "success" | "short_circuit" | "unmatched_route" | "malformed_input" | "admission_rejected" | "error" | "cancelled";
 }
 type ObservabilityEvent = McpToolOutcomeEvent | HttpRequestOutcomeEvent;
 type ObservabilitySink = (event: ObservabilityEvent) => void | Promise<void>;
@@ -2055,6 +2095,7 @@ interface HttpRouteConfig {
     methods: methodGuards;
     methodKeys: string[];
     paramNames: string[];
+    headFallback?: boolean;
     operations?: Readonly<Partial<Record<methodsKeys, HttpOperationDescriptor>>>;
 }
 interface HttpRouteMatch extends Partial<handlerGuard> {
@@ -2062,6 +2103,16 @@ interface HttpRouteMatch extends Partial<handlerGuard> {
     methodKeys?: string[];
     params: Record<string, string>;
     operation?: HttpOperationDescriptor;
+    headFallback?: boolean;
+}
+interface HttpPathPolicy {
+    methods: methodsKeys[];
+    headFallback: boolean;
+}
+interface FallbackRouteConfig {
+    controller: Class;
+    methods: methodGuards;
+    methodKeys: string[];
 }
 declare class RouterManager {
     protected globalBasePath: string;
@@ -2075,6 +2126,7 @@ declare class RouterManager {
     private httpIndex;
     private httpIndexDirty;
     private httpIndexRouteCount;
+    private fallbackRoute?;
     constructor(globalBasePath?: string);
     /** @internal Rossa overrides this to share one bounded sink across its MCP mounts. */
     protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
@@ -2094,6 +2146,12 @@ declare class RouterManager {
     getDiagnosticsGlobalGuards(): readonly string[];
     /** @internal Resolve the private validator binding for matched dispatch only. */
     protected getOperationBinding(operationId: string): OperationBinding | undefined;
+    /** Returns effective methods for the first concrete path match, without dispatching it. */
+    protected inspectHttpPath(url: string): HttpPathPolicy | undefined;
+    /** Registers the single application-level document fallback controller. */
+    registerFallback(ControllerClass: typeof Methods): void;
+    /** @internal Returns the registered document fallback if its base path contains this path. */
+    protected getFallback(url: string): FallbackRouteConfig | undefined;
     /**
      * Registers decorated MCP controller classes using their `@mcp` metadata.
      * Each class mounts its own path, Origin policy, and class-level `@use`
@@ -2134,6 +2192,8 @@ type ServiceState = "starting" | "ready" | "draining" | "stopped";
 interface ShutdownOptions {
     /** Maximum time to let accepted requests and sockets finish. Defaults to 10s. */
     timeoutMs?: number;
+    /** Optional UTF-8 WebSocket close reason (at most 123 bytes). */
+    reason?: string;
 }
 type ReadinessCheck = () => boolean;
 type ForceClose = () => void | Promise<void>;
@@ -2153,6 +2213,9 @@ declare class ManagedLifecycle {
     private generation;
     private idleWaiters;
     private forceClosers;
+    private sockets;
+    private drainReason;
+    private immediateDrain;
     private shutdownPromise;
     private shutdownCleanup;
     private startupStop;
@@ -2177,12 +2240,12 @@ declare class ManagedLifecycle {
     trackSocket(socket: {
         terminate?: () => void;
         close?: (code?: number, reason?: string) => void;
-    }): () => void;
+    }, lease?: WorkLease): () => void;
     /**
      * Stop accepting requests, drain active work up to one deadline, then force
      * remaining streams/sockets closed. Concurrent calls share the same promise.
      */
-    shutdown({ timeoutMs }?: ShutdownOptions): Promise<void>;
+    shutdown({ timeoutMs, reason }?: ShutdownOptions): Promise<void>;
     private notifyIdle;
 }
 
@@ -2316,10 +2379,18 @@ type RossaWebSocketOptions = Partial<WebSocketHandler<any>> & {
     /** Explicit Redis-compatible shared presence and live broadcast capabilities. */
     sharedState?: WssSharedStateOptions;
 };
+interface RossaTestOptions {
+    /** Explicit transport peer for in-process tests. */
+    peerIP?: SocketAddress | null;
+}
 interface RossaOptions {
+    /** Opt in to forwarded client addresses only through trusted proxies. */
+    trustProxy?: TrustProxyPolicy;
     basePath?: string;
     clientPath?: string;
     dirPath?: string;
+    /** Return 405 with Allow for known ordinary HTTP paths on method misses. */
+    methodNotAllowed?: boolean;
     /** Additional static-file extensions to recognize, with or without a leading dot. */
     fileExtensions?: string[];
     logError?: boolean | undefined;
@@ -2330,10 +2401,12 @@ interface RossaOptions {
 declare class Rossa extends RouterManager {
     /** Explicit readiness and bounded shutdown controls for the current server. */
     readonly lifecycle: ManagedLifecycle;
-    protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability">;
+    protected options: Omit<Required<RossaOptions>, "fileExtensions" | "observability" | "methodNotAllowed" | "trustProxy">;
     fileServer: StaticFileServer;
     private fileDetector?;
     private clientRoot;
+    private readonly methodNotAllowed;
+    private readonly trustProxy;
     private readonly observabilityRuntime;
     private readonly plugins;
     private pluginStartAttempted;
@@ -2374,10 +2447,11 @@ declare class Rossa extends RouterManager {
     start(server?: serverOptions["server"], wss?: serverOptions["wss"]): Promise<Bun.Server<any>>;
     private get getClientRoot();
     private pipeline;
+    private withoutHeadBody;
     private processRouter;
     private processWSS;
     private boundFileDetector;
-    test(req: Request, encoding?: ContentEncodingType): Promise<Response>;
+    test(req: Request, encoding?: ContentEncodingType, testOptions?: RossaTestOptions): Promise<Response>;
     /**
      * Starts a Bun server for the app.
      *
@@ -2473,6 +2547,10 @@ declare const t: {
 
 declare class DatabaseError extends Error {
     constructor(message: string);
+}
+/** The SQLite write reservation was not acquired within the admission budget. */
+declare class SqliteAdmissionTimeoutError extends DatabaseError {
+    constructor();
 }
 declare class UniqueConstraintError extends DatabaseError {
     constructor(message: string);
@@ -2585,6 +2663,16 @@ interface FindManyOptions<T> {
     /** Maximum number of rows to return; must be a positive safe integer. */
     limit?: number;
 }
+/** Transaction options supported by the SQLite repository. */
+interface DbTransactionOptions {
+    /** Acquire SQLite's write reservation before running the callback. */
+    sqliteMode?: "deferred" | "immediate";
+    /** Opt in to asynchronous SQLite write admission; requires busy_timeout = 0. */
+    sqliteBusyRetry?: {
+        timeoutMs: number;
+        signal?: AbortSignal;
+    };
+}
 /** Shared CRUD repository. Dialect-specific statements are delegated to its adapter. */
 declare class DbRepository<T extends Record<string, any>> {
     private readonly db;
@@ -2627,7 +2715,7 @@ declare class DbRepository<T extends Record<string, any>> {
     paginate(page: number, limit: number, where?: Where<T>): Promise<T[]>;
     update(where: Where<T>, data: Partial<T>): Promise<T[]>;
     delete(where: Where<T>): Promise<T[]>;
-    transaction<R>(callback: (repository: DbRepository<T>, tx: SQL) => Promise<R>): Promise<R>;
+    transaction<R>(callback: (repository: DbRepository<T>, tx: SQL) => Promise<R>, options?: DbTransactionOptions): Promise<R>;
     private handleDbError;
 }
 
@@ -2654,7 +2742,7 @@ interface MappedDbRepository<TRaw extends Record<string, any>, TDomain> {
     exists(where: Where<TRaw>): Promise<boolean>;
 }
 interface MappedDbRepositoryWithTransaction<TRaw extends Record<string, any>, TDomain> extends MappedDbRepository<TRaw, TDomain> {
-    transaction<R>(callback: (repository: MappedDbRepository<TRaw, TDomain>) => Promise<R>): Promise<R>;
+    transaction<R>(callback: (repository: MappedDbRepository<TRaw, TDomain>) => Promise<R>, options?: DbTransactionOptions): Promise<R>;
 }
 /** Build an opt-in SQLite repository view that decodes returned rows. */
 declare function mapDbRepository<TRaw extends Record<string, any>, TDomain>(raw: DbRepository<TRaw>, decode: (row: Readonly<Record<string, unknown>>) => SyncResult<TDomain>): MappedDbRepositoryWithTransaction<TRaw, TDomain>;
@@ -2809,6 +2897,11 @@ interface CacheOptions {
 /**
  * Caches public, successful GET responses by their full URL for the configured
  * lifetime. Requests carrying cookies or authorization headers bypass the cache.
+ *
+ * Each stored representation is keyed by its emitted `Content-Encoding`, so an
+ * encoding-capable app's `Vary: Accept-Encoding` no longer disables caching.
+ * A hit is served only when the request accepts the stored coding; identity is
+ * acceptable unless the request explicitly refuses it.
  */
 declare const smartCache: (options?: CacheOptions | undefined, overrideConfig?: BaseConfig) => GuardReturnType;
 
@@ -2919,6 +3012,31 @@ interface CsrfIssuedToken {
  * response will carry two `Set-Cookie` values.
  */
 declare function issue(requestCtx: ctx, options?: CsrfIssueOptions): CsrfIssuedToken;
+/** A durable store must atomically replace the current record per scope. */
+interface CsrfTokenStore {
+    rotate(scope: string, record: CsrfTokenRecord): Promise<void>;
+    get(scope: string): Promise<CsrfTokenRecord | null | undefined>;
+}
+interface CsrfTokenRecord {
+    /** Lowercase hex SHA-256 digest of the issued token. */
+    digest: string;
+    /** Absolute expiry in Unix milliseconds. */
+    expiresAt: number;
+}
+interface CsrfSessionOptions extends CsrfOptions {
+    store: CsrfTokenStore;
+    /** Resolve only from an authenticated, trusted server-side session. */
+    scope: (requestCtx: ctx) => string | null | undefined | Promise<string | null | undefined>;
+    /** Lifetime in milliseconds, at most 24 hours. */
+    ttlMs: number;
+    cookieName?: string;
+    cookieOptions?: CookieOptions;
+}
+/** Create a matching guard and issuer backed by shared, atomic session state. */
+declare function session$1(options: CsrfSessionOptions): {
+    guard: (options?: void | undefined, overrideConfig?: BaseConfig) => GuardReturnType;
+    issue(requestCtx: ctx): Promise<CsrfIssuedToken>;
+};
 /**
  * Checks a CSRF token on state-changing requests (`POST`, `PUT`, `DELETE`,
  * `PATCH`).
@@ -2949,6 +3067,7 @@ declare const csrf: ((options?: CsrfOptions | undefined, overrideConfig?: BaseCo
      * @returns The token and its serialized `Set-Cookie` value.
      */
     issue: typeof issue;
+    session: typeof session$1;
     /**
      * Mints a CSRF token (see {@link csrf.issue}) and returns just its value.
      *
@@ -4004,7 +4123,9 @@ interface StaticFilesOptions {
 declare const staticFiles: (options?: StaticFilesOptions | undefined, overrideConfig?: BaseConfig) => GuardReturnType;
 
 /**
- * Stops waiting for downstream work after the configured number of milliseconds.
+ * Selects a timeout response after the configured number of milliseconds.
+ * Downstream work continues; use ctx.req.request.signal for cooperative
+ * cancellation where the operation supports it.
  *
  * @param ms - Maximum time to wait for downstream guards and handlers.
  * @returns A guard factory that accepts a timeout and optional error config.
@@ -4115,5 +4236,5 @@ interface ScopeStatic {
 type Scope = _Scope;
 declare const Scope: ScopeStatic;
 
-export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, METRIC_HISTOGRAM_BOUNDS_MS, McpController, Methods, MetricsRegistry, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeDatabase, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
-export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DenyConfig, DiagnosticsGuardSnapshot, DiagnosticsPlugin, DiagnosticsPluginState, DiagnosticsRoute, DiagnosticsSnapshot, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MetricSnapshot, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };
+export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, METRIC_HISTOGRAM_BOUNDS_MS, McpController, Methods, MetricsRegistry, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, SqliteAdmissionTimeoutError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeDatabase, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
+export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, CsrfSessionOptions, CsrfTokenRecord, CsrfTokenStore, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DbTransactionOptions, DenyConfig, DiagnosticsGuardSnapshot, DiagnosticsPlugin, DiagnosticsPluginState, DiagnosticsRoute, DiagnosticsSnapshot, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MetricSnapshot, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaTestOptions, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicMembershipSnapshotFrame, TopicMembershipSnapshotRequest, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, TrustProxyPolicy, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };

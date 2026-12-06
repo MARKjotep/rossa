@@ -53,11 +53,12 @@ afterward.
 | `methodNotAllowed` | `boolean`           | `false`      | Return `405` with `Allow` for known ordinary HTTP paths when no handler matches the request method.                 |
 | `fileExtensions` | `string[]`            | `[]`         | Additional static-file extensions, with or without a leading dot. Built-in extensions are kept.                    |
 | `logError`       | `boolean`             | `false`      | Log messages for errors caught at the router pipeline boundary.                                                    |
-| `Encoding`       | `ContentEncodingType` | `"none"`     | Preferred response encoding. Defaults to identity; opt in with `"br"`, `"gzip"`, `"deflate"`, or `"zstd"`.        |
+| `Encoding`       | `ContentEncodingType` | `"br"`       | Preferred response encoding; use `"none"` to disable compression. Other options are `"gzip"`, `"deflate"`, and `"zstd"`. |
 
 Encoding is negotiated against the request's `Accept-Encoding` header. The
-default is `"none"` (identity), so compression is opt-in. When the client does
-not accept the configured encoding, the response is sent unencoded.
+default preference is `"br"`. If the client does not accept the preferred
+encoding, another supported accepted encoding may be selected; otherwise the
+response is sent unencoded. Set `Encoding: "none"` to disable compression.
 `res.encode(type)` changes the encoding for one response.
 
 Automatic compression is limited to textual representations (`text/*`,
@@ -124,7 +125,12 @@ app.serve({
 ```
 
 `app.test()` is useful for assertions and examples. It has no live server, so
-it cannot fully exercise SSE streams or WebSocket upgrades.
+it cannot fully exercise SSE streams or WebSocket upgrades. Pass a simulated
+transport peer as the third argument when testing IP handling:
+`app.test(request, undefined, { peerIP: { address: "10.0.0.1", port: 1234, family: "IPv4" } })`.
+Without a peer, `req.ip` and `req.peerIP` are null, and IP guards do not derive
+an identity from forwarding headers (previously detached guards used the first
+forwarded value or loopback).
 
 ### Development watch and startup errors
 
@@ -287,7 +293,7 @@ after the global pipeline.
 | `jwtRefresh(service)`       | Reads `x-refresh-token`, claims it once, issues a replacement pair in `ctx.data.jwtTokens`, and stores refresh claims in `ctx.data.jwtRefreshData`. Mount after `jwtAuth`. |
 | `jwtRotate(service)`        | Verifies an access token when present, then claims the refresh token and issues a replacement pair. Use alone for a rotation endpoint. |
 | `session(service)`          | Loads `ctx.session`, runs downstream work, then persists or deletes changes. Accepts `{ auth, readonly }` and a typed data parameter; creates an anonymous session when none exists. |
-| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET response cache keyed by full URL. Requests with cookies, authorization, or range headers bypass it. Optional `maxEntryBytes` skips caching larger encoded responses; use only for public responses. |
+| `smartCache({ ttlMs, maxEntryBytes? })` | In-memory GET response cache keyed by full URL. Requests with cookies, authorization, or range headers bypass it. `Vary: Accept-Encoding` is cache-compatible: one representation is stored per emitted `Content-Encoding` and served only to requests that accept it. Other `Vary` members stay uncacheable. Optional `maxEntryBytes` skips caching larger encoded responses; use only for public responses. |
 | `staticFiles()`             | Serves GET and HEAD requests for recognized file paths through the static file server.                               |
 | `logger(label?)`            | Logs method, path, and timestamp before downstream work.                                                             |
 | `loggerFN(formatter)`       | Calls a formatter after downstream work and logs a truthy result.                                                     |
@@ -604,8 +610,8 @@ WebSockets for bidirectional messaging.
 SSE responses are always identity-encoded: the helpers remove any
 `Content-Encoding` the builder negotiated, because the frames are written as
 plain text. `res.event.*` therefore works with Bun `fetch`, `EventSource`, and
-browsers without sending `Accept-Encoding: identity`. Compression is off by
-default (`Encoding: "none"`); when it is configured, SSE frames stay identity
+browsers without sending `Accept-Encoding: identity`. Even with compression
+configured (including the default `Encoding: "br"`), SSE frames stay identity
 while other responses keep normal content negotiation.
 
 ## WebSockets
@@ -1540,9 +1546,14 @@ The cache is process-local and per-worker.
 - **TLS.** Pass Bun's `tls` option to `app.serve`. Keep private keys in
   deployment secrets, use a trusted certificate chain, and verify renewal,
   hostname coverage, and proxy termination in the hosting environment.
-- **Proxy and IP handling.** `req.ip` comes from Bun's `requestIP`. Review
-  forwarded-header handling for the deployment topology before relying on IP
-  allowlists or rate limits behind a reverse proxy.
+- **Proxy and IP handling.** By default `req.ip` is the Bun transport peer,
+  also available as `req.peerIP`. To opt in, configure for example
+  `new Rossa({ trustProxy: { trust: address => address === "10.0.0.1", maxHops: 1 } })`.
+  Trust only controlled proxy addresses. Starting at the peer, Rossa walks
+  valid `X-Forwarded-For` addresses from right to left while the current hop
+  is trusted, up to `maxHops`; malformed chains fall back to the peer.
+  `req.ip.address`, `ipFilter()` and `rateLimit()` use that effective address.
+  Its port remains the transport peer's port, not the forwarded client's port.
 - **Cookies.** The framework provides session cookie construction, but the
   application chooses `Secure`, `HttpOnly`, `SameSite`, domain, path, and
   expiry policy in `AuthConfig` or its adapter. Verify that policy for the

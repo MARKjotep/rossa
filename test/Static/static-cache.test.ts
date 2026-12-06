@@ -108,13 +108,13 @@ describe("static file cache validators", () => {
     expect(second.headers.get("etag")).toBe(etag);
   });
 
-  it("does not send cache headers on a 404", async () => {
+  it("does not cache a 404", async () => {
     const origin = await start();
     const response = await fetch(`${origin}/missing.js`);
 
     expect(response.status).toBe(404);
     expect(response.headers.get("etag")).toBeNull();
-    expect(response.headers.get("cache-control")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("last-modified")).toBeNull();
   });
 });

@@ -5,6 +5,14 @@ export class DatabaseError extends Error {
   }
 }
 
+/** The SQLite write reservation was not acquired within the admission budget. */
+export class SqliteAdmissionTimeoutError extends DatabaseError {
+  constructor() {
+    super("The database write admission timed out.");
+    this.name = "SqliteAdmissionTimeoutError";
+  }
+}
+
 export class UniqueConstraintError extends DatabaseError {
   constructor(message: string) {
     super(message);

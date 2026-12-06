@@ -211,6 +211,47 @@ The callback is never replayed. The `sqliteMode` option is available on raw and
 mapped repositories and is SQLite-only; mapped write decoding retains its
 existing rollback behavior.
 
+### Asynchronous SQLite write admission
+
+For a latency-sensitive writer, opt in to asynchronous admission using a Bun
+SQLite connection with native waiting disabled. The positive integer budget
+covers both the in-process queue and retries before the transaction callback
+starts. An optional `AbortSignal` cancels admission; neither timeout nor abort
+interrupts an entered callback or commit. Keep connection PRAGMAs stable during
+admission. The callback is never replayed, including if it fails after entry.
+
+```ts
+import { createSqliteDatabase, DbRepository, DbSchema, sqliteDialect,
+  SqliteAdmissionTimeoutError, t } from "rossa";
+
+const writer = await createSqliteDatabase("analytics.sqlite", { busyTimeoutMs: 0 });
+const events = new DbRepository(writer.db, new DbSchema<{ id: string }>(
+  "events", { id: t.text().primary }, sqliteDialect,
+));
+
+// Use the existing event ID, and run direct SQL on the acquired transaction.
+async function ingest(eventId: string, signal?: AbortSignal) {
+  try {
+    await events.transaction(async (_events, tx) => {
+      await tx`INSERT INTO events (id) VALUES (${eventId})`;
+    }, { sqliteMode: "immediate", sqliteBusyRetry: { timeoutMs: 1000, ...(signal ? { signal } : {}) } });
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof SqliteAdmissionTimeoutError) {
+      return new Response("temporarily unavailable", { status: 503 });
+    }
+    throw error;
+  }
+}
+```
+
+For WAL reads during writer contention, use a separate reader connection.
+Opening/configuring the database and schema setup are separate native operations;
+raw writes outside the managed transaction also use native SQLite behavior and
+are not covered by this admission policy. A zero busy timeout makes such writes
+fail promptly on contention, so handle them explicitly. With the option omitted,
+the existing native timeout and transaction behavior remain unchanged.
+
 ### SQLite bulk insert
 
 `insertMany(rows)` accepts plain records with the same nonempty column set and
@@ -289,7 +330,8 @@ transaction can still commit.
 SQLite permits only one writer at a time. A competing write can wait up to the
 connection's configured `busyTimeoutMs` (5 seconds by default) and then fail
 with a database error; the enclosing failed transaction rolls back. No
-automatic retry is performed. A transaction callback may perform external
+automatic callback retry is performed. The opt-in admission retry described above
+only retries before callback entry. A transaction callback may perform external
 side effects, so retrying it generically could duplicate work. Only application
 code that knows an operation is safe to repeat should apply a bounded retry
 policy. The runnable example at `examples/sqlite-retry/read.ts` shows an

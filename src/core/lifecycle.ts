@@ -4,6 +4,8 @@ export type ServiceState = "starting" | "ready" | "draining" | "stopped";
 export interface ShutdownOptions {
   /** Maximum time to let accepted requests and sockets finish. Defaults to 10s. */
   timeoutMs?: number;
+  /** Optional UTF-8 WebSocket close reason (at most 123 bytes). */
+  reason?: string;
 }
 
 type ReadinessCheck = () => boolean;
@@ -34,6 +36,9 @@ export class ManagedLifecycle {
   private generation = 0;
   private idleWaiters = new Set<() => void>();
   private forceClosers = new Set<ForceClose>();
+  private sockets = new Set<{ terminate?: () => void; close?: (code?: number, reason?: string) => void }>();
+  private drainReason: string | undefined;
+  private immediateDrain = false;
   private shutdownPromise: Promise<void> | undefined;
   private shutdownCleanup: (() => void | Promise<void>) | undefined;
   private startupStop: Promise<void> = Promise.resolve();
@@ -71,6 +76,7 @@ export class ManagedLifecycle {
     this._state = "ready";
     this.active = 0;
     this.forceClosers.clear();
+    this.sockets.clear();
     this.idleWaiters.clear();
     this.shutdownPromise = undefined;
   }
@@ -135,27 +141,37 @@ export class ManagedLifecycle {
   }
 
   /** @internal Counts accepted WebSockets as active work. */
-  trackSocket(socket: { terminate?: () => void; close?: (code?: number, reason?: string) => void }): () => void {
-    const lease = this.trackWork();
+  trackSocket(socket: { terminate?: () => void; close?: (code?: number, reason?: string) => void }, lease: WorkLease = this.trackWork()): () => void {
+    this.sockets.add(socket);
     lease.onForceClose(() => {
       if (socket.terminate) socket.terminate();
       else socket.close?.(1012, "Server shutting down");
     });
-    return lease.release;
+    if (this._state === "stopped" || (this._state === "draining" && this.immediateDrain)) {
+      try { socket.terminate?.(); } catch {}
+    } else if (this._state === "draining") {
+      try { socket.close?.(1001, this.drainReason); } catch {}
+    }
+    return () => { this.sockets.delete(socket); lease.release(); };
   }
 
   /**
    * Stop accepting requests, drain active work up to one deadline, then force
    * remaining streams/sockets closed. Concurrent calls share the same promise.
    */
-  shutdown({ timeoutMs = 10_000 }: ShutdownOptions = {}): Promise<void> {
+  shutdown({ timeoutMs = 10_000, reason }: ShutdownOptions = {}): Promise<void> {
     if (this.shutdownPromise) return this.shutdownPromise;
     if (this._state === "stopped") return Promise.resolve();
     if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
       return Promise.reject(new RangeError("timeoutMs must be a non-negative finite number"));
     }
 
+    if (reason !== undefined && new TextEncoder().encode(reason).byteLength > 123) {
+      return Promise.reject(new RangeError("WebSocket close reason must be at most 123 UTF-8 bytes"));
+    }
     this._state = "draining";
+    this.drainReason = reason;
+    this.immediateDrain = timeoutMs === 0;
     const server = this.server;
     // Bun stops accepting new connections while leaving active ones alive.
     let serverStopped: Promise<boolean>;
@@ -163,6 +179,12 @@ export class ManagedLifecycle {
       serverStopped = Promise.resolve(server?.stop()).then(() => true, () => false);
     } catch {
       serverStopped = Promise.resolve(false);
+    }
+
+    if (timeoutMs > 0) {
+      for (const socket of this.sockets) {
+        try { socket.close?.(1001, reason); } catch {}
+      }
     }
 
     this.shutdownPromise = (async () => {
@@ -200,6 +222,7 @@ export class ManagedLifecycle {
         this._state = "stopped";
         this.server = undefined;
         this.forceClosers.clear();
+        this.sockets.clear();
         this.notifyIdle();
       }
       await this.shutdownCleanup?.();

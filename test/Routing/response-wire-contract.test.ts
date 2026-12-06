@@ -82,7 +82,7 @@ describe("response helper wire contract", () => {
 });
 
 describe("default response encoding", () => {
-  it("serves identity responses when Encoding is omitted", async () => {
+  it("keeps small responses identity encoded while varying for the default encoding", async () => {
     const app = new Rossa();
     app.register(ResponseWire);
 
@@ -94,7 +94,7 @@ describe("default response encoding", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-encoding")).toBeNull();
-    expect(response.headers.get("vary")).toBeNull();
+    expect(response.headers.get("vary")).toBe("Accept-Encoding");
     expect(await response.text()).toBe("plain response");
   });
 

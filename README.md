@@ -37,7 +37,8 @@ and memory measurements on the packaged candidate.
 Rossa 0.2.2 is the current published patch (owner-confirmed 2026-12-05). The
 [capability guide](doc/roadmap-v0.2.md) describes supported behavior and its
 acceptance guidelines. Read the
-[0.2.2 patch notes](doc/release-notes-0.2.2.md) for the latest changes.
+[0.2.2 patch notes](doc/release-notes-0.2.2.md) for the published patch and the
+[0.2.3 patch notes](doc/release-notes-0.2.3.md) for the changes prepared for the next release.
 Session adapters, signing secrets, compression defaults, and credentialed CORS
 have intentional migration requirements from the earlier 0.1.7 release.
 The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
@@ -104,7 +105,7 @@ any `basePath`, with parameter colons removed (for example `["/users/id"]`).
 | `methodNotAllowed` | `false`     | Return `405` with `Allow` for known HTTP paths when no handler matches the method.                         |
 | `fileExtensions` | `[]`         | Additional extensions to recognize, with or without a leading dot. Built-in extensions remain recognized. |
 | `logError`       | `false`      | Log errors caught by the router pipeline.                                                                 |
-| `Encoding`       | `"none"`     | Opt-in response encoding (`"br"`, `"gzip"`, `"deflate"`, `"zstd"`) negotiated against `Accept-Encoding`; automatic compression skips bodies under 2 KiB and non-textual types. |
+| `Encoding`       | `"br"`       | Preferred response encoding (`"br"`, `"gzip"`, `"deflate"`, `"zstd"`) negotiated against `Accept-Encoding`; automatic compression skips bodies under 2 KiB and non-textual types. |
 
 Set `clientPath: "./public"` explicitly if your assets are in `public/`.
 
@@ -228,9 +229,10 @@ Sessions accept the service or `{ auth, readonly }`, can be typed with
 
 ## Static files
 
-Rossa recognizes 24 common web extensions by default: HTML, CSS, JavaScript,
-JSX/TSX source, XML, common image formats, SVG, ICO, WOFF/WOFF2, TXT, and JSON.
-Add application-specific extensions once for the whole app:
+Rossa recognizes these extensions by default: `.js`, `.css`, `.html`, `.htm`,
+`.mjs`, `.cjs`, `.jsx`, `.tsx`, `.xml`, `.xhtml`, `.jpg`, `.jpeg`, `.png`,
+`.gif`, `.webp`, `.avif`, `.bmp`, `.tiff`, `.svg`, `.txt`, `.ico`, `.woff`,
+`.woff2`, and `.json`. Add application-specific extensions once for the whole app:
 
 ```ts
 const app = new Rossa({ fileExtensions: [".pdf", "wasm"] });
@@ -241,8 +243,10 @@ Dotted and undotted forms normalize (`["mp4", ".webm"]` is equivalent to
 built-in list instead of replacing it. `req.isFile` checks the composed list.
 
 **Media and binary assets are deliberately not in the default set.** Files such
-as `.mp4`, `.mp3`, `.webm`, `.ogg`, `.wav`, `.wasm`, `.pdf`, and `.m4a` 404
-through `req.isFile` until you add them — the "why does my video 404?" trap.
+as `.mp4`, `.mp3`, `.webm`, `.ogg`, `.wav`, `.wasm`, `.pdf`, and `.m4a` are
+not recognized until you add them. An unrecognized path passes through the
+static guard to routes and any registered document fallback; it may therefore
+receive a document response instead of the asset.
 
 `staticFiles({ prefix, root, extensions })` scopes a mount to a subtree, with a
 dedicated root, and extends the recognized extensions for that mount only:
@@ -252,6 +256,11 @@ app.use(
   staticFiles({ prefix: "/media", root: "./media", extensions: [".mp4"] }),
 );
 ```
+
+When the static guard handles a recognized path but the asset is missing, it
+returns an empty 404 with `Cache-Control: no-store` and does not cache the missing file in Rossa's static cache.
+Mount-specific extensions affect that mount's discovery, not `req.isFile`
+elsewhere.
 
 The guard serves GET and HEAD together, so it needs no `head()` pairing. A
 `res.fileServer()` catch-all does:

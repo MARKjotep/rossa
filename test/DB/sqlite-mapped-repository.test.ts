@@ -45,8 +45,8 @@ afterEach(() => {
   }
 });
 
-async function setup() {
-  const connection = await createSqliteDatabase(dbPath());
+async function setup(busyTimeoutMs?: number) {
+  const connection = await createSqliteDatabase(dbPath(), busyTimeoutMs === undefined ? {} : { busyTimeoutMs });
   const raw = new DbRepository(connection.db, schema());
   await raw.create();
   const decode = (row: Readonly<Record<string, unknown>>): DomainItem => {
@@ -61,6 +61,27 @@ async function setup() {
 }
 
 describe("SQLite mapped repository", () => {
+  test("forwards asynchronous admission options and rolls back decoded writes", async () => {
+    const { connection, raw, mapped } = await setup(0);
+    const options = { sqliteMode: "immediate" as const, sqliteBusyRetry: { timeoutMs: 500 } };
+    try {
+      await mapped.transaction(async (tx) => {
+        await tx.insert({ label: "committed", enabled: 1 } as RawItem);
+      }, options);
+      await expect(mapped.transaction(async (tx) => {
+        await tx.insert({ label: "rolled back", enabled: 0 } as RawItem);
+        try { await tx.insert({ label: "bad", enabled: 0 } as RawItem); } catch {}
+      }, options)).rejects.toBeInstanceOf(DbRowDecodeError);
+      expect(await raw.count()).toBe(1);
+      expect(await raw.find({ label: "rolled back" })).toBeNull();
+      const controller = new AbortController(); controller.abort();
+      let entered = false;
+      await expect(mapped.transaction(async () => { entered = true; }, {
+        sqliteMode: "immediate", sqliteBusyRetry: { timeoutMs: 500, signal: controller.signal },
+      })).rejects.toHaveProperty("name", "AbortError");
+      expect(entered).toBe(false);
+    } finally { await connection.close(); }
+  });
   test("maps every row-returning method once and preserves scalar/empty/null shapes", async () => {
     const { connection, raw, mapped } = await setup();
     try {
