@@ -6,6 +6,22 @@ Notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.4]
+
+See the [0.2.4 release notes](doc/release-notes-0.2.4.md) for the Cloudflare
+Workers API, local compatibility evidence, and platform-specific limits.
+
+### Added
+
+- Added the `rossa/core` and `rossa/cloudflare` package entry points for portable
+  HTTP routing and the Cloudflare module Worker host.
+- Added `createWorker`, typed per-request `WorkerContext`, Workers Static Assets
+  integration, server-sent events, and Durable Object-backed WebSocket rooms
+  with hibernation support.
+- Added packed-consumer and local `workerd` coverage for Worker types, routing,
+  guards, plugins, fallback and method behavior, cookies, SSE, assets, and room
+  upgrades, broadcasts, and hibernation.
+
 ## [0.2.3]
 
 See the [0.2.3 release notes](doc/release-notes-0.2.3.md) for application

@@ -6,7 +6,7 @@ types
 dist
 
 
-
+examples/
 # AI agent runtime files
 .ai/reports/
 .ai/logs/

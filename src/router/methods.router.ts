@@ -1,4 +1,4 @@
-import type { ctx } from "@/http/ctx";
+import type { PortableContext as ctx } from "@/http/ctx/portable";
 
 export const METHODS = [
   "GET",

@@ -53,6 +53,8 @@ export class eStream {
 
     const timer = setInterval(() => {
       try {
+        // Do not accumulate frames while the consumer is stalled.
+        if (ctrl.desiredSize !== null && ctrl.desiredSize <= 0) return;
         const { id, retry, data, event, end, fn } = pushFn(lastFnResult);
 
         // Terminate Stream
@@ -64,20 +66,13 @@ export class eStream {
           return;
         }
 
-        // Assemble SSE Packet
-        if (retry) {
-          ctrl.enqueue(SSEFormatter.retry(Math.max(retry, 2000)));
-        }
-
-        if (id) {
-          ctrl.enqueue(SSEFormatter.id(id));
-        }
-
-        if (event) {
-          ctrl.enqueue(SSEFormatter.event(event));
-        }
-
-        ctrl.enqueue(SSEFormatter.data(data));
+        // One byte chunk per event keeps buffering bounded and preserves UTF-8.
+        let frame = "";
+        if (retry) frame += SSEFormatter.retry(Math.max(retry, 2000));
+        if (id) frame += SSEFormatter.id(id);
+        if (event) frame += SSEFormatter.event(event);
+        frame += SSEFormatter.data(data);
+        ctrl.enqueue(new TextEncoder().encode(frame));
 
         // Evaluate state function for the next tick
         if (fn) {

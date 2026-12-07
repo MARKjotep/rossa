@@ -1,315 +1,11 @@
 import { Server, SocketAddress, BunFile, RedisClient, ServerWebSocket, WebSocketHandler, SQL, RedisOptions } from 'bun';
+import { e as RespoOptions, F as FileMeta, H as Heder, f as HeaderObject, g as HttpRouteMatch, D as DiagnosticsRoute, i as DiagnosticsSnapshot, O as OpenAPIRouterSnapshot, C as CookieOptions, S as StandardSchemaProps, j as StandardJSONSchemaOptions } from './types-Dj368oWn.js';
+import { PortableReq, PortableContext, PortableRes, Methods as Methods$1, PortableRouterManager, RossaPlugin as RossaPlugin$1, RossaPluginContext as RossaPluginContext$1 } from './core.js';
+export { A as AutoBodyOptions, k as AutoBodyResult, l as DiagnosticsGuardSnapshot, m as DiagnosticsPlugin, n as DiagnosticsPluginState, o as HttpOperationDescriptor, p as HttpOperationMethod, q as HttpRouteConfig, r as HttpRouteFact, s as OpenAPIDocumentOptions, t as OperationBody, u as OperationBodyMedia, v as OperationInput, w as OperationJSONSchema, x as OperationOutput, y as OperationQuery, z as OperationResponse, B as OperationSchema, E as OperationSchemaSnapshot, G as OperationSecurityRequirement, I as OperationSpec, J as OperationValidator, K as PluginCleanupError, L as PluginStartupError, N as RossaPluginDisposer, Q as RossaServiceToken, T as StandardIssue, U as StandardJSONSchemaConverter, V as StandardJSONSchemaTarget, W as StandardPathSegment, X as StandardSchema, Y as StandardTypes, Z as StandardValidateOptions, _ as StandardValidateResult, $ as createServiceToken, a0 as generateOpenAPIDocument, a1 as isLocalRedirectTarget, a2 as methodsKeys, a3 as openAPIDocsHTML, a4 as operation, a5 as operationInput } from './types-Dj368oWn.js';
 import { CallToolResult, InputRequiredResult, McpServer, McpRequestContext } from '@modelcontextprotocol/server';
 export { McpRequestContext, McpServer } from '@modelcontextprotocol/server';
+export { route, use } from './core.js';
 import * as _xyrah_u from '@xyrah/u';
-
-/** Trust must be limited to proxies controlled by the deployment. */
-interface TrustProxyPolicy {
-    trust: (address: string) => boolean;
-    /** Maximum number of forwarded addresses to traverse. */
-    maxHops: number;
-}
-
-/** Options accepted by {@link req.autoBody}. */
-interface AutoBodyOptions {
-    /**
-     * Maximum accepted request-body size in bytes.
-     *
-     * @default 1048576 (1 MiB, the shared `DEFAULT_MAX_SIZE`)
-     */
-    maxSize?: number;
-}
-/** Content-type-aware body selected by {@link req.autoBody}. */
-interface AutoBodyResult<T = unknown> {
-    /**
-     * Parsed body: an object/array for JSON, `FormData` for form content types,
-     * or the raw string for anything else. `null` when the request had no body.
-     */
-    body: T | string | null;
-    /** How the body was interpreted. */
-    parsedWith: "json" | "form" | "text" | "empty";
-}
-/** Optional byte cap for direct raw body readers. */
-interface RawBodyOptions {
-    /** Maximum accepted request-body size in bytes. Omit for legacy unbounded behavior. */
-    maxSize?: number;
-}
-declare class req {
-    readonly request: Request;
-    readonly server?: Server<unknown> | undefined;
-    private readonly fileDetector;
-    params: Record<string, string>;
-    /** Stable route identity captured before global guards run. */
-    readonly routePath: string;
-    private _url?;
-    private _query?;
-    private _cookies?;
-    private _formData?;
-    private _json?;
-    private _txt?;
-    private _autoBody?;
-    constructor(request: Request, server?: Server<unknown> | undefined, fileDetector?: (path: string) => boolean, peer?: SocketAddress | null, trustProxy?: TrustProxyPolicy);
-    /**
-     * Caches the raw text. Pass `{ maxSize }` to cap the bytes read; omitting it
-     * preserves the legacy unbounded read. A cached string is checked by UTF-8
-     * byte size without rereading its already-consumed stream.
-     * By resolving text first, we prevent Bun's "body stream already locked" error
-     * if you attempt to read .text() and .json() in the same request lifecycle.
-     */
-    text(options?: RawBodyOptions): Promise<string>;
-    /**
-     * Parses JSON from the cached text to prevent stream locks. An optional
-     * `{ maxSize }` is enforced while reading or against cached text.
-     */
-    json<T = unknown>(options?: RawBodyOptions): Promise<T>;
-    /**
-     * Parses FormData. Cannot be mixed with .text() or .json() for multipart binary uploads.
-     * An optional `{ maxSize }` caps bytes while this helper owns the stream.
-     * Existing FormData is reused because its original wire byte size cannot be
-     * recovered after parsing.
-     */
-    form(options?: RawBodyOptions): Promise<FormData>;
-    /**
-     * Reads the request body using its `Content-Type`.
-     *
-     * - `application/json` (and `+json`) is parsed with `JSON.parse`; malformed
-     *   JSON falls back to the raw text instead of throwing.
-     * - Form content types return the cached `FormData`.
-     * - Everything else returns the raw text.
-     * - An empty body returns `body: null` and `parsedWith: "empty"`.
-     *
-     * The result is cached like {@link req.text}, so repeated calls do not re-read
-     * the stream, and bodies larger than 1 MiB are rejected with an error instead
-     * of being parsed. This makes it safe for lenient endpoints that accept
-     * either JSON or form input:
-     *
-     * ```ts
-     * const { body, parsedWith } = await req.autoBody();
-     * ```
-     *
-     * @param options - Optional body-size cap.
-     * @returns The selected body and how it was interpreted.
-     */
-    autoBody<T = unknown>(options?: AutoBodyOptions): Promise<AutoBodyResult<T>>;
-    get url(): URL;
-    get query(): Record<string, string>;
-    get cookies(): Map<string, string>;
-    get auth(): string | undefined;
-    get method(): string;
-    get headers(): Headers;
-    /**
-     * Helper to grab a specific header safely.
-     */
-    header(key: string): string | null;
-    /** Observed transport peer, or the explicitly simulated test peer. */
-    readonly peerIP: SocketAddress | null;
-    private readonly clientIP;
-    /** Effective address; port remains the observed transport peer port. */
-    get ip(): SocketAddress | null;
-    get path(): string;
-    get isForm(): boolean;
-    get isWSS(): boolean;
-    get isEventStream(): boolean;
-    /**
-     * Infers if the route is a static file by checking for an extension in the last URL segment.
-     */
-    get isFile(): boolean;
-    getAuthCredentials(): Promise<{
-        sid: string;
-        jwt: string;
-        refresh: string;
-    }>;
-    upgrade<T = any>(data?: T): boolean;
-}
-
-type HeaderObject$1 = Record<string, string>;
-
-declare class HeadBase {
-    protected data: HeaderObject$1;
-    constructor(initialData?: HeaderObject$1 | undefined);
-    protected _add(key: string, value: string): this;
-    add(key: string, value: string): this;
-}
-
-/** * Layer 1: Security
- */
-declare class SecurityHead extends HeadBase {
-    /** * Prevents clickjacking by forbidding the page from being framed.
-     * Options: 'DENY', 'SAMEORIGIN'
-     */
-    frameOptions(option?: "DENY" | "SAMEORIGIN"): this;
-    /** * Forces browser to stick to the declared Content-Type.
-     */
-    noSniff(): this;
-    /** * Forces HTTPS for a set duration (default 1 year).
-     */
-    hsts(maxAge?: number): this;
-    /** * Basic CSP: Only allow scripts/styles from your own origin.
-     */
-    csp(policy?: string): this;
-    /** Referrer policy for privacy */
-    referrer(policy?: "no-referrer" | "origin" | "strict-origin-when-cross-origin"): this;
-    /** * NEW: Cross-Origin Opener Policy (Isolates your tab from others)
-     */
-    coop(policy?: "same-origin" | "same-origin-allow-popups" | "unsafe-none"): this;
-    /** * NEW: Cross-Origin Embedder Policy
-     */
-    coep(policy?: "require-corp" | "unsafe-none"): this;
-    /** * Modern replacement for Feature-Policy.
-     * e.g., "camera=(), microphone=()"
-     */
-    permissions(policy: string): this;
-}
-
-/** * Layer 2: Traffic (Extends SecurityHead)
- */
-declare class Traffic extends SecurityHead {
-    cors(origin?: string): this;
-    cache(seconds?: number): this;
-    noCache(): this;
-    etag(val: string): this;
-    /** * Set custom timing metrics for browser dev tools.
-     */
-    serverTiming(name: string, durMs: number, desc?: string): this;
-    /** Sets standard rate limit headers */
-    rateLimit(limit: number, remaining: number, resetSeconds: number): this;
-    /** Sets the Retry-After header (useful for 429 or 503) */
-    retryAfter(seconds: number | string): this;
-    /**
-     * Sets the date/time after which the response is considered stale.
-     */
-    expires(date: Date): this;
-    /**
-     * Indicates the date and time at which the resource was last modified.
-     */
-    lastModified(date: Date): this;
-}
-
-/** * Layer 3: Auth (Extends Traffic)
- */
-declare class AuthHead extends Traffic {
-    /** * Sets the WWW-Authenticate header for 401 responses.
-     * e.g., head.authenticate("Bearer", "realm=\"access\"")
-     */
-    authenticate(scheme: "Bearer" | "Basic" | "Digest", details?: string): this;
-    /** * Sets the Proxy-Authenticate header.
-     */
-    proxyAuthenticate(value: string): this;
-}
-
-type CommonMimeType = "text/plain" | "text/html" | "text/css" | "text/javascript" | "application/json" | "application/xml" | "application/x-www-form-urlencoded" | "multipart/form-data" | "audio/mpeg" | "video/mp4" | (string & {});
-/** * Layer 3: Auth (Extends AuthHead)
- */
-declare class Contents extends AuthHead {
-    /**
-     * Bulk setter for content headers.
-     * Accepts an object where keys match semantic method names.
-     */
-    content(options: {
-        length?: number;
-        type?: CommonMimeType;
-        encoding?: "gzip" | "deflate" | "br" | "identity" | "zstd";
-        disposition?: {
-            type: "inline" | "attachment";
-            filename?: string;
-        };
-        language?: string;
-        range?: string;
-        location?: string;
-        md5?: string;
-    }): this;
-    /** The size of the response body in bytes */
-    contentLength(bytes: number): this;
-    /** The MD5 hash of the body to verify data integrity */
-    contentMD5(hash: string): this;
-    /** content type */
-    contentType(mime: CommonMimeType): this;
-    /** * Defines the compression algorithm used.
-     * Common: 'gzip', 'deflate', 'br' (Brotli)
-     */
-    contentEncoding(encoding: "gzip" | "deflate" | "br" | "identity" | "zstd"): this;
-    /** * Where the content actually lives if this is a partial view
-     * or a reference to another location.
-     */
-    contentLocation(url: string): this;
-    /** Used to indicate the range of bytes in a partial response (Status 206) */
-    contentRange(range: string): this;
-    /** Specifies the security level or sensitivity of the content */
-    contentSecurity(value: string): this;
-    /** * Controls if content is displayed inline or as an attachment (download).
-     * @param type 'inline' or 'attachment'
-     * @param filename Optional name for the downloaded file
-     */
-    disposition(type?: "inline" | "attachment", filename?: string): this;
-    /** Tells the client which request headers were used to decide the response */
-    vary(...headers: string[]): this;
-    /** Suggests a language for the content */
-    language(lang: string): this;
-}
-
-/** * Layer 5: Auth (Extends Traffic)
- */
-declare class Utils extends Contents {
-    location(url: string): this;
-    /**
-     * Specifically sets the Access-Control-Allow-Origin header.
-     */
-    origin(value?: string): this;
-    /**
-     * The date and time at which the message was originated.
-     */
-    date(date?: Date): this;
-    /**
-     * Contains information about the software used by the origin server.
-     */
-    server(name: string): this;
-    /**
-     * Controls whether the network connection stays open after the transaction finishes.
-     * Common: 'keep-alive', 'close'
-     */
-    connection(value: "keep-alive" | "close"): this;
-    /**
-     * Sets parameters for a persistent connection (timeout and max requests).
-     * e.g., head.keepAlive("timeout=5, max=1000")
-     */
-    keepAlive(value: string | number): this;
-    cookie(name: string, value: string, options?: CookieOptions): this;
-}
-interface CookieOptions {
-    /**
-     * Max-Age in seconds, or a Date from which seconds will be derived.
-     */
-    maxAge?: number | Date;
-    /**
-     * Expires as Date, timestamp, or preformatted date string.
-     */
-    expires?: Date | number | string;
-    path?: string | null;
-    domain?: string;
-    secure?: boolean;
-    httpOnly?: boolean;
-    sameSite?: "Lax" | "Strict" | "None" | null;
-    /**
-     * Internal only – not serialized; used if you actually measure size.
-     */
-    maxSize?: number;
-    syncExpires?: boolean;
-}
-
-/** *  Final Master Class (The one you actually use)
- */
-declare class Heder extends Utils {
-    /**
-     * Creates a deep copy of the current builder for reuse.
-     */
-    get copy(): Heder;
-    use(plugin: HederPlugin): this;
-    merge(_heder: Heder | HeaderObject$1): this;
-    static init(initial?: HeaderObject$1): Heder;
-    static get $(): Heder;
-    get done(): HeaderObject$1;
-}
-type HederPlugin = (h: Heder) => void;
 
 /** A resolved session with both the framework methods and the user's data. */
 type SessionInstance<TData extends Record<string, any> = Record<string, any>> = ServerSide<TData> & TData;
@@ -375,40 +71,19 @@ declare class ServerSide<TData extends Record<string, any> = Record<string, any>
     clear(): Promise<void>;
 }
 
-declare class ctx<Args extends Record<string, string> = Record<string, string>, SessionType = ServerSide, BodyType = unknown, QueryType = Record<string, string | string[] | undefined>, FormType = Record<string, any>, JwtDataType = Record<string, any>, DataType = Record<string, any>> {
-    readonly res: res;
-    params: Args;
-    /**
-     * Custom header maker
-     */
-    headr: Heder;
-    url: URL;
-    /** Application-owned request-local data. Its type is supplied explicitly. */
-    data: DataType;
-    /** Claims populated by JWT guards. Its type is supplied explicitly. */
-    jwtData: JwtDataType;
-    session?: SessionType;
-    body?: BodyType;
-    /** Query data after any validation/coercion guard has run. */
-    query: QueryType;
-    /** Form data after any validation/coercion guard has run. */
-    form: FormType;
-    readonly req: req;
-    /** Trusted or server-generated request correlation ID when observability is enabled. */
-    correlationId?: string;
-    /** Validated W3C trace context from configured trusted ingress. */
-    traceContext?: Readonly<{
-        traceparent: string;
-        tracestate?: string;
-    }> | undefined;
-    /** @internal Matched, registered route template used by outcome events. */
-    observabilityRouteId?: string;
-    /** @internal Indicates a GET response selected for an inbound HEAD request. */
-    synthesizedHead: boolean;
-    method: string;
-    methods: string[];
-    clientDirectory: string;
-    constructor(res: res);
+/** Trust must be limited to proxies controlled by the deployment. */
+interface TrustProxyPolicy {
+    trust: (address: string) => boolean;
+    /** Maximum number of forwarded addresses to traverse. */
+    maxHops: number;
+}
+
+declare class req extends PortableReq {
+    readonly server: Server<unknown> | undefined;
+    constructor(request: Request, server?: Server<unknown>, fileDetector?: (path: string) => boolean, peer?: SocketAddress | null, trustProxy?: TrustProxyPolicy);
+}
+
+declare class ctx<Args extends Record<string, string> = Record<string, string>, SessionType = ServerSide, BodyType = unknown, QueryType = Record<string, string | string[] | undefined>, FormType = Record<string, any>, JwtDataType = Record<string, any>, DataType = Record<string, any>> extends PortableContext<Args, SessionType, BodyType, QueryType, FormType, JwtDataType, DataType, req, res> {
 }
 
 type ErrorConfig = {
@@ -448,24 +123,6 @@ type ErrorConfig = {
  * @returns The error `Response`.
  */
 declare function sendError(config: ErrorConfig, details?: any): Response;
-
-type ContentEncodingType = "gzip" | "deflate" | "br" | "zstd" | "none";
-
-interface StreamPayload {
-    /** Provides a recovery ID for automatic reconnection tracking. */
-    id?: string | number;
-    /** Contains the actual payload (must be the last field in the packet). */
-    data: string | Record<string, any>;
-    /** Names the event so the client can use addEventListener('name', ...). */
-    event?: string;
-    /** Tells the client how many milliseconds to wait before reconnecting (default is 3000ms). */
-    retry?: number;
-    /** Forcefully end and close the stream. */
-    end?: boolean;
-    /** State function to return the value as an argument in the next interval. */
-    fn?: () => any;
-}
-type StreamPushFn = (prevFnResult?: any) => StreamPayload;
 
 /** Options accepted by {@link StaticFileServer}. */
 interface StaticFileServerOptions {
@@ -516,496 +173,29 @@ declare class StaticFileServer {
     serve(req: req, res: res, lookupPath?: string): Promise<Response>;
 }
 
-type HeaderObject = Record<string, string>;
-/**
- * Returns `true` when `url` is a safe origin-relative redirect target.
- *
- * Root-relative targets must not become an absolute, protocol-relative,
- * backslash, or scheme target after percent-decoding (up to three times,
- * covering double/triple-encoded authority tricks). Safe bare relatives
- * (`dashboard`, `?q=1`) are accepted and treated as normalized paths
- * (`/dashboard`, `/?q=1`), matching {@link res.redirect} and
- * {@link res.redirectLocal}. Off-origin destinations belong to
- * {@link res.redirectExternal}.
- *
- * @example
- * ```ts
- * isLocalRedirectTarget("/dashboard");        // true
- * isLocalRedirectTarget("dashboard");         // true (normalizes to /dashboard)
- * isLocalRedirectTarget("https://evil.test"); // false
- * isLocalRedirectTarget("//evil.test");       // false
- * isLocalRedirectTarget("/%2f%2fevil.test");  // false
- * ```
- *
- * @param url - Candidate redirect target.
- * @returns Whether the target stays on the current origin.
- */
-declare function isLocalRedirectTarget(url: string): boolean;
-interface RespoOptions {
-    /** Compression encoding to apply to generated response bodies. */
-    encoding?: ContentEncodingType;
-}
-interface FileMeta {
-    /**
-     * Byte length of a raw `Uint8Array` body. Used only when it is a non-negative
-     * safe integer equal to the buffer's length; otherwise the real length wins.
-     */
-    size?: number;
-    /** MIME type of a raw `Uint8Array` body. */
-    type?: string;
-    /**
-     * Enables byte range requests for raw `Uint8Array` bodies. Bun files always
-     * support ranges.
-     */
-    ranges?: boolean;
-    /** Entity tag emitted as `ETag` and used for conditional requests. */
-    etag?: string;
-    /** Last modification time in epoch milliseconds, emitted as `Last-Modified`. */
-    lastModified?: number;
-}
-/** Builds HTTP responses while retaining status, headers, and encoding settings. */
-declare class res {
+declare class res extends PortableRes {
     readonly req: req;
-    private readonly staticServer;
-    private readonly server?;
-    private _code;
-    private _headers?;
-    private _cookies?;
-    private _encoding?;
-    private _configuredEncoding?;
-    /** Whether `_encoding` came from an explicit `res.encode()` call. */
-    private _encodingExplicit;
-    /** Whether the current `Content-Encoding` entry was written by the builder. */
-    private _autoContentEncoding;
-    /**
-     * Creates a response builder for the current request.
-     *
-     * @param options - Optional response encoding settings.
-     * @param req - The request context used by file serving and streaming helpers.
-     * @param staticServer - Static file server used by {@link fileServer}.
-     * @param server - Optional Bun server. Streaming helpers need it to disable
-     * Bun's request timeout for the long-lived connection.
-     */
-    constructor(options: RespoOptions | undefined, req: req, staticServer: StaticFileServer, server?: Bun.Server<undefined> | undefined);
-    /**
-     * Applies an encoding and records whether the builder or the caller owns the
-     * `Content-Encoding` header, so an identity fallback can remove only the
-     * automatic value.
-     */
-    private _setEncoding;
-    /**
-     * Merges `value` into the current `Vary` field case-insensitively, keeping
-     * existing members and leaving a wildcard untouched.
-     */
-    private _mergeVary;
-    /**
-     * The encoding configured for this response (before per-request negotiation).
-     */
-    get configuredEncoding(): ContentEncodingType | undefined;
-    /**
-     * Sets the HTTP response status code.
-     * * ### 1xx: Informational
-     * - **101 (Switching Protocols):** Switching to WebSockets.
-     * * ### 2xx: Success
-     * - **200 (OK):** Request succeeded.
-     * - **201 (Created):** Resource created (e.g., new database record).
-     * - **202 (Accepted):** Request accepted but still processing (Async).
-     * - **204 (No Content):** Success, but returning no body (e.g., OPTIONS/DELETE).
-     * - **206 (Partial Content):** Range request success (Streaming).
-     * * ### 3xx: Redirection
-     * - **301 (Moved Permanently):** Permanent URL change.
-     * - **302 (Found):** Temporary URL change.
-     * - **304 (Not Modified):** Use the browser's cached version.
-     * - **307/308:** Temporary/Permanent redirect (preserves POST data).
-     * * ### 4xx: Client Errors
-     * - **400 (Bad Request):** Invalid syntax or malformed data.
-     * - **401 (Unauthorized):** Authentication is missing or invalid.
-     * - **403 (Forbidden):** Authenticated but lacks permissions.
-     * - **404 (Not Found):** Resource doesn't exist.
-     * - **405 (Method Not Allowed):** e.g., POSTing to a GET-only route.
-     * - **406 (Not Acceptable):** Requested format (Accept header) not supported.
-     * - **408 (Request Timeout):** Client took too long to send data.
-     * - **409 (Conflict):** State conflict (e.g., duplicate username).
-     * - **410 (Gone):** Resource is permanently deleted.
-     * - **413 (Payload Too Large):** Request body exceeds limits.
-     * - **415 (Unsupported Media Type):** e.g., sending XML when API expects JSON.
-     * - **416 (Range Not Satisfiable):** Invalid byte range requested.
-     * - **422 (Unprocessable Entity):** Validation error (correct syntax, wrong data).
-     * - **429 (Too Many Requests):** Rate limit exceeded.
-     * * ### 5xx: Server Errors
-     * - **500 (Internal Server Error):** General server crash.
-     * - **501 (Not Implemented):** Server doesn't support the requested method.
-     * - **502 (Bad Gateway):** Upstream server (proxy) sent an invalid response.
-     * - **503 (Service Unavailable):** Server is overloaded or down for maintenance.
-     * - **504 (Gateway Timeout):** Upstream server took too long to respond.
-     * * @param code - The numeric HTTP status code.
-     */
-    status(code: number): this;
-    /**
-     * Sets the Content-Encoding header and internal state.
-     */
-    /**
-     * Sets or clears the response content encoding.
-     *
-     * @param type - Encoding to use, or `"none"` to remove the encoding header.
-     * @returns This response builder for chaining.
-     */
-    encode(type: ContentEncodingType): this;
-    /**
-     * Consumes the Head builder object.
-     */
-    /**
-     * Adds or replaces response headers. `Vary` values are merged without
-     * duplicates so callers can add negotiation dimensions incrementally.
-     *
-     * Header values are sanitized on write: CR, LF, NUL, other control
-     * characters, and code points that `Headers` cannot serialize are removed so
-     * a value derived from user input can never inject extra headers or poison
-     * the response builder. Invalid header names are ignored.
-     *
-     * @param input - A header builder or a map of header names to values.
-     * @returns This response builder for chaining.
-     */
-    header(input: Heder | HeaderObject): this;
-    /**
-     * Appends a cookie to the response.
-     *
-     * Each call adds one independent `Set-Cookie` header, so multiple cookies are
-     * preserved and never merged into a single value. Serialization uses the same
-     * builder as {@link Heder.cookie} and the resulting value is sanitized like
-     * every other header, preventing CR/LF injection.
-     *
-     * ```ts
-     * res.setCookie("csrf_token", token, { path: "/", httpOnly: false, sameSite: "Lax" });
-     * ```
-     *
-     * @param name - Cookie name.
-     * @param value - Cookie value; use `clearCookie` to expire one.
-     * @param options - Flags and lifetime. `Path` defaults to `/`.
-     * @returns This response builder for chaining.
-     */
-    setCookie(name: string, value: string, options?: CookieOptions): this;
-    /**
-     * Expires a cookie with `Max-Age=0` and an epoch `Expires` date.
-     *
-     * The `Path` and `Domain` (when supplied) must match the original cookie so
-     * the browser removes the same entry.
-     *
-     * ```ts
-     * res.clearCookie("csrf_token", { path: "/" });
-     * ```
-     *
-     * @param name - Cookie name.
-     * @param options - Flags matching the original cookie. `Path` defaults to `/`.
-     * @returns This response builder for chaining.
-     */
-    clearCookie(name: string, options?: CookieOptions): this;
-    /**
-     * Builds the response header set, appending every queued `Set-Cookie`
-     * separately so multiple cookies survive the trip to `Response#headers`.
-     */
-    private _buildHeaders;
-    private _assemble;
-    /**
-     * Creates a response with no body using the supplied status or current status.
-     *
-     * @param status - Optional status code for this response.
-     */
-    null(status?: number): Response;
-    /** Serializes a value as JSON and returns an `application/json` response. */
-    json(data: Record<string, any>): Response;
-    /** Returns an HTML response with a UTF-8 content type. */
-    html(body: string): Response;
-    /** Returns a plain text response with a UTF-8 content type. */
-    text(body?: string): Response;
-    /**
-     * Standardized Error Response.
-     * Automatically sets the status code and returns a JSON error structure.
-     * * ### Common Error Codes:
-     * - **400 (Bad Request):** The server cannot process the request due to client error (e.g., malformed syntax).
-     * - **401 (Unauthorized):** Authentication is required and has failed or has not yet been provided.
-     * - **403 (Forbidden):** The server understood the request but refuses to authorize it.
-     * - **404 (Not Found):** The requested resource could not be found.
-     * - **405 (Method Not Allowed):** The request method is known by the server but has been disabled.
-     * - **409 (Conflict):** Request conflicts with current state (e.g., duplicate entry).
-     * - **413 (Payload Too Large):** The request entity is larger than limits defined by server.
-     * - **415 (Unsupported Media Type):** The media format of the requested data is not supported.
-     * - **422 (Unprocessable Entity):** Valid syntax but contains semantic errors (e.g., validation failed).
-     * - **429 (Too Many Requests):** The user has sent too many requests in a given amount of time.
-     * - **500 (Internal Server Error):** A generic error message, given when an unexpected condition was encountered.
-     * - **503 (Service Unavailable):** The server is currently unable to handle the request (overloaded or down).
-     * @param code - The numeric HTTP error status code.
-     * @param message - A human-readable explanation of the error.
-     * @param details - Optional object or array containing specific error details (e.g., field-level validation).
-     */
-    error(code: number, message: string | Record<string, any>): Response;
-    /**
-     * Standardized Success Response.
-     * Automatically sets the status code and returns a JSON success structure.
-     * * ### Common Success Codes:
-     * - **200 (OK):** The request was successful and the payload is returned in the response body.
-     * - **201 (Created):** The request succeeded and a new resource was created (e.g., successful insert or register).
-     * - **202 (Accepted):** The request was received but has not yet been acted upon (e.g., background job started).
-     * - **204 (No Content):** The request succeeded but there is no payload to return (e.g., successful delete).
-     * * @param code - The numeric HTTP success status code (defaults to 200).
-     * @param data - Optional primary payload or resource data returned to the client.
-     * @param message - Optional human-readable confirmation message.
-     */
-    success(code?: number, data?: any, message?: string): Response;
-    /**
-     * Builds the rejection response for an invalid redirect target: `400` with
-     * `{"success":false,"error":"Invalid redirect target"}` and no `Location`.
-     */
-    private _invalidRedirect;
-    /** Emits an empty redirect with a sanitized `Location` value. */
-    private _redirectTo;
-    /**
-     * Creates an empty redirect response to a safe origin-relative target.
-     *
-     * Safe by default: the target is validated with the same rules as
-     * {@link isLocalRedirectTarget}. Absolute (`https://evil.test`),
-     * protocol-relative (`//evil.test`), backslash, scheme (`javascript:`,
-     * `data:`), and encoded-authority (`/%2f%2fevil.test`) targets are rejected
-     * with `400` and the JSON body
-     * `{"success":false,"error":"Invalid redirect target"}`; no `Location`
-     * header is emitted.
-     *
-     * Plain paths are emitted unchanged (`/account?id=1&tab=prefs`), and safe
-     * bare relatives are normalized (`dashboard` → `/dashboard`,
-     * `?q=1` → `/?q=1`), so untrusted input cannot redirect off-origin. Use
-     * {@link redirectExternal} for a deliberate off-origin hop such as an OAuth
-     * authorize URL. CR/LF/NUL and other control characters are removed from the
-     * emitted `Location` value so it cannot inject additional headers.
-     *
-     * @param url - Origin-relative destination, for example `/dashboard`.
-     * @param status - Redirect status code; defaults to `302` (also accepts
-     * `301`, `303`, `307`, `308`).
-     * @returns A redirect response or a `400` JSON error response.
-     *
-     * @example
-     * ```ts
-     * return res.redirect(String(req.query.next ?? "/"));
-     * ```
-     */
-    redirect(url: string, status?: number): Response;
-    /**
-     * Redirects to an explicit absolute `http:`/`https:` URL (external escape
-     * hatch for OAuth-style flows).
-     *
-     * This is the only method that emits an off-origin `Location`, and only when
-     * the target parses as an absolute `http:` or `https:` URL. Protocol-relative
-     * (`//evil.test`), scheme (`javascript:`, `data:`), backslash, and relative
-     * targets are rejected with `400` and the JSON body
-     * `{"success":false,"error":"Invalid redirect target"}`; no `Location` header
-     * is emitted. Accepted URLs are passed through as-is (no normalization);
-     * control characters are stripped before the header is written.
-     *
-     * @param url - Absolute `http:`/`https:` destination.
-     * @param status - Redirect status code; defaults to `302`.
-     * @returns A redirect response or a `400` JSON error response.
-     *
-     * @example
-     * ```ts
-     * return res.redirectExternal(
-     *   "https://accounts.example.com/oauth/authorize?client_id=app",
-     * );
-     * ```
-     */
-    redirectExternal(url: string, status?: number): Response;
-    /**
-     * Redirects only to a safe origin-relative target.
-     *
-     * Kept for callers written against `0.1.3`; it is an alias of
-     * {@link redirect}, which now applies the same validation by default.
-     *
-     * @param url - Origin-relative destination, for example `/dashboard`.
-     * @param status - Redirect status code; defaults to `302`.
-     * @returns A redirect response or a `400` JSON error response.
-     */
-    redirectLocal(url: string, status?: number): Response;
-    /**
-     * use fileserver to serve the file securely.
-     */
-    /** Serves the current request through the configured secure static file server. */
-    fileServer(): Promise<Response>;
-    /**
-     * Sends a Bun file or byte array, with optional metadata and extra headers.
-     *
-     * Bun files always support byte ranges; raw byte arrays do so only when
-     * `meta.ranges` is `true`. Range responses (`206`) are always sent
-     * uncompressed (identity) and carry no `Content-Encoding`, even when the
-     * response negotiated a compression encoding. The `Range` header may contain
-     * a comma-separated list, but rossa serves only the first satisfiable entry as
-     * a single `206` response; it does not implement `multipart/byteranges`. A
-     * `Range` header with no satisfiable entry (including any range against an
-     * empty representation) returns `416`.
-     *
-     * When `meta.etag`/`meta.lastModified` are supplied they are emitted as
-     * validators and evaluated for conditional GETs before any range handling:
-     * a matching `If-None-Match` (or `If-Modified-Since` without an
-     * `If-None-Match` decision) returns `304`. `If-Range` is honored against
-     * either validator; when the referenced validator is unavailable, `If-Range`
-     * is ignored and the range is served. When the response body depends on
-     * `Accept-Encoding`, full responses carry `Vary: Accept-Encoding`; `206`
-     * slices are fixed and do not add it. A missing Bun file returns a
-     * `404` JSON error envelope.
-     *
-     * @param file - File handle or bytes to send.
-     * @param meta - Type, size, range, and validator metadata.
-     * @param extraHeaders - Additional headers to apply before sending.
-     */
+    constructor(options: RespoOptions | undefined, req: req, staticServer: StaticFileServer, server?: Server<undefined>);
     file(file: BunFile | Uint8Array, meta?: FileMeta, extraHeaders?: Heder | HeaderObject): Promise<Response>;
-    /**
-     * Builds the headers shared by every SSE response. SSE bodies are streamed
-     * uncompressed, so a negotiated `Content-Encoding` (for example `br` from the
-     * request's `Accept-Encoding`) is deliberately removed: advertising an
-     * encoding the stream does not use makes browsers and Bun `fetch` fail to
-     * decode the frames.
-     */
-    private _eventHeaders;
-    /**
-     * Returns Server-Sent Events (SSE) response helpers.
-     *
-     * SSE keeps an HTTP response open so the server can push events to a client.
-     * Use the returned helper that best fits the producer:
-     *
-     * - `asyncStream` consumes an async generator and emits each yielded value as
-     *   a `data:` message. Objects are JSON-encoded; other values are stringified.
-     * - `eStream` calls a push function on an interval and supports SSE `id`,
-     *   `event`, `retry`, and end-of-stream fields in its returned payload.
-     * - `readableStream` gives a producer the stream controller for fully manual
-     *   framing and lifecycle control.
-     *
-     * Each helper returns a `text/event-stream` response and disables Bun's
-     * request timeout for the current request. SSE frames are always sent
-     * uncompressed: `Content-Encoding` is omitted even when the client advertises
-     * `gzip`/`br`, so `EventSource` and `fetch` can decode the stream without a
-     * header override. If this response builder was created without a Bun server,
-     * its helpers return a `500` response.
-     * Consumers can listen in browsers with `EventSource`; SSE is one-way, from
-     * server to client. Use WebSockets when clients also need to send live data.
-     */
-    get event(): {
-        /**
-         * Creates an SSE stream from an async generator.
-         *
-         * Every yielded value becomes one `data: ...` message followed by a blank
-         * line. Objects are JSON-encoded; primitives are converted to strings.
-         * Returning from the generator closes the stream. If the client
-         * disconnects, the generator's `return()` method is called when present.
-         *
-         * @param generator - Factory that returns the async iterable of messages.
-         * @param options - Set `accelBuffering` to false to omit the default proxy hint.
-         * @returns An SSE response, or a `500` response when no Bun server is set.
-         *
-         * @example
-         * ```ts
-         * return res.event.asyncStream(async function* () {
-         *   yield { status: "connected" };
-         *   while (true) {
-         *     yield { time: new Date().toISOString() };
-         *     await new Promise((resolve) => setTimeout(resolve, 1000));
-         *   }
-         * });
-         * ```
-         */
-        asyncStream: (generator: () => AsyncGenerator<any, void, unknown>, options?: {
-            accelBuffering?: boolean;
-        }) => Response;
-        /**
-         * Creates an interval-driven SSE stream.
-         *
-         * The callback returns a payload containing `data` and optional SSE
-         * metadata (`id`, `event`, `retry`), an `end` flag, or an `fn` callback
-         * whose result is passed to the next invocation. The interval is clamped
-         * to at least one second. Setting `end: true` closes the stream before
-         * emitting that callback's payload. On client disconnect, the interval
-         * is cleared and `onCancel` is invoked.
-         *
-         * @param push - Produces the next event payload, optionally using the
-         * previous `fn` result.
-         * @param options - Interval, disconnect callback, and proxy hint opt-out.
-         * @returns An SSE response, or a `500` response when no Bun server is set.
-         *
-         * @example
-         * ```ts
-         * return res.event.eStream(
-         *   () => ({ event: "heartbeat", data: { time: Date.now() } }),
-         *   { interval: 5000 },
-         * );
-         * ```
-         */
-        eStream: (push: StreamPushFn, { interval, onCancel, accelBuffering, }?: {
-            interval?: number;
-            onCancel?: () => void;
-            accelBuffering?: boolean;
-        }) => Response;
-        /**
-         * Creates an SSE response with direct control over its stream controller.
-         *
-         * The producer is responsible for writing valid SSE frames (for example,
-         * `data: hello\\n\\n`) and closing or erroring the controller when done.
-         * `onCancel` runs if the client cancels or disconnects.
-         *
-         * @param producer - Writes to the response stream using its controller.
-         * @param onCancel - Optional cleanup callback for client cancellation.
-         * @param options - Set `accelBuffering` to false to omit the default proxy hint.
-         * @returns An SSE response, or a `500` response when no Bun server is set.
-         */
-        readableStream: (producer: (controller: ReadableStreamDefaultController<any>) => void | Promise<void>, onCancel?: () => void, options?: {
-            accelBuffering?: boolean;
-        }) => Response;
-    };
 }
 
-declare const METHODS: readonly ["GET", "POST", "PUT", "HEAD", "DELETE", "PATCH", "EVENT", "OPTIONS"];
-type methodsKeys = (typeof METHODS)[number];
-type handlerGuard = {
-    guards: any[];
-    handler: Function;
-};
-type methodGuards = Partial<Record<methodsKeys, handlerGuard>>;
-declare class Methods {
-    [key: string]: any;
-    /**
-     * The GET method requests a representation of the specified resource.
-     * Requests using GET should only retrieve data.
-     */
-    get?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * The POST method is used to submit an entity to the specified resource,
-     * often causing a change in state or side effects on the server.
-     */
-    post?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * The PUT method replaces all current representations of the target
-     * resource with the request payload.
-     */
-    put?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * The HEAD method asks for a response identical to that of a GET request,
-     * but without the response body.
-     */
-    head?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * The DELETE method deletes the specified resource.
-     */
-    delete?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * The OPTIONS method is used to describe the communication options
-     * for the target resource (essential for CORS preflight).
-     */
-    options({ res, methods }: ctx): Response;
-    /**
-     * The PATCH method is used to apply partial modifications to a resource.
-     */
-    patch?({ req, res }: ctx): Promise<Response> | Response;
-    /**
-     * Specialized handler for Server-Sent Events (SSE).
-     * Used for real-time, uni-directional streaming from server to client.
-     */
-    event?({ req, res }: ctx): Promise<Response> | Response;
+type ContentEncodingType = "gzip" | "deflate" | "br" | "zstd" | "none";
+
+/** Native controller context, backed by the same constructor as portable controllers. */
+interface Methods extends Methods$1 {
+    get?(context: ctx): Promise<Response> | Response;
+    post?(context: ctx): Promise<Response> | Response;
+    put?(context: ctx): Promise<Response> | Response;
+    head?(context: ctx): Promise<Response> | Response;
+    delete?(context: ctx): Promise<Response> | Response;
+    options(context: ctx): Response;
+    patch?(context: ctx): Promise<Response> | Response;
+    event?(context: ctx): Promise<Response> | Response;
 }
+declare const Methods: {
+    new (): Methods;
+    readonly prototype: Methods;
+};
 
 /** A detached snapshot of a live session row. */
 interface SessionStoreRecord<TData extends Record<string, any>> {
@@ -1614,298 +804,7 @@ declare class Websocket<TData extends Record<string, any> = Record<string, any>,
     set send(message: string | Bun.BufferSource);
 }
 
-/**
- * Router entry
- * @param basePath - /url/:hello
- * @returns
- */
-declare function route(basePath?: string, options?: {
-    headFallback?: boolean;
-}): <TTarget extends abstract new (...args: any[]) => Methods>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
-/**
- * Router entry
- * @param basePath - /url/:hello
- * @returns
- */
 declare function wss(basePath?: string): <TTarget extends abstract new (...args: any[]) => Websocket<Record<string, any>, Record<string, any>>>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
-
-/**
- * TypeScript types for the
- * {@link https://standardschema.dev/ | Standard Schema} and
- * Standard JSON Schema interfaces.
- *
- * They mirror the vendor-neutral contracts consumed by the MCP SDK. Keeping
- * local copies avoids a runtime dependency on the SDK from the schema library.
- */
-/** A single property key or named path segment in an issue path. */
-type StandardPathSegment = PropertyKey | {
-    readonly key: PropertyKey;
-};
-/** One validation problem in the Standard Schema shape. */
-interface StandardIssue {
-    /** Human-readable explanation of the failure. */
-    readonly message: string;
-    /** Location of the failing value inside nested data. */
-    readonly path?: ReadonlyArray<StandardPathSegment> | undefined;
-}
-/** Successful validation result. */
-interface StandardSuccessResult<Output> {
-    /** Parsed and normalized output value. */
-    readonly value: Output;
-    readonly issues?: undefined;
-}
-/** Failed validation result. */
-interface StandardFailureResult {
-    /** Every problem found while validating the input. */
-    readonly issues: ReadonlyArray<StandardIssue>;
-}
-/** Discriminated union returned by `~standard.validate`. */
-type StandardValidateResult<Output> = StandardSuccessResult<Output> | StandardFailureResult;
-/** Options passed to `~standard.validate`. */
-interface StandardValidateOptions {
-    /** Extra options for the producing library; unused by Rossa schemas. */
-    readonly libraryOptions?: Record<string, unknown> | undefined;
-}
-/** JSON Schema dialect requested by a consumer. */
-type StandardJSONSchemaTarget = "draft-2020-12" | "draft-07" | "openapi-3.0" | (object & string);
-/** Options passed to the `~standard.jsonSchema` converters. */
-interface StandardJSONSchemaOptions {
-    /** Target dialect. Rossa emits the same subset for every target. */
-    readonly target?: StandardJSONSchemaTarget | undefined;
-    /** Extra options for the producing library; unused by Rossa schemas. */
-    readonly libraryOptions?: Record<string, unknown> | undefined;
-}
-/** Converters that advertise a schema's wire shape as JSON Schema. */
-interface StandardJSONSchemaConverter {
-    /** JSON Schema describing accepted input values. */
-    readonly input: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
-    /** JSON Schema describing produced output values. */
-    readonly output: (options: StandardJSONSchemaOptions) => Record<string, unknown>;
-}
-/** Phantom input/output type pair exposed through `~standard.types`. */
-interface StandardTypes<Input = unknown, Output = Input> {
-    readonly input: Input;
-    readonly output: Output;
-}
-/** Properties attached to every schema under the `~standard` key. */
-interface StandardSchemaProps<Input = unknown, Output = Input> {
-    readonly version: 1;
-    readonly vendor: string;
-    readonly types?: StandardTypes<Input, Output> | undefined;
-    readonly validate: (value: unknown, options?: StandardValidateOptions | undefined) => StandardValidateResult<Output>;
-    readonly jsonSchema: StandardJSONSchemaConverter;
-}
-/** Any value implementing the Standard Schema contract. */
-interface StandardSchema<Input = unknown, Output = Input> {
-    readonly "~standard": StandardSchemaProps<Input, Output>;
-}
-
-/** JSON-compatible schema data included in the public operation snapshot. */
-type OperationJSONSchema = Readonly<Record<string, unknown>>;
-/**
- * A runtime validator paired with its public wire schema. Supply `wireSchema`
- * when the validator's JSON Schema projection does not describe accepted
- * input (for example, when parsing inserts defaults or strips unknown keys).
- */
-interface OperationValidator<Output = unknown> {
-    readonly "~standard": {
-        readonly version: 1;
-        readonly vendor: string;
-        readonly validate: (value: unknown) => StandardValidateResult<Output> | Promise<StandardValidateResult<Output>>;
-        readonly jsonSchema?: StandardJSONSchemaConverter;
-        readonly types?: {
-            readonly input?: unknown;
-            readonly output: Output;
-        };
-    };
-}
-interface OperationSchema<S = StandardSchema | OperationValidator> {
-    readonly schema: S;
-    readonly wireSchema?: OperationJSONSchema;
-    readonly outputSchema?: OperationJSONSchema;
-}
-interface OperationQuery extends OperationSchema {
-    readonly fields: Readonly<Record<string, "scalar" | "repeat">>;
-}
-type OperationBodyMedia = (OperationSchema & {
-    readonly codec: "json" | "text";
-}) | {
-    readonly codec: "bytes" | "stream";
-};
-interface OperationBody {
-    readonly required?: boolean;
-    readonly maxBytes?: number;
-    readonly content: Readonly<Record<string, OperationBodyMedia>>;
-}
-interface OperationResponse {
-    readonly description: string;
-    readonly content?: Readonly<Record<string, OperationSchema>>;
-}
-/** An OpenAPI security requirement object keyed by declared scheme name. */
-type OperationSecurityRequirement = Readonly<Record<string, readonly string[]>>;
-interface OperationSpec {
-    /** Explicit, case-sensitive identifier suitable as a TypeScript name. */
-    readonly operationId: string;
-    readonly params?: OperationSchema;
-    readonly query?: OperationQuery;
-    readonly headers?: OperationSchema;
-    readonly body?: OperationBody;
-    /** Concrete status codes only; `default` and ranges are intentionally out. */
-    readonly responses: Readonly<Record<string, OperationResponse>>;
-    /** Required declaration. An empty array explicitly marks a public operation. */
-    readonly security: readonly OperationSecurityRequirement[];
-    readonly tags?: readonly string[];
-    readonly summary?: string;
-    readonly description?: string;
-    readonly deprecated?: boolean;
-    readonly examples?: Readonly<Record<string, unknown>>;
-    readonly components?: Readonly<Record<string, OperationJSONSchema>>;
-}
-interface OperationSchemaSnapshot {
-    readonly wire: OperationJSONSchema;
-    readonly output?: OperationJSONSchema;
-}
-/** HTTP methods supported by operation declarations. */
-type HttpOperationMethod = "GET" | "POST" | "PUT" | "HEAD" | "DELETE" | "PATCH" | "OPTIONS";
-interface HttpOperationDescriptor {
-    readonly operationId: string;
-    readonly method: HttpOperationMethod;
-    readonly path: string;
-    readonly params?: OperationSchemaSnapshot & {
-        readonly fields?: Readonly<Record<string, {
-            readonly required: true;
-        }>>;
-    };
-    readonly query?: OperationSchemaSnapshot & {
-        readonly fields?: Readonly<Record<string, "scalar" | "repeat">>;
-    };
-    readonly headers?: OperationSchemaSnapshot & {
-        readonly fields?: Readonly<Record<string, {
-            readonly required: boolean;
-        }>>;
-    };
-    readonly body?: {
-        readonly content: Readonly<Record<string, {
-            readonly codec: string;
-            readonly schema?: OperationSchemaSnapshot;
-        }>>;
-        readonly required: boolean;
-        readonly maxBytes: number;
-    };
-    readonly responses: Readonly<Record<string, {
-        readonly description: string;
-        readonly content?: Readonly<Record<string, OperationJSONSchema>>;
-    }>>;
-    readonly security: readonly OperationSecurityRequirement[];
-    readonly tags?: readonly string[];
-    readonly summary?: string;
-    readonly description?: string;
-    readonly deprecated?: boolean;
-    readonly examples?: Readonly<Record<string, unknown>>;
-    readonly components?: Readonly<Record<string, OperationJSONSchema>>;
-}
-/**
- * Declares an HTTP operation on the method that handles the request.
- * Existing routes remain undocumented unless explicitly annotated.
- */
-declare function operation(spec: OperationSpec): <T extends (...args: any[]) => any>(target: T, context: ClassMethodDecoratorContext) => T | void;
-/** Resolve the validated output type described by an operation schema. */
-type SuccessfulOutput<R> = R extends {
-    readonly value: infer Output;
-} ? Output : never;
-type OperationOutput<S> = S extends {
-    readonly "~standard": {
-        readonly validate: (...args: any[]) => infer Result;
-    };
-} ? [SuccessfulOutput<Awaited<Result>>] extends [never] ? unknown : SuccessfulOutput<Awaited<Result>> : unknown;
-type SchemaOutput<C> = C extends {
-    readonly schema: infer S;
-} ? OperationOutput<S> : unknown;
-type BodyOutput<M, K extends PropertyKey> = K extends keyof M ? M[K] extends {
-    readonly codec: "bytes";
-} ? Uint8Array : M[K] extends {
-    readonly codec: "stream";
-} ? ReadableStream<Uint8Array> : SchemaOutput<M[K]> : never;
-type BodyEnvelopes<B> = B extends {
-    readonly content: infer M extends Record<string, unknown>;
-} ? {
-    readonly [K in keyof M]: Readonly<{
-        contentType: K;
-        value: BodyOutput<M, K>;
-    }>;
-}[keyof M] : never;
-type MayBeAbsent<S> = S extends {
-    readonly required?: infer R;
-} ? false extends R ? true : boolean extends R ? true : false : false;
-type InputField<S, K extends PropertyKey, V> = K extends keyof S ? {} extends Pick<S, K> ? {
-    readonly [P in K]?: V;
-} : {
-    readonly [P in K]: V;
-} : {};
-/** Input values available only while the matching annotated handler runs. */
-type OperationInput<S extends OperationSpec> = Readonly<(S extends {
-    readonly params?: infer P;
-} ? InputField<S, "params", SchemaOutput<NonNullable<P>>> : {}) & (S extends {
-    readonly query?: infer Q;
-} ? InputField<S, "query", SchemaOutput<NonNullable<Q>>> : {}) & (S extends {
-    readonly headers?: infer H;
-} ? InputField<S, "headers", SchemaOutput<NonNullable<H>>> : {}) & (S extends {
-    readonly body?: infer B;
-} ? InputField<S, "body", BodyEnvelopes<NonNullable<B>> | (MayBeAbsent<NonNullable<B>> extends true ? undefined : never)> : {})>;
-/** Retrieves an operation's decoded input during its own handler invocation. */
-declare function operationInput<const S extends OperationSpec>(context: object, spec: S): OperationInput<S>;
-type RuntimeSchema = {
-    readonly wire: OperationJSONSchema;
-    readonly validate: (value: unknown) => StandardValidateResult<unknown> | Promise<StandardValidateResult<unknown>>;
-};
-type RuntimeBodyMedia = {
-    readonly codec: "json" | "text" | "bytes" | "stream";
-    readonly wire?: OperationJSONSchema;
-    readonly validate?: RuntimeSchema["validate"];
-};
-interface OperationRuntimeConfig {
-    readonly operationId: string;
-    readonly params?: RuntimeSchema;
-    readonly query?: RuntimeSchema & {
-        readonly fields: Readonly<Record<string, "scalar" | "repeat">>;
-    };
-    readonly headers?: RuntimeSchema;
-    readonly body?: {
-        readonly required: boolean;
-        readonly maxBytes: number;
-        readonly content: Readonly<Record<string, RuntimeBodyMedia>>;
-    };
-}
-/** Runtime-only declaration binding. This is never returned by RouterManager. */
-interface OperationBinding {
-    readonly spec: OperationSpec;
-    readonly runtime: OperationRuntimeConfig;
-    readonly paramNames: readonly string[];
-}
-
-interface HttpRouteFact {
-    readonly path: string;
-    readonly methods: readonly string[];
-}
-interface OpenAPIRouterSnapshot {
-    readonly operations: readonly HttpOperationDescriptor[];
-    readonly routes: readonly HttpRouteFact[];
-}
-interface OpenAPIDocumentOptions {
-    readonly title: string;
-    readonly version: string;
-    readonly description?: string;
-    readonly servers?: readonly {
-        readonly url: string;
-        readonly description?: string;
-    }[];
-    readonly securitySchemes?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-}
-type JsonObject = Record<string, unknown>;
-/** Generate a deterministic OpenAPI 3.1 document and reject invalid routing or schema references. */
-declare function generateOpenAPIDocument(snapshot: OpenAPIRouterSnapshot, options: OpenAPIDocumentOptions): JsonObject;
-/** Return an explicit HTML shell for caller-hosted OpenAPI UI assets. */
-declare function openAPIDocsHTML(specUrl: string, uiAssetUrl: string): Response;
 
 type GuardFactoryHandler<TOptions = void, ExtraCfg = Record<string, any>> = (ctx: ctx, next: () => Promise<Response> | Response, options: TOptions, Config: ErrorConfig & ExtraCfg) => Promise<Response>;
 type GuardConfig = ErrorConfig & {
@@ -1921,19 +820,7 @@ type GuardReturnType = {
     _middlewareId: string;
     id: string;
 };
-/**
- * Creates a guard factory that merges a shared default error config with a
- * per-call override.
- *
- * The override wins for every field it defines (`code` included); omitted
- * fields fall back to the default, and `code` finally defaults to `400`.
- * `message` defaults to `"Request Failed"` and `headers` are shallow-merged.
- *
- * @param handler - Guard body invoked with the merged error config.
- * @param defaultConfig - Factory-wide id and default error config.
- * @returns A guard factory accepting `(options?, overrideConfig?)`.
- */
-declare function createGuard<TOptions = void, ExtraCfg = Record<string, unknown>>(handler: GuardFactoryHandler<TOptions, ExtraCfg>, defaultConfig?: GuardConfig): (options?: TOptions, overrideConfig?: BaseConfig) => GuardReturnType;
+declare const createGuard: <TOptions = void, ExtraCfg = Record<string, unknown>>(handler: GuardFactoryHandler<TOptions, ExtraCfg>, defaultConfig?: GuardConfig) => (options?: TOptions, overrideConfig?: BaseConfig) => GuardReturnType;
 
 interface McpToolOutcomeEvent {
     readonly type: "mcp.tool.outcome";
@@ -1987,29 +874,6 @@ declare class MetricsRegistry {
 declare function observeDatabase<T>(metrics: MetricsRegistry, operation: "read" | "write" | "transaction", run: () => T | PromiseLike<T>): Promise<T>;
 /** Observe one SDK tool callback while preserving its value or exception. */
 declare function observeMcpTool<T extends CallToolResult | InputRequiredResult>(context: ctx, toolName: string, run: () => T | PromiseLike<T>, signal?: AbortSignal): Promise<T>;
-
-/** Public, redacted application diagnostics suitable for deterministic JSON output. */
-interface DiagnosticsSnapshot {
-    readonly schemaVersion: 1;
-    readonly routes: readonly DiagnosticsRoute[];
-    readonly guards: DiagnosticsGuardSnapshot;
-    readonly plugins: readonly DiagnosticsPlugin[];
-}
-interface DiagnosticsRoute {
-    readonly transport: "http" | "websocket";
-    readonly path: string;
-    readonly methods: readonly string[];
-    readonly guards: Readonly<Record<string, readonly string[]>>;
-}
-interface DiagnosticsGuardSnapshot {
-    readonly global: readonly string[];
-}
-type DiagnosticsPluginState = "registered" | "starting" | "ready" | "failed" | "disposed";
-interface DiagnosticsPlugin {
-    readonly id: string;
-    readonly dependencies: readonly string[];
-    readonly state: DiagnosticsPluginState;
-}
 
 /**
  * Base class for decorator-driven MCP endpoints.
@@ -2074,8 +938,6 @@ interface McpOptions {
  */
 declare function mcp(path?: string, options?: McpOptions): <TTarget extends abstract new (...args: any[]) => McpController>(target: TTarget, context: _xyrah_u.DecoratorContextMap["class"]) => void | TTarget;
 
-type Class = new (...args: any[]) => any;
-type RouteHandler = (ctx: ctx) => Promise<Response> | Response;
 interface WssBaseController {
     open?(ws: any): void;
     message(ws: any, message: string | Uint8Array): void;
@@ -2088,70 +950,10 @@ interface WssRouteConfig {
     instance: typeof Websocket<{}>;
     guards: GuardReturnType[];
 }
-interface HttpRouteConfig {
-    path: string;
-    regex: RegExp;
-    controller: Class;
-    methods: methodGuards;
-    methodKeys: string[];
-    paramNames: string[];
-    headFallback?: boolean;
-    operations?: Readonly<Partial<Record<methodsKeys, HttpOperationDescriptor>>>;
-}
-interface HttpRouteMatch extends Partial<handlerGuard> {
-    controller?: Class;
-    methodKeys?: string[];
-    params: Record<string, string>;
-    operation?: HttpOperationDescriptor;
-    headFallback?: boolean;
-}
-interface HttpPathPolicy {
-    methods: methodsKeys[];
-    headFallback: boolean;
-}
-interface FallbackRouteConfig {
-    controller: Class;
-    methods: methodGuards;
-    methodKeys: string[];
-}
-declare class RouterManager {
-    protected globalBasePath: string;
-    httpRoutes: HttpRouteConfig[];
+declare class RouterManager extends PortableRouterManager {
     wssRoutes: WssRouteConfig[];
-    protected globalGuards: any[];
-    private registeredSignatures;
-    private programmaticRoutes;
-    private httpOperations;
-    private operationBindings;
-    private httpIndex;
-    private httpIndexDirty;
-    private httpIndexRouteCount;
-    private fallbackRoute?;
-    constructor(globalBasePath?: string);
-    /** @internal Rossa overrides this to share one bounded sink across its MCP mounts. */
     protected getMcpObservabilityRuntime(): ObservabilityRuntime | undefined;
-    use(...guards: GuardReturnType[]): void;
-    private fullRoutePath;
-    private compiler;
-    private assertSignatureAvailable;
     registerWSS(...ControllerClass: (typeof Websocket<{}>)[]): void;
-    register(...ControllerClass: (typeof Methods)[]): void;
-    /** Returns the immutable HTTP operation snapshot registered on this router. */
-    getHttpOperations(): readonly HttpOperationDescriptor[];
-    /** Returns contract descriptors and dispatch-order facts from one synchronous router read. */
-    getOpenAPISnapshot(): OpenAPIRouterSnapshot;
-    /** Returns registered route templates and explicitly named guards for diagnostics. */
-    getDiagnosticsRoutes(): readonly DiagnosticsRoute[];
-    /** Returns the current global guard chain in request execution order. */
-    getDiagnosticsGlobalGuards(): readonly string[];
-    /** @internal Resolve the private validator binding for matched dispatch only. */
-    protected getOperationBinding(operationId: string): OperationBinding | undefined;
-    /** Returns effective methods for the first concrete path match, without dispatching it. */
-    protected inspectHttpPath(url: string): HttpPathPolicy | undefined;
-    /** Registers the single application-level document fallback controller. */
-    registerFallback(ControllerClass: typeof Methods): void;
-    /** @internal Returns the registered document fallback if its base path contains this path. */
-    protected getFallback(url: string): FallbackRouteConfig | undefined;
     /**
      * Registers decorated MCP controller classes using their `@mcp` metadata.
      * Each class mounts its own path, Origin policy, and class-level `@use`
@@ -2160,31 +962,11 @@ declare class RouterManager {
      * @param ControllerClasses - Decorated controller constructors to register.
      */
     registerMCP(...ControllerClasses: (new () => McpController)[]): void;
-    /**
-     * Registers a programmatic HTTP route without a decorated controller class.
-     * Used by framework features such as MCP endpoints; a matching programmatic
-     * route can be replaced, while a decorated HTTP route at the same path is a
-     * collision.
-     * Guards apply to every supplied handler in registration order.
-     */
-    protected registerHandlerRoute(path: string, handlers: Partial<Record<methodsKeys, RouteHandler>>, options?: {
-        replace?: boolean;
-        guards?: readonly GuardReturnType[];
-    }): void;
-    private stripQuery;
     protected matchWSS(url: string): Partial<WssRouteConfig & {
         params: HttpRouteMatch["params"];
     }>;
-    private ensureHttpIndex;
-    private buildHttpIndex;
-    private findDynamicMatch;
-    private buildRouteMatch;
-    protected match(method: methodsKeys, url: string): HttpRouteMatch;
-    /** Linear registration-order scan retained as the differential oracle. */
-    protected matchLinear(method: methodsKeys, url: string): HttpRouteMatch;
+    getDiagnosticsRoutes(): readonly DiagnosticsRoute[];
     printRoutes(): void;
-    /** Returns registered HTTP paths, including the base path, with parameter colons removed. */
-    getPaths(): string[];
 }
 
 /** Lifecycle state for one managed Rossa server. */
@@ -2249,102 +1031,11 @@ declare class ManagedLifecycle {
     private notifyIdle;
 }
 
-declare const serviceTokenBrand: unique symbol;
-/** A typed identity used to store and retrieve an app-scoped plugin service. */
-interface RossaServiceToken<T> {
-    /** Human-readable label shown in diagnostics. */
-    readonly description: string;
-    /** Type-only marker; tokens are matched by object identity. */
-    readonly __serviceType?: (value: T) => T;
-    readonly [serviceTokenBrand]: true;
-}
-/**
- * Creates a typed key for a service provided by a Rossa plugin.
- *
- * Create the token once and share the same object between the provider and
- * consumers. Rossa matches tokens by identity, so two tokens with the same
- * description are distinct. The token holds no service value. Values are
- * stored per app, and a consuming plugin must declare a dependency on the
- * provider, directly or transitively.
- *
- * @param description - Non-empty label used in diagnostics.
- * @returns A frozen key for use with `context.provide()` and `context.require()`.
- * @throws {TypeError} If the description is empty or is not a string.
- * @example
- * ```ts
- * const clock = createServiceToken<() => Date>("clock");
- * const clockPlugin = createPlugin(context => {
- *   context.provide(clock, () => new Date());
- * }, { id: "clock" });
- *
- * const consumer = createPlugin(context => {
- *   const now = context.require(clock);
- *   console.info(now());
- * }, { id: "consumer", dependencies: ["clock"] });
- * ```
- */
-declare function createServiceToken<T>(description: string): RossaServiceToken<T>;
-/** App-scoped operations available to a plugin during initialization. */
-interface RossaPluginContext {
-    /** Registers decorated HTTP controllers on this app. */
-    registerController(...controllers: (typeof Methods)[]): void;
-    /** Adds guards to this app's global request chain. */
-    useGuard(...guards: GuardReturnType[]): void;
-    /** Registers decorated MCP controllers on this app. */
+interface RossaPluginContext extends RossaPluginContext$1 {
     registerMCP(...controllers: (new () => McpController)[]): void;
-    /** Publishes a service under a token. Each token can be provided once per app. */
-    provide<T>(token: RossaServiceToken<T>, service: T): void;
-    /** Gets a service provided by this plugin or a direct or transitive dependency. */
-    require<T>(token: RossaServiceToken<T>): T;
 }
-/** Cleans up one plugin after shutdown drains requests or startup rolls back. */
-type RossaPluginDisposer = () => void | Promise<void>;
-/** An explicitly registered plugin that initializes once per app. */
-interface RossaPlugin {
-    /** Unique plugin ID within an app. */
-    readonly id: string;
-    /** IDs of plugins that must initialize before this one. */
-    readonly dependencies?: readonly string[];
-    /** Sets up app-scoped contributions and optionally returns their cleanup function. */
-    initialize(context: RossaPluginContext): void | RossaPluginDisposer | Promise<void | RossaPluginDisposer>;
-}
-/**
- * Creates a reusable factory for plugins with typed configuration.
- *
- * Calling the factory captures options and returns a plugin definition.
- * Register it with `app.usePlugin()` and start the app with `await app.start()`
- * to run the initializer. Create mutable services inside the initializer so
- * a definition can be reused across apps.
- *
- * @param initialize - Startup function that receives the app-scoped plugin
- * context and the factory options. It may return a synchronous or async
- * disposer.
- * @param config - Plugin ID and optional dependency IDs.
- * @returns A factory that takes the options and produces a plugin definition.
- * @example
- * ```ts
- * const announce = createPlugin<{ name: string }>(
- *   (_context, { name }) => { console.info(`Starting ${name}`); },
- *   { id: "announce" },
- * );
- * const app = new Rossa().usePlugin(announce({ name: "API" }));
- * await app.start();
- * ```
- */
+type RossaPlugin = RossaPlugin$1<RossaPluginContext>;
 declare function createPlugin<TOptions = void>(initialize: (context: RossaPluginContext, options: TOptions) => ReturnType<RossaPlugin["initialize"]>, config: Pick<RossaPlugin, "id" | "dependencies">): (...args: undefined extends TOptions ? [options?: TOptions] : [options: TOptions]) => RossaPlugin;
-/** Raised when plugin initialization or server startup prevents the app from binding. */
-declare class PluginStartupError extends Error {
-    readonly cause: unknown;
-    /** Errors thrown while rolling back plugins that were already initialized. */
-    readonly cleanupErrors: readonly unknown[];
-    constructor(cause: unknown, cleanupErrors?: readonly unknown[]);
-}
-/** Raised after shutdown attempts all plugin disposers and at least one fails. */
-declare class PluginCleanupError extends Error {
-    /** Disposal errors in the order they were encountered. */
-    readonly errors: readonly unknown[];
-    constructor(errors: readonly unknown[]);
-}
 
 interface dev {
     path?: string;
@@ -2447,8 +1138,6 @@ declare class Rossa extends RouterManager {
     start(server?: serverOptions["server"], wss?: serverOptions["wss"]): Promise<Bun.Server<any>>;
     private get getClientRoot();
     private pipeline;
-    private withoutHeadBody;
-    private processRouter;
     private processWSS;
     private boundFileDetector;
     test(req: Request, encoding?: ContentEncodingType, testOptions?: RossaTestOptions): Promise<Response>;
@@ -2850,8 +1539,6 @@ declare function sqliteWalCheckpoint(db: SQL, mode?: "PASSIVE" | "FULL" | "RESTA
     log: number;
     checkpointed: number;
 }>;
-
-declare function use(...middlewares: GuardReturnType[]): (target: any, context: any) => any;
 
 /**
  * Creates a guard that validates a bearer token from the `Authorization` header.
@@ -4236,5 +2923,5 @@ interface ScopeStatic {
 type Scope = _Scope;
 declare const Scope: ScopeStatic;
 
-export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, Field, ForeignKeyError, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, METRIC_HISTOGRAM_BOUNDS_MS, McpController, Methods, MetricsRegistry, NumberSchema, ObjectSchema, PluginCleanupError, PluginStartupError, req as Req, res as Res, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, SqliteAdmissionTimeoutError, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createServiceToken, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateOpenAPIDocument, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, isLocalRedirectTarget, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeDatabase, observeMcpTool, openAPIDocsHTML, operation, operationInput, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, route, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, use, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
-export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, AutoBodyOptions, AutoBodyResult, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CookieOptions, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, CsrfSessionOptions, CsrfTokenRecord, CsrfTokenStore, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DbTransactionOptions, DenyConfig, DiagnosticsGuardSnapshot, DiagnosticsPlugin, DiagnosticsPluginState, DiagnosticsRoute, DiagnosticsSnapshot, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, HttpOperationDescriptor, HttpOperationMethod, HttpRouteConfig, HttpRouteFact, HttpRouteMatch, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MetricSnapshot, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, OpenAPIDocumentOptions, OpenAPIRouterSnapshot, OperationBody, OperationBodyMedia, OperationInput, OperationJSONSchema, OperationOutput, OperationQuery, OperationResponse, OperationSchema, OperationSchemaSnapshot, OperationSecurityRequirement, OperationSpec, OperationValidator, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaPluginDisposer, RossaServiceToken, RossaTestOptions, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StandardIssue, StandardJSONSchemaConverter, StandardJSONSchemaOptions, StandardJSONSchemaTarget, StandardPathSegment, StandardSchema, StandardSchemaProps, StandardTypes, StandardValidateOptions, StandardValidateResult, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicMembershipSnapshotFrame, TopicMembershipSnapshotRequest, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, TrustProxyPolicy, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, methodsKeys, serverOptions, wssMessage };
+export { AdapterBackendUnavailableError, ArraySchema, BROADCAST_ENVELOPE_VERSION, BooleanSchema, Column, CookieOptions, DEFAULT_BROADCAST_MAX_ENVELOPE_BYTES, DEFAULT_BROADCAST_MAX_ID_BYTES, DEFAULT_MAX_SIZE, DEFAULT_TOPIC_HISTORY_LIMIT, DatabaseError, DbInspector, DbRepository, DbRowDecodeError, DbSchema, DiagnosticsRoute, DiagnosticsSnapshot, Field, FileMeta, ForeignKeyError, HeaderObject, Heder, HttpRouteMatch, InvalidBroadcastEnvelopeError, JWTAuthService, JwtEngine, METRIC_HISTOGRAM_BOUNDS_MS, McpController, Methods, MetricsRegistry, NumberSchema, ObjectSchema, OpenAPIRouterSnapshot, req as Req, res as Res, RespoOptions, Rossa, RouterManager, Schema, SchemaError, Scope, ServerSide, SessionAuthInterface, SharedWssBackendError, SqliteAdmissionTimeoutError, StandardJSONSchemaOptions, StandardSchemaProps, StringSchema, TopicStateCapacityError, UnionSchema, UniqueConstraintError, WSSMAN, Websocket, WssManager, apiKey, auth, authBearer, authorize, configureSqlite, contentType, cookies, cors, createGuard, createPlugin, createRedisBroadcastTransport, createRedisClient, createRedisPresenceStore, createRedisRateLimitStore, createRedisSessionStore, createSqliteDatabase, csrf, ctx, deny, errorHandler, generateFetchClient, generateTypeScriptFetchClient, getDialect, header, healthPlugin, ipFilter, json, jwtAuth, jwtRefresh, jwtRotate, keys, logger, loggerFN, mapDbRepository, mariadbDialect, mcp, multipart, mysqlDialect, observeDatabase, observeMcpTool, postgresDialect, rateLimit, requestLoggingPlugin, requireSession, responseSchema, sanitize, security, sendError, session, smartCache, sqliteDialect, sqliteIntegrityCheck, sqliteWalCheckpoint, staticFiles, subManager, t, timeout, urlencoded, validateBroadcastEnvelope, validateForm, validateQuery, validateUrl, wss, z_d as z };
+export type { AdapterCapability, AdapterJSONValue, AnySchema, AtomicRateLimitStore, AuthConfig, BaseConfig, BroadcastEnvelope, BroadcastEnvelopeValidationOptions, BroadcastTransport, BroadcastTransportLimits, CacheOptions, ClientSecurityScheme, ColumnType, ContentEncodingType, ContentTypeRules, CorsOptions, CsrfIssueOptions, CsrfIssuedToken, CsrfOptions, CsrfSessionOptions, CsrfTokenRecord, CsrfTokenStore, DbDialectAdapter, DbDialectName, DbRowDecoder, DbRowOperation, DbSchemaIndex, DbSchemaOptions, DbTransactionOptions, DenyConfig, ErrorConfig, ErrorGuardOptions, FetchClientGeneratorOptions, FindManyOptions, FormValidationOptions, GlobalGuard, GuardConfig, GuardFactoryHandler, GuardReturnType, HeaderValidationRules, InferSchema, InferShape, InferUnion, Issue, JWTConfig, JwtInspection, JwtPayload, JwtRefreshTokenStore, MappedDbRepository, MappedDbRepositoryWithTransaction, McpOptions, McpServerFactory, McpToolOutcomeEvent, MetricSnapshot, MultipartOptions, ObservabilityEvent, ObservabilityOptions, ObservabilitySink, PresenceLease, PresenceLeaseInput, PresenceMembership, PresenceStore, QueryValidationOptions, RateLimitDecision, RateLimitOptions, RedisBroadcastTransportOptions, RedisConnection, RedisConnectionOptions, RefreshConsumeResult, RefreshRejectionReason, RequireKeysOptions, ResponseSchema, ResponseSchemaOptions, RossaOptions, RossaPlugin, RossaPluginContext, RossaTestOptions, RossaWebSocketOptions, SafeParseFailure, SafeParseResult, SafeParseSuccess, SanitizeOptions, SchemaState, SecurityHeadersOptions, SessionConfig, SessionContext, SessionGuard, SessionInstance, SessionMount, SessionStore, SessionStoreMutation, SessionStoreRecord, SessionStoreRef, SessionStoreWrite, SessionValidator, Shape, SharedBroadcastResult, SharedTopicMember, SharedWssOperation, SqliteConfigOptions, SqliteConnection, SqliteConnectionInfo, SqliteJournalMode, SqliteSynchronous, SqliteTempStore, StaticFilesOptions, TableStats, TopicBroadcastOptions, TopicHistoryStore, TopicMember, TopicMembershipSnapshotFrame, TopicMembershipSnapshotRequest, TopicPresenceEvent, TopicPresenceFrame, TopicPublishResult, TopicPublishStatus, TrustProxyPolicy, UrlValidationOptions, UrlencodedOptions, Where, WssBaseController, WssConfig, WssHistoryConfig, WssMessageRateLimit, WssPresenceOptions, WssResourceLimits, WssRouteConfig, WssSharedStateOptions, WssSocketData, dev, serverOptions, wssMessage };

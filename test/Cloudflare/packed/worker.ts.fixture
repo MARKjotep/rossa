@@ -1,0 +1,32 @@
+import { createWorker, workerAssets, WorkerRoom, type RoomNamespace, type WorkerContext } from "rossa/cloudflare";
+import { Methods, route, createGuard, createPlugin } from "rossa/core";
+interface Bindings { ASSETS: { fetch(request: Request): Promise<Response> }; ROOM: RoomNamespace }
+let instances = 0;
+let opens = 0;
+export class Room extends WorkerRoom {
+  readonly instanceId = ++instances;
+  protected override open() { opens++; }
+  stats() { return { instanceId: this.instanceId, opens }; }
+}
+import { state } from "./state";
+@route("/events")
+class Events extends Methods {
+  event({ res }: WorkerContext<Bindings>) {
+    return res.event.readableStream(c => { c.enqueue("data: hello\n\n"); }, () => { state.cancellations++; });
+  }
+}
+@route("/item/:id")
+class Item extends Methods {
+  get({ params, res }: import("rossa/core").PortableContext) {
+    return res.setCookie("a", "1").setCookie("b", "2").text(params.id!);
+  }
+}
+class Fallback extends Methods { get() { return new Response("fallback", { status: 404 }); } }
+export default createWorker<Bindings>(app => {
+  app.use(workerAssets<Bindings>({ prefix: "/private", binding: env => env.ASSETS }));
+  app.use(workerAssets<Bindings>({ prefix: "/fallback-assets", binding: env => env.ASSETS, missing: "next" }));
+  app.use(createGuard(async (ctx, next) => ctx.req.headers.has("deny") || (new URL(ctx.req.request.url).pathname.startsWith("/private/") && ctx.req.headers.get("authorization") !== "ok") ? ctx.res.null(403) : next())());
+  app.usePlugin(createPlugin(ctx => { ctx.registerController(Item); ctx.registerController(Events); }, { id: "routes" })());
+  app.registerWebSocket({ path: "/socket", binding: env => env.ROOM, authorize: ctx => ctx.req.headers.get("authorization") === "session:ok" ? { tenant: "a", room: "one", principal: "user", route: "/socket" } : new Response("unauthorized", { status: 401 }) });
+  app.registerFallback(Fallback);
+}, { methodNotAllowed: true });

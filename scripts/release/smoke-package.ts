@@ -346,6 +346,16 @@ try {
     consumer,
     { BUN_INSTALL_GLOBAL_DIR: join(staging, ".consumer-global"), BUN_INSTALL_CACHE_DIR: isolatedCache },
   );
+  await writeFile(join(consumer, "shared-identity.ts"), `import { Methods as NativeMethods, route as nativeRoute, Rossa } from "rossa";
+import { Methods, route } from "rossa/core";
+if (Methods !== NativeMethods || route !== nativeRoute) throw Error("Package entry points do not share route identity");
+@route("/shared") class Shared extends Methods { get() { return new Response("shared"); } }
+class Fallback extends NativeMethods { get() { return new Response("fallback", { status: 404 }); } }
+const app = new Rossa(); app.register(Shared); app.registerFallback(Fallback);
+if (await (await app.test(new Request("http://localhost/shared"))).text() !== "shared") throw Error("Shared decorated route failed");
+if (await (await app.test(new Request("http://localhost/missing"))).text() !== "fallback") throw Error("Shared fallback failed");
+`);
+  await run(["bun", "shared-identity.ts"], consumer);
   await verifyMarkdownTargets(join(consumer, "node_modules", "rossa"));
   await run(["bun", "x", "rossa", "help"], consumer);
   await run(["bun", "x", "rossa", "generate", "controller", "PackedSmoke", "--out", "cli-generated"], consumer);

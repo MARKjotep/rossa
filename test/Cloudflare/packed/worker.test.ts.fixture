@@ -1,0 +1,61 @@
+import { env, SELF, runInDurableObject, listDurableObjectIds } from "cloudflare:test";
+import { roomKey } from "rossa/cloudflare";
+import { expect, test } from "vitest";
+import worker from "./worker";
+import { state } from "./state";
+const request = (path: string, init?: RequestInit) => worker.fetch(new Request(`https://example.test${path}`, init), env, {});
+test("installed package serves guarded plugin route, methods, cookies and fallback", async () => {
+  const success = await request("/item/abc");
+  expect(await success.text()).toBe("abc");
+  expect(success.headers.getSetCookie()).toHaveLength(2);
+  expect((await request("/item/abc", { headers: { deny: "1" } })).status).toBe(403);
+  expect((await request("/item/abc", { method: "POST" })).status).toBe(405);
+  expect(await (await request("/item/abc", { method: "HEAD" })).text()).toBe("");
+  expect(await (await request("/missing")).text()).toBe("fallback");
+});
+test("packed SSE emits before close and cancels its producer", async () => {
+  const before = state.cancellations;
+  const response = await request("/events", { headers: { accept: "text/event-stream" } });
+  expect(response.headers.get("content-type")).toContain("text/event-stream");
+  const reader = response.body!.getReader();
+  expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: hello\n\n");
+  await reader.cancel();
+  expect(state.cancellations).toBe(before + 1);
+});
+test("packed assets respect guard, missing policy, HEAD and conditional requests", async () => {
+  expect((await request("/private/hello.txt")).status).toBe(403);
+  const headers = { authorization: "ok" };
+  const response = await request("/private/hello.txt", { headers });
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe("worker asset bytes\n");
+  expect((await request("/private/missing.txt", { headers })).status).toBe(404);
+  expect(await (await request("/fallback-assets/missing.txt")).text()).toBe("fallback");
+  expect(await (await request("/private/hello.txt", { method: "HEAD", headers })).text()).toBe("");
+  const etag = response.headers.get("etag");
+  expect(etag).toBeTruthy();
+  expect((await request("/private/hello.txt", { headers: { ...headers, "if-none-match": etag! } })).status).toBe(304);
+  const range = await request("/private/hello.txt", { headers: { ...headers, range: "bytes=0-5" } });
+  expect(range.status).toBe(200);
+  expect(await range.text()).toBe("worker asset bytes\n");
+});
+
+test("installed guarded upgrade exchanges messages and survives hibernation", async () => {
+  const beforeIds = await listDurableObjectIds(env.ROOM);
+  const connect = (headers: Record<string, string>) => SELF.fetch("http://example.test/socket", { headers: { upgrade: "websocket", ...headers } });
+  expect((await connect({ deny: "1", authorization: "session:ok" })).status).toBe(403);
+  expect((await connect({})).status).not.toBe(101);
+  expect(await listDurableObjectIds(env.ROOM)).toEqual(beforeIds);
+  const response = await connect({ authorization: "session:ok" });
+  expect(response.status).toBe(101);
+  const socket = response.webSocket!; socket.accept();
+  const receive = () => new Promise<unknown>(resolve => socket.addEventListener("message", event => resolve(event.data), { once: true }));
+  const first = receive(); socket.send("hello"); expect(await first).toBe("hello");
+  const stub = env.ROOM.get(env.ROOM.idFromName(roomKey("a", "one")));
+  const before = await runInDurableObject(stub, object => object.stats());
+  await new Promise(resolve => setTimeout(resolve, 15000));
+  const second = receive(); socket.send("after-idle"); expect(await second).toBe("after-idle");
+  const after = await runInDurableObject(stub, object => object.stats());
+  expect(after.instanceId).not.toBe(before.instanceId);
+  expect(after.opens).toBe(before.opens);
+  socket.close();
+}, 25000);

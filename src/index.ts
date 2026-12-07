@@ -170,3 +170,7 @@ export { Scope } from "./services/scope.service";
 
 export type { TrustProxyPolicy } from "./http/req/client-ip";
 export type { RossaTestOptions } from "./core/rossa.core";
+
+// Named public types keep emitted declarations portable for downstream inference.
+export type { FileMeta, HeaderObject, RespoOptions } from "./http/res/portable";
+export type { Heder } from "./http/headr/headr.@";

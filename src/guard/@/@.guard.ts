@@ -1,8 +1,7 @@
 import "reflect-metadata";
 
 import { Refl } from "@xyrah/u";
-import type { GuardReturnType } from "./base.guard";
-import type { Methods } from "@/router";
+import type { PortableGuard as GuardReturnType } from "./portable.guard";
 
 export const GUARD_KEY = "rossa:guard";
 

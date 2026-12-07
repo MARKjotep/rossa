@@ -1,1 +1,2 @@
-export { route, wss, ROUTE_KEY } from "./@.router";
+export { route, ROUTE_KEY } from "./@.router";
+export { wss } from "./wss.router";

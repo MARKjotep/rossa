@@ -1,8 +1,8 @@
 # Rossa
 
-Rossa is a Bun and TypeScript web framework with decorator-based routing,
-request guards, HTTP and WebSocket servers, MCP endpoints, authentication, and
-typed database tools. This README is the quick start; see
+Rossa is a TypeScript web framework for Bun and Cloudflare Workers with
+decorator-based routing, request guards, HTTP and WebSocket servers, MCP
+endpoints, authentication, and typed database tools. This README is the quick start; see
 [`doc/features.md`](doc/features.md) for the complete feature reference.
 
 ## Features
@@ -15,6 +15,7 @@ typed database tools. This README is the quick start; see
 | [**Schemas**](doc/schema.md) | Zod-inspired `z` builders for objects, strings, numbers, booleans, and arrays; typed inference, coercion, optional/nullable/default values, structured parse issues, JSON Schema, and Standard Schema support. |
 | [**Static files**](doc/features.md#static-files) | Root-confined file serving, extension allowlists, small-file caching, ETags, conditional requests, and development mode with caching disabled. |
 | [**WebSockets**](doc/websockets.md) | Decorated controllers and lifecycle hooks; per-connection state; handshake guards and capacity checks; topic subscriptions, broadcasts, membership, presence, and persisted history; payload, rate, and backpressure limits. |
+| [**Cloudflare Workers**](doc/cloudflare-workers.md) | Portable routing and guards, module Worker hosting, Wrangler-generated binding types, Workers Static Assets, SSE, and Durable Object WebSocket rooms. Bun's server APIs remain on the Bun entry point. |
 | [**MCP**](doc/features.md#mcp-model-context-protocol) | Streamable HTTP controller integration; tested POST JSON-RPC requests and SSE replies for tools; per-controller paths and Origin rules; global and class guards; request context passed to `build(server, ctx)`. Independent-client interoperability is not yet verified. |
 | [**Authentication**](doc/features.md#authentication) | JWT signing and verification, refresh-token rotation and reuse protection, plus pluggable server-side sessions with typed data and session rotation. |
 | [**Database**](doc/db.md) | Typed `DbSchema` definitions and `DbRepository` CRUD, filters, transactions, indexes, schema synchronization, and inspection; SQLite is runtime-qualified. PostgreSQL, MySQL, and MariaDB adapters are exported but real-engine runtime support is unverified. |
@@ -23,7 +24,8 @@ typed database tools. This README is the quick start; see
 See the [feature reference](doc/features.md) for the full API, or open a focused
 guide for [guards](doc/guards.md), [schema validation](doc/schema.md),
 [WebSockets](doc/websockets.md), [sessions](doc/session-auth.md), or the
-[database layer](doc/db.md). The maintained [security threat model](doc/threat-model.md)
+[database layer](doc/db.md), or [Cloudflare Workers](doc/cloudflare-workers.md).
+The maintained [security threat model](doc/threat-model.md)
 describes framework controls, application and deployment responsibilities, and
 residual risks; [focused security evidence](doc/security-boundaries.md) links
 selected controls to their repository test evidence. See the [qualified deployment and
@@ -34,14 +36,15 @@ and memory measurements on the packaged candidate.
 
 ## Install
 
-Rossa 0.2.2 is the current published patch (owner-confirmed 2026-12-05). The
+Rossa 0.2.4 adds the Cloudflare Workers package surface alongside the existing
+Bun host. Read the [0.2.4 patch notes](doc/release-notes-0.2.4.md) and the
+[Cloudflare Workers guide](doc/cloudflare-workers.md) before adopting it. The
 [capability guide](doc/roadmap-v0.2.md) describes supported behavior and its
-acceptance guidelines. Read the
-[0.2.2 patch notes](doc/release-notes-0.2.2.md) for the published patch and the
-[0.2.3 patch notes](doc/release-notes-0.2.3.md) for the changes prepared for the next release.
+acceptance guidelines; the [0.2.3 patch notes](doc/release-notes-0.2.3.md)
+cover the previous patch.
 Session adapters, signing secrets, compression defaults, and credentialed CORS
 have intentional migration requirements from the earlier 0.1.7 release.
-The support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
+The Bun support floors are Bun 1.4.5 and TypeScript 5.9.3. TypeScript 5.9.3 or newer is required to
 build Rossa from source or typecheck its declarations. Applications running the
 published JavaScript do not need TypeScript installed. The hosted CI
 qualification targets Bun 1.4.5 and TypeScript 5.9.3 on Ubuntu 24.04 x64 and
