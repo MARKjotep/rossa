@@ -36,8 +36,9 @@ and memory measurements on the packaged candidate.
 
 ## Install
 
-Rossa 0.2.4 adds the Cloudflare Workers package surface alongside the existing
-Bun host. Read the [0.2.4 patch notes](doc/release-notes-0.2.4.md) and the
+Rossa 0.2.4 is the current published patch. It adds the Cloudflare Workers
+package surface alongside the existing Bun host. Read the
+[0.2.4 patch notes](doc/release-notes-0.2.4.md) and the
 [Cloudflare Workers guide](doc/cloudflare-workers.md) before adopting it. The
 [capability guide](doc/roadmap-v0.2.md) describes supported behavior and its
 acceptance guidelines; the [0.2.3 patch notes](doc/release-notes-0.2.3.md)
@@ -55,7 +56,7 @@ current evidence. In an application, install the published package and import
 its public API from `rossa`:
 
 ```sh
-bun add rossa
+bun add rossa@0.2.4
 ```
 
 TypeScript applications should use Bun's type definitions (Bun-created
