@@ -38,7 +38,6 @@ const inventory = [
   ["WebSocket group-chat app", "examples/ws-group-chat/server.ts"],
   ["WSS controller reference", "examples/wss/group-chat.ts"],
   ["SSE feature contract", "test/Examples/packed-sse.ts"],
-  ["SQLite stack comparison", "examples/stack-comparison/rossa/server.ts"],
   ["official-client MCP", "examples/mcp/server.ts"],
 ] as const;
 
@@ -185,7 +184,6 @@ console.log("Packed WSS reference controller runtime behavior passed.");\n`);
       "examples/plugins/redis-rate-limit.ts": "/limited",
       "examples/ws-direct-message/server.ts": "/",
       "examples/ws-group-chat/server.ts": "/",
-      "examples/stack-comparison/rossa/server.ts": "/notes",
       "examples/mcp/server.ts": "/health",
     } as Record<string, string>)[source];
     const expectedStatus = source.includes("/login/") ? 401 : 200;
@@ -311,37 +309,6 @@ console.log("Packed guard/plugin/schema runtime fixture passed.");
 `);
   await run(["bun", fixture], consumer);
   await run(["bun", join(consumer, "tests/packed-sse.ts")], consumer);
-  const notesProcess = Bun.spawn(["bun", "run", "examples/stack-comparison/rossa/server.ts"], {
-    cwd: consumer,
-    env: { ...process.env, DB_FILE: join(staging, "packed-notes.sqlite"), PORT: "0" },
-    stdout: "pipe",
-    stderr: "inherit",
-  });
-  let readyOutput = "";
-  const reader = notesProcess.stdout.getReader();
-  try {
-    while (!/listening at http:\/\/127\.0\.0\.1:\d+/i.test(readyOutput)) {
-      if (notesProcess.exitCode !== null) throw new Error(`Packed SQLite app exited before ready (${notesProcess.exitCode}).`);
-      const next = await Promise.race([reader.read(), Bun.sleep(10_000).then(() => { throw new Error("Packed SQLite app did not become ready."); })]);
-      if (next.done) throw new Error("Packed SQLite app closed its output before readiness.");
-      readyOutput += new TextDecoder().decode(next.value);
-    }
-  } finally { reader.releaseLock(); }
-  const notesUrl = readyOutput.match(/(http:\/\/127\.0\.0\.1:\d+)/i)?.[1];
-  if (!notesUrl) throw new Error("Could not parse the packed SQLite app URL.");
-  try {
-    const created = await fetch(`${notesUrl}/notes`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ title: "packed archive" }),
-    });
-    const result = await created.json() as { note?: { title?: string } };
-    if (created.status !== 201 || result.note?.title !== "packed archive") throw new Error("Packed SQLite app did not persist a note.");
-  } finally {
-    notesProcess.kill("SIGTERM");
-    const exitCode = await notesProcess.exited;
-    if (exitCode !== 0) throw new Error(`Packed SQLite app did not shut down cleanly (${exitCode}).`);
-  }
   console.log(`Packed example inventory passed for ${inventory.length} entrypoints using ${tarball}`);
 } finally {
   await rm(staging, { recursive: true, force: true });

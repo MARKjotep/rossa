@@ -525,13 +525,8 @@ The 0.1.7 patch adds class-level MCP guards, passes request context into
 
 Run the sample with `bun run test.ts`.
 
-## Load harness
+## Deployment considerations
 
-Run the local WebSocket load harness with `bun run test:load`. It reports
-fan-out delivery, latency percentiles, publish statuses, and RSS change.
-Configure it with `BENCH_CLIENTS`, `BENCH_DURATION_SECONDS`,
-`BENCH_MESSAGES_PER_SECOND`, `BENCH_DELIVERY_TIMEOUT_MS`, or
-`BENCH_BACKPRESSURE_LIMIT`. It is a benchmark, not a capacity guarantee.
 WebSocket rooms, rate-limit counters, and the small-file cache are process-local;
 multi-instance deployments need shared pub/sub, membership state, and rate
 limiting.

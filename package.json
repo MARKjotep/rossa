@@ -31,7 +31,6 @@
   "scripts": {
     "init": "bun update && mkdir -p ./src ./dist  ./types && {  [ ! -f ./src/index.ts ] && touch ./src/index.ts; }",
     "test": "bun test",
-    "test:load": "bun run test/load/benchmark.ts",
     "contracts:generate": "bun run scripts/contracts/generate.ts --write",
     "contracts:check": "bun run scripts/contracts/generate.ts --check",
     "openapi:lint": "redocly lint test/Contracts/openapi.fixture.json",

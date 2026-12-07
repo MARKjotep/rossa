@@ -1,1 +1,0 @@
-{"case":"json-route","runtime":"1.4.5","warmupRequests":500,"measuredRequests":3000,"concurrency":1,"expectedStatus":200,"expectedBody":"{\"id\":\"item-7\",\"q\":\"blue\",\"active\":true}","elapsedMs":11.039,"requestsPerSecond":271754.52,"processCpuMs":24.093,"rssBeforeMiB":35.42,"rssAfterMiB":44.61}

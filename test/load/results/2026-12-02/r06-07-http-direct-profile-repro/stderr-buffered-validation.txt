@@ -1,1 +1,0 @@
-Heap profile written to: /Users/Marky/Desktop/$/rossa/test/load/results/2026-12-02/r06-07-http-direct-profile-repro/buffered-validation.heap

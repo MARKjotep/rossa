@@ -1,1 +1,0 @@
-{"case":"buffered-validation","runtime":"1.4.5","warmupRequests":500,"measuredRequests":3000,"concurrency":1,"expectedStatus":200,"expectedBody":"{\"id\":\"item-7\",\"q\":\"blue\",\"active\":true}","elapsedMs":25.486,"requestsPerSecond":117711.49,"processCpuMs":44.83,"rssBeforeMiB":37.44,"rssAfterMiB":51}

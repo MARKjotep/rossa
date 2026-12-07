@@ -43,12 +43,6 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - name: Frozen install
         run: bun install --frozen-lockfile
-      - name: Install pinned HTTP benchmark peers
-        run: bun install --cwd=test/load/bench-deps/bun --frozen-lockfile --ignore-scripts
-      - name: Install matched notes application dependencies
-        run: |
-          bun install --cwd=examples/stack-comparison/rossa --frozen-lockfile --ignore-scripts
-          bun install --cwd=examples/stack-comparison/hono --frozen-lockfile --ignore-scripts
       - name: Install disposable Redis test tools on Ubuntu
         if: runner.os == 'Linux'
         run: |

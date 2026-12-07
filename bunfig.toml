@@ -1,3 +1,0 @@
-[test]
-# Frozen benchmark tree copies contain fixture *.test.ts files; never discover them.
-pathIgnorePatterns = ["test/load/results/**"]

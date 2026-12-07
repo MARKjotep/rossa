@@ -41,17 +41,9 @@ available; a failed batch registration does not reserve part of the batch.
 
 ## Registration and request work
 
-`bun run test/load/route-indexing-benchmark.ts` compares successful static and
-parameterized dispatch in Rossa against `Bun.serve({ routes })` at route-table
-sizes 1, 10, 100, and 500. It exercises early, middle, late, and missing paths,
-checks status, response body, and dynamic parameter values, alternates mode
-order, and warms each path before each of at least three samples. The 1-route
-case is necessarily one dynamic route; larger tables contain both route forms.
-Configuration can be bounded further with `BENCH_ROUTE_SAMPLES`,
-`BENCH_ROUTE_REQUESTS`, `BENCH_ROUTE_WARMUP`, and
-`BENCH_ROUTE_CONCURRENCY`. Raw JSON is written to
-`.ai/logs/T080/route-indexing.json` (or `BENCH_ROUTE_OUTPUT`). The installed
-runtime and type documentation are Bun 1.4.5 (`@types/bun` 1.4.5).
+A historical benchmark compared successful static and parameterized dispatch in
+Rossa against `Bun.serve({ routes })` at route-table sizes 1, 10, 100, and 500.
+The benchmark tooling has since been retired.
 
 Registration work in Rossa includes reading class route/guard metadata,
 constructing each controller once, binding method handlers and merged guards,

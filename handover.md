@@ -229,10 +229,6 @@ Current limits to account for:
   Keep private keys in deployment secrets, use a trusted certificate chain,
   and verify renewal and hostname configuration in the actual hosting
   environment. The test certificate is self-signed and only for local tests.
-- `bun run test:load` runs a configurable local WebSocket fan-out workload and
-  reports delivery, latency, publish statuses, and process RSS change. It is a
-  benchmark harness, not a capacity guarantee; run it at representative rates
-  and durations in staging. It does not replace fuzzing or a security audit.
 - Review forwarded IP/proxy handling for the production topology before
   relying on IP allowlists or rate limits behind a reverse proxy.
 - Check session cookie options (Secure, HttpOnly, SameSite, expiry and rotation)
@@ -259,7 +255,6 @@ Current limits to account for:
 | `test/Methods/`           | GET, POST, PUT, HEAD, DELETE, PATCH, inherited OPTIONS, event routing, and the three `res.event` SSE helpers.                                                                                     |
 | `test/WSS Security/`      | WSS handshake authorization, frame/message rate limits, repeated connection cleanup, backpressure status mapping, plus group chat membership, revocation, room capacity and persistence failures. |
 | `test/Load & TLS/`        | 64 concurrent HTTP requests and response/parameter isolation.                                                                                                                                     |
-| `test/load/benchmark.ts`  | Configurable WebSocket fan-out load/soak harness with delivery, latency, memory, and publish status metrics.                                                                                      |
 | `test/DB/`                | SQLite repository operations, dialect behavior, and schema synchronization.                                                                                                                       |
 
 Local HTTPS, WebSocket, and SSE helper tests bind sockets, so the test process
@@ -268,20 +263,7 @@ and test types without starting servers.
 
 ## Remaining work
 
-1. Run the load harness against staging and record workload parameters and
-   output. `BENCH_URL` must point to a WebSocket route that accepts each JSON
-   message and broadcasts it to all other clients in the same room. For example:
-
-   ```sh
-   BENCH_URL=wss://staging.example/benchmark \
-   BENCH_CLIENTS=200 BENCH_DURATION_SECONDS=60 \
-   BENCH_MESSAGES_PER_SECOND=250 bun run test:load
-   ```
-
-   External runs report client delivery and latency; server-side publish status
-   counters are only available for local runs.
-
-2. For a multi-instance production deployment, use a shared SQL database for
+1. For a multi-instance production deployment, use a shared SQL database for
    users and persisted sessions/refresh tokens, a shared store such as Redis for
    rate-limit counters, and a pub/sub layer such as Redis Pub/Sub for WSS room
    fan-out. The current in-memory rate limiter and `WSSMAN` do not synchronize

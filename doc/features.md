@@ -1564,10 +1564,6 @@ The cache is process-local and per-worker.
 - **Authorization.** The topic manager tracks membership and admin flags but
   does not enforce an application ACL. Authorize a user before subscribing a
   socket to a private topic and before accepting a private message.
-- **Load testing.** `bun run test:load` runs a configurable WebSocket fan-out
-  workload and reports delivery, latency, publish statuses, and RSS change. It
-  is a benchmark, not a capacity guarantee; run it at representative rates in
-  staging.
 - **Error logging.** `logError` logs pipeline-boundary errors. Guard-specific
   failures can behave differently and should be tested with the application's
   chosen guards.

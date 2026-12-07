@@ -9,11 +9,7 @@ version is unchanged. T476 adds a package-bound runner and a pre-timing
 `run-manifest.json` containing the archive digest, resolved JS and declarations,
 lockfile hashes, Git base, and host/tool identity. The final draft-candidate run
 and its per-trial summary are recorded in
-[`benchmarks-v0.2.0-final.json`](benchmarks-v0.2.0-final.json). Run the reduced
-packaged smoke with
-`BENCH_SMOKE_ONLY=1 bash scripts/bench/run-v020-http.sh /private/tmp/<run>/smoke`
-for the 512-request, five-peer wire/accounting and keep-alive check. Full
-qualification commands are listed under [Reproduce](#reproduce). Score a
+[`benchmarks-v0.2.0-final.json`](benchmarks-v0.2.0-final.json). The benchmark tooling has since been retired. Score a
 workload only with at least three baseline samples. If throughput CV exceeds
 10%, or p95/p99 CV exceeds 15%, add three samples. Keep the workload unscored
 if it remains noisy. For a qualified row, investigate regressions beyond
@@ -236,19 +232,10 @@ same runtime JavaScript SHA-256
 `eb17f238bcd15ecb8e5fe1e0e2a894eb44af2a129e8e682f18fa49de2a0581ab`. Its
 fixed-JSON timing continuation was stopped at the owner's request during
 session 2; those partial rows are excluded. No v3 RPS, latency, CPU, or
-telemetry-overhead result is scored. Repeat the required timing matrix only
-after the other release gates are closed; the v3 archive is still a QA build,
-not a frozen source candidate.
+telemetry-overhead result is scored. The v3 archive was a QA build, not a frozen source candidate.
 
-## Reproduce
+## Historical methodology
 
-From the repository checkout, use the versions pinned in the benchmark lockfiles and build the Next.js fixture before collecting results. The benchmark creates a fresh isolated package. Before each session it takes three samples, 30 seconds apart, with one-minute load at most half the logical CPU count, CPU idle at least 70%, and Time Machine inactive.
-
-```sh
-bun install --frozen-lockfile
-bun install --cwd=test/load/bench-deps/bun --frozen-lockfile --ignore-scripts
-bun install --cwd=test/load/bench-deps/next --frozen-lockfile --ignore-scripts
-(cd test/load/bench-deps/next && NEXT_TELEMETRY_DISABLED=1 bun run build)
-bash scripts/bench/run-v020-http.sh test/load/results/v0.2.0-final/rerun
-bun scripts/bench/summarize-v020-http.ts test/load/results/v0.2.0-final/rerun /tmp/rossa-v020-http.json
-```
+The measurements used pinned benchmark dependencies and an isolated package.
+The benchmark harness and its rerun commands have since been retired; the
+records above retain the original measurements and provenance.
